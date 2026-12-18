@@ -24,7 +24,7 @@ public class GmsProxy extends BinderInvocationStub {
     protected Object getWho() {
         IBinder binder = BRServiceManager.get().getService("gms");
         if (binder == null) {
-            Slog.e(TAG, "Failed to get gms service binder");
+            Slog.d(TAG, "gms service binder not registered in ServiceManager, skipping hook");
             return null;
         }
         try {
@@ -46,7 +46,9 @@ public class GmsProxy extends BinderInvocationStub {
 
     @Override
     protected void inject(Object baseInvocation, Object proxyInvocation) {
-        replaceSystemService("gms");
+        if (baseInvocation != null) {
+            replaceSystemService("gms");
+        }
     }
 
     @Override

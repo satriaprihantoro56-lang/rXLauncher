@@ -29,8 +29,10 @@ public class WorkManagerProxy extends ClassInvocationStub {
                 Method getInstanceMethod = workManagerClass.getMethod("getInstance", Context.class);
                 return getInstanceMethod.invoke(null, context);
             }
+        } catch (ClassNotFoundException e) {
+            Slog.d(TAG, "WorkManager not present in host process, skipping hook");
         } catch (Exception e) {
-            Slog.w(TAG, "Failed to get WorkManager instance", e);
+            Slog.w(TAG, "Failed to get WorkManager instance: " + e.getMessage());
         }
         return null;
     }

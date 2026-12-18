@@ -190,7 +190,7 @@ public class BResourcesManager implements IInjectHook {
                 disableOverlayField.setAccessible(true);
                 disableOverlayField.setBoolean(resourcesManager, true);
             } catch (Exception e) {
-                Log.w(TAG, "Could not set overlay loading flag: " + e.getMessage());
+                Log.d(TAG, "ResourcesManager overlay flag not present on this Android version");
             }
             
             return resourcesManager;

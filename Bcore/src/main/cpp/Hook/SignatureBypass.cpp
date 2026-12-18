@@ -316,6 +316,17 @@ static jobject hooked_getPackageArchiveInfo(JNIEnv* env, jclass thiz,
 }
 
 static void hookJavaMethods(JNIEnv* env) {
+#ifndef ARTHOOK_ENABLE_ENTRYPOINT_PATCH
+    // ArtMethod entry-point patching is intentionally disabled in ArtHook.cpp.
+    // Signature spoofing is handled by Java-layer PackageManager proxies.
+    (void)env;
+    (void)hooked_getPackageInfoObj;
+    (void)hooked_getPackageInfoObj2;
+    (void)hooked_getPackageInfoAsUser;
+    (void)hooked_getPackageArchiveInfo;
+    LOGI("Java ArtHook skipped (disabled in ArtHook); using Java PM proxies");
+    return;
+#endif
     if (!env) return;
 
     jclass appPMClass = env->FindClass("android/app/ApplicationPackageManager");

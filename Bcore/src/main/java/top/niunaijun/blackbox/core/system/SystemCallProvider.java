@@ -49,6 +49,10 @@ public class SystemCallProvider extends ContentProvider {
                 Bundle bundle = new Bundle();
                 if (extras != null) {
                     String name = extras.getString("_B_|_server_name_");
+                    if ("test".equals(name)) {
+                        bundle.putBoolean("alive", true);
+                        return bundle;
+                    }
                     Slog.d(TAG, "Requesting service: " + name);
                     IBinder service = ServiceManager.getService(name);
                     if (service != null) {

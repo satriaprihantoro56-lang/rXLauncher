@@ -842,7 +842,7 @@ public class BlackBoxCore extends ClientConfiguration {
                 ignoreLeaksField.setAccessible(true);
                 
             } catch (Exception e) {
-                Slog.w(TAG, "Could not access WindowManager leak field: " + e.getMessage());
+                Slog.d(TAG, "WindowManager leak field not present on this Android version");
             }
             
         } catch (Exception e) {
@@ -1672,7 +1672,7 @@ public class BlackBoxCore extends ClientConfiguration {
                 disableOverlayField.setAccessible(true);
                 
             } catch (Exception e) {
-                Slog.w(TAG, "Could not access ResourcesManager overlay field: " + e.getMessage());
+                Slog.d(TAG, "ResourcesManager overlay field not present on this Android version");
             }
         } catch (Exception e) {
             Slog.w(TAG, "Failed to set essential properties: " + e.getMessage());
