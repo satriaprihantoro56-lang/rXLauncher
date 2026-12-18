@@ -13,6 +13,7 @@
 #include <vector>
 #include <string>
 #include <dobby.h>
+#include <dlfcn.h>
 
 #define TAG "ProcHider"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -462,19 +463,28 @@ static int hooked_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, 
     return orig_dl_iterate_phdr(dlWrapper, &ctx);
 }
 
+static void hookSym(const char* name, void* replacement, void** orig) {
+    void* addr = dlsym(RTLD_DEFAULT, name);
+    if (!addr) {
+        LOGE("symbol not found, skip hook: %s", name);
+        return;
+    }
+    DobbyHook(addr, replacement, orig);
+}
+
 void init() {
-    DobbyHook((void*)openat,  (void*)hooked_openat,  (void**)&orig_openat);
-    DobbyHook((void*)open,    (void*)hooked_open,    (void**)&orig_open);
-    DobbyHook((void*)read,    (void*)hooked_read,    (void**)&orig_read);
-    DobbyHook((void*)close,   (void*)hooked_close,   (void**)&orig_close);
-    DobbyHook((void*)stat,    (void*)hooked_stat,    (void**)&orig_stat);
-    DobbyHook((void*)lstat,   (void*)hooked_lstat,   (void**)&orig_lstat);
-    DobbyHook((void*)access,  (void*)hooked_access,  (void**)&orig_access);
-    DobbyHook((void*)fopen,   (void*)hooked_fopen,   (void**)&orig_fopen);
-    DobbyHook((void*)fopen64, (void*)hooked_fopen64, (void**)&orig_fopen64);
-    DobbyHook((void*)fgets,   (void*)hooked_fgets,   (void**)&orig_fgets);
-    DobbyHook((void*)fclose,  (void*)hooked_fclose,  (void**)&orig_fclose);
-    DobbyHook((void*)dl_iterate_phdr, (void*)hooked_dl_iterate_phdr, (void**)&orig_dl_iterate_phdr);
+    hookSym("openat",   (void*)hooked_openat,   (void**)&orig_openat);
+    hookSym("open",     (void*)hooked_open,     (void**)&orig_open);
+    hookSym("read",     (void*)hooked_read,     (void**)&orig_read);
+    hookSym("close",    (void*)hooked_close,    (void**)&orig_close);
+    hookSym("stat",     (void*)hooked_stat,     (void**)&orig_stat);
+    hookSym("lstat",    (void*)hooked_lstat,    (void**)&orig_lstat);
+    hookSym("access",   (void*)hooked_access,   (void**)&orig_access);
+    hookSym("fopen",    (void*)hooked_fopen,    (void**)&orig_fopen);
+    hookSym("fopen64",  (void*)hooked_fopen64,  (void**)&orig_fopen64);
+    hookSym("fgets",    (void*)hooked_fgets,    (void**)&orig_fgets);
+    hookSym("fclose",   (void*)hooked_fclose,   (void**)&orig_fclose);
+    hookSym("dl_iterate_phdr", (void*)hooked_dl_iterate_phdr, (void**)&orig_dl_iterate_phdr);
 
     LOGI("ProcHider initialized");
 }
