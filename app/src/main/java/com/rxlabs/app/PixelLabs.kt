@@ -8,7 +8,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Typeface
+import android.view.ViewConfiguration
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.floor
@@ -206,6 +209,12 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
         typeface = fBold
         color = 0xFFFFFFFF.toInt()
     }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * d
+    }
+    private val scrim = Paint()
+    private val sky = 0xFF8CC4FF.toInt()
     private val clip = Path()
     private val src = Rect()
     private val dst = RectF()
@@ -219,13 +228,26 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
         invalidate()
     }
 
+    private fun drawScrim(canvas: Canvas, w: Float, h: Float) {
+        scrim.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x66060810, 0x00060810, 0x00060810, 0x80060810), floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, scrim)
+    }
+
+    /** Pil kaca: isi gelap tembus pandang + garis tepi putih tipis, senada kartu liquid-glass app. */
+    private fun glassPill(canvas: Canvas, r: RectF, accent: Boolean) {
+        val rad = r.height() / 2
+        fill.color = 0x990A0F1A.toInt()
+        canvas.drawRoundRect(r, rad, rad, fill)
+        edge.color = if (accent) 0x778CC4FF else 0x30FFFFFF
+        canvas.drawRoundRect(r, rad, rad, edge)
+    }
+
     private fun pill(canvas: Canvas, label: String, size: Float, spacing: Float, l: Float, t: Float, padX: Float, padY: Float) {
         text.textSize = size * d
         text.letterSpacing = spacing
         val w = text.measureText(label)
         tmp.set(l, t, l + w + padX * 2, t + text.textSize + padY * 2)
-        fill.color = 0xB0161E1A.toInt()
-        canvas.drawRoundRect(tmp, tmp.height() / 2, tmp.height() / 2, fill)
+        glassPill(canvas, tmp, false)
         canvas.drawText(label, tmp.left + padX, tmp.bottom - padY - text.descent(), text)
     }
 
@@ -253,28 +275,30 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
             canvas.clipRect(sx, 0f, w, h)
             canvas.drawBitmap(a, src, dst, if (sharp) crisp else smooth)
             canvas.restore()
-            fill.color = 0xFFFFFFFF.toInt()
-            canvas.drawRect(sx - 1.5f * d, 0f, sx + 1.5f * d, h, fill)
+            drawScrim(canvas, w, h)
+            fill.color = 0xCCFFFFFF.toInt()
+            canvas.drawRect(sx - 1f * d, 0f, sx + 1f * d, h, fill)
             val cy = h / 2
-            val hr = 20f * d
+            val hr = 19f * d
+            fill.color = 0x338CC4FF
+            canvas.drawCircle(sx, cy, hr + 5f * d, fill)
+            fill.color = 0xE60A0F1A.toInt()
             canvas.drawCircle(sx, cy, hr, fill)
+            edge.color = 0xAA8CC4FF.toInt()
+            canvas.drawCircle(sx, cy, hr, edge)
             arrows.reset()
-            val ar = 9f * d
             val hd = 4.5f * d
-            arrows.moveTo(sx - ar, cy)
-            arrows.lineTo(sx + ar, cy)
-            arrows.moveTo(sx - ar + hd, cy - hd)
-            arrows.lineTo(sx - ar, cy)
-            arrows.lineTo(sx - ar + hd, cy + hd)
-            arrows.moveTo(sx + ar - hd, cy - hd)
-            arrows.lineTo(sx + ar, cy)
-            arrows.lineTo(sx + ar - hd, cy + hd)
+            arrows.moveTo(sx - 3f * d, cy - hd); arrows.lineTo(sx - 3f * d - hd, cy); arrows.lineTo(sx - 3f * d, cy + hd)
+            arrows.moveTo(sx + 3f * d, cy - hd); arrows.lineTo(sx + 3f * d + hd, cy); arrows.lineTo(sx + 3f * d, cy + hd)
+            stroke.color = 0xFFFFFFFF.toInt()
+            stroke.strokeWidth = 2f * d
             canvas.drawPath(arrows, stroke)
             text.textSize = 11.5f * d
             text.letterSpacing = 0.18f
             val aw = text.measureText("AFTER") + 28f * d
             pill(canvas, "AFTER", 11.5f, 0.18f, w - m - aw, m, 14f * d, 8f * d)
         }
+        if (a == null || hold) drawScrim(canvas, w, h)
         pill(canvas, "BEFORE", 11.5f, 0.18f, m, m, 14f * d, 8f * d)
 
         text.textSize = 13f * d
@@ -282,32 +306,41 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
         val bh = text.textSize + 20f * d
         val bw = 16f * d + 16f * d + 10f * d + text.measureText(holdLabel) + 18f * d
         holdRect.set(w - m - bw, h - m - bh, w - m, h - m)
-        fill.color = 0xE00B1210.toInt()
-        canvas.drawRoundRect(holdRect, bh / 2, bh / 2, fill)
+        glassPill(canvas, holdRect, hold)
         canvas.drawText(holdLabel, holdRect.left + 42f * d, holdRect.bottom - 10f * d - text.descent(), text)
         val ic = holdRect.left + 24f * d
         val icy = holdRect.centerY()
-        stroke.color = 0xFFFFFFFF.toInt()
+        stroke.color = sky
+        stroke.strokeWidth = 1.8f * d
         canvas.drawCircle(ic, icy, 8f * d, stroke)
-        fill.color = 0xFFFFFFFF.toInt()
+        fill.color = sky
         canvas.drawCircle(ic, icy, 2.6f * d, fill)
-        stroke.color = 0xFF0B1B3A.toInt()
         canvas.restore()
+        // garis tepi kartu
+        edge.color = 0x2EFFFFFF
+        canvas.drawRoundRect(0.5f * d, 0.5f * d, w - 0.5f * d, h - 0.5f * d, r, r, edge)
     }
 
     override fun onMeasure(w: Int, h: Int) {
         setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
     }
 
+    /** Hanya tombol "Before" dan gagang pembagi yang menangkap sentuhan; sisanya diteruskan agar halaman bisa di-scroll. */
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
+                val sx = width * pos
+                val nearHandle = Math.abs(e.x - sx) < 16f * d ||
+                    Math.hypot((e.x - sx).toDouble(), (e.y - height / 2f).toDouble()) < 46f * d
                 if (holdRect.contains(e.x, e.y)) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
                     hold = true
-                } else {
+                } else if (nearHandle) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
                     dragging = true
                     pos = (e.x / width).coerceIn(0.02f, 0.98f)
+                } else {
+                    return false
                 }
                 invalidate()
             }
@@ -438,13 +471,29 @@ internal class StopSlider(
         onPick(i)
     }
 
+    private var downX = 0f
+    private var downY = 0f
+    private var locked = false
+    private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
+
+    /** Tap memilih titik; geser horizontal menyeret. Geser vertikal dibiarkan untuk scroll halaman. */
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                pick(e.x)
+                downX = e.x
+                downY = e.y
+                locked = false
             }
-            MotionEvent.ACTION_MOVE -> pick(e.x)
+            MotionEvent.ACTION_MOVE -> {
+                if (!locked && Math.abs(e.x - downX) > slop && Math.abs(e.x - downX) > Math.abs(e.y - downY)) {
+                    locked = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (locked) pick(e.x)
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!locked && Math.abs(e.x - downX) <= slop && Math.abs(e.y - downY) <= slop) pick(e.x)
+            }
         }
         return true
     }

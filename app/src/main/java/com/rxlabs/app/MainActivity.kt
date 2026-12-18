@@ -1618,14 +1618,6 @@ class MainActivity : Activity() {
                     buildSettingsFiltered(false, q)
                 }
             }
-            settingsBadgeRow(
-                envGrp,
-                "lock",
-                "ADB",
-                t("Segera hadir", "Coming soon"),
-                "SOON",
-                true
-            ) { toast(t("ADB: Segera hadir", "ADB: Coming soon")) }
         }
 
         val showSound = matchSetting(q, t("Suara & Ambient", "Sound & Ambient"), "sound ambient musik audio sfx")
@@ -2516,7 +2508,7 @@ class MainActivity : Activity() {
         }
         for (m in active) {
             try {
-                Mods.run(m, script, pkg, 30)
+                Mods.run(m, script, pkg, 30, Mods.allVals(pref, m, pkg))
             } catch (e: Exception) {
                 toast("${m.name}: ${e.message}")
             }
@@ -2628,7 +2620,8 @@ class MainActivity : Activity() {
     }
 
     fun moduleRow(g: LinearLayout, m: Mods.Mod, pkg: String, redraw: Runnable) {
-        val sub = if (m.desc.isNotEmpty()) m.desc else if (m.author.isNotEmpty()) m.author else m.id
+        var sub = if (m.desc.isNotEmpty()) m.desc else if (m.author.isNotEmpty()) m.author else m.id
+        if (m.hasWebUi()) sub += "  ·  WebUI"
         val r = rowBase(g, null, 0, if (m.version.isEmpty()) m.name else "${m.name}  ${m.version}", sub)
         if (m.has("service.sh") || m.has("restore.sh")) {
             val sw = LiquidSwitch(this, Mods.enabled(pref, m, pkg), tint())
@@ -2645,7 +2638,7 @@ class MainActivity : Activity() {
             r.addView(cell)
         }
         rowFocus(r)
-        r.setOnClickListener { openModule(m, pkg) }
+        r.setOnClickListener { if (m.hasWebUi()) ModWebUi.open(this, m, pkg) else openModule(m, pkg) }
         r.setOnLongClickListener {
             removeModule(m, redraw)
             true
@@ -2713,6 +2706,17 @@ class MainActivity : Activity() {
                         f.delete()
                         ok++
                         last = m.name
+                        if (m.has("customize.sh")) {
+                            if (GameCfg.envReady(pref)) {
+                                try {
+                                    Mods.run(m, "customize.sh", pkg, 60)
+                                } catch (e: Exception) {
+                                    lastErr = "${m.name}: customize.sh " + (e.message ?: "")
+                                }
+                            } else {
+                                lastErr = t("customize.sh dilewati: Shizuku/Root belum aktif", "customize.sh skipped: Shizuku/Root is not active")
+                            }
+                        }
                     } else if (nm.endsWith(".so")) {
                         val l = Libs.install(root, pkg, f)
                         ok++
@@ -2728,8 +2732,10 @@ class MainActivity : Activity() {
             val fLast = last
             val fErr = lastErr
             runOnUiThread {
-                if (fOk > 0) toast(if (fOk == 1) fLast + t(" dipindahkan", " moved") else fOk.toString() + t(" mods dipindahkan", " mods moved"))
-                else if (fErr != null) toast(fErr)
+                if (fOk > 0) {
+                    val msg = if (fOk == 1) fLast + t(" dipindahkan", " moved") else fOk.toString() + t(" mods dipindahkan", " mods moved")
+                    toast(if (fErr != null) msg + "\n" + fErr else msg)
+                } else if (fErr != null) toast(fErr)
                 done?.run()
             }
         }.start()
@@ -2750,7 +2756,7 @@ class MainActivity : Activity() {
         toast(t("Menjalankan...", "Running..."))
         Thread {
             val out = try {
-                Mods.run(m, "action.sh", pkg, 60)
+                Mods.run(m, "action.sh", pkg, 60, Mods.allVals(pref, m, pkg))
             } catch (e: Exception) {
                 "Error: ${e.message}"
             }

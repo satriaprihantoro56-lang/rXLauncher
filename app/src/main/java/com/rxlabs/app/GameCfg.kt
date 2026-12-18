@@ -115,7 +115,7 @@ internal object GameCfg {
     fun pxEnabled(p: SharedPreferences, pkg: String): Boolean = p.getBoolean(pxKey(pkg, "enabled"), false)
 
     @JvmStatic
-    fun pxPreset(p: SharedPreferences, pkg: String): Int = p.getInt(pxKey(pkg, "preset"), PX_CUSTOM).coerceIn(0, PX_CUSTOM)
+    fun pxPreset(p: SharedPreferences, pkg: String): Int = p.getInt(pxKey(pkg, "preset"), 0).coerceIn(0, PX_CUSTOM)
 
     @JvmStatic
     fun pxLevel(p: SharedPreferences, pkg: String): Int = p.getInt(pxKey(pkg, "level"), 0).coerceIn(0, PX_LEVELS.lastIndex)

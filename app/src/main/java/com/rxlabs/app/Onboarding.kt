@@ -292,7 +292,6 @@ class Onboarding(
     private fun stepTitle(step: Int): String = when (step) {
         STEP_STORAGE -> t("Penyimpanan", "Storage")
         STEP_AUDIO -> t("Musik & Audio", "Music & Audio")
-        STEP_MIC -> t("Mikrofon", "Microphone")
         STEP_NOTIF -> t("Notifikasi", "Notifications")
         STEP_OVERLAY -> t("Tampil di Atas Aplikasi", "Display Over Apps")
         STEP_NETWORK -> t("Internet", "Internet")
@@ -308,10 +307,6 @@ class Onboarding(
         STEP_AUDIO -> t(
             "Untuk memindai dan memutar lagu di pemutar musik bawaan.",
             "Scan and play audio files in the built-in player."
-        )
-        STEP_MIC -> t(
-            "Untuk visualisasi suara dan fitur audio saat bermain.",
-            "Audio visualization and voice features while playing."
         )
         STEP_NOTIF -> t(
             "Menampilkan kontrol musik dan status proses impor.",
@@ -500,7 +495,6 @@ class Onboarding(
                         act.requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), REQ_PERM)
                     }
                 }
-                STEP_MIC -> act.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_PERM)
                 STEP_NOTIF -> {
                     if (Build.VERSION.SDK_INT >= 33) {
                         act.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_PERM)
@@ -627,12 +621,6 @@ class Onboarding(
                         c.drawLine(cx + i * r * 0.22f, cy - hh, cx + i * r * 0.22f, cy + hh, p)
                     }
                 }
-                STEP_MIC -> {
-                    rf.set(cx - r * 0.14f, cy - r * 0.34f, cx + r * 0.14f, cy + r * 0.06f)
-                    c.drawRoundRect(rf, r * 0.14f, r * 0.14f, p)
-                    c.drawArc(cx - r * 0.26f, cy - r * 0.16f, cx + r * 0.26f, cy + r * 0.20f, 0f, 180f, false, p)
-                    c.drawLine(cx, cy + r * 0.20f, cx, cy + r * 0.34f, p)
-                }
                 STEP_NOTIF -> {
                     c.save()
                     c.rotate(Math.sin((t * 2f).toDouble()).toFloat() * 8f, cx, cy - r * 0.30f)
@@ -681,12 +669,11 @@ class Onboarding(
 
         const val STEP_STORAGE = 0
         const val STEP_AUDIO = 1
-        const val STEP_MIC = 2
-        const val STEP_NOTIF = 3
-        const val STEP_OVERLAY = 4
-        const val STEP_NETWORK = 5
-        const val STEP_SHIZUKU = 6
-        const val TOTAL_STEPS = 7
+        const val STEP_NOTIF = 2
+        const val STEP_OVERLAY = 3
+        const val STEP_NETWORK = 4
+        const val STEP_SHIZUKU = 5
+        const val TOTAL_STEPS = 6
 
         @JvmStatic
         fun granted(act: Activity, pref: SharedPreferences, step: Int): Boolean = when (step) {
@@ -696,7 +683,6 @@ class Onboarding(
             } else {
                 act.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
             }
-            STEP_MIC -> act.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             STEP_NOTIF -> if (Build.VERSION.SDK_INT >= 33) {
                 act.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             } else {

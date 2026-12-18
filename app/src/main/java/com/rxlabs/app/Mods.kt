@@ -17,6 +17,9 @@ object Mods {
         @JvmField var desc: String = ""
         @JvmField var dir: File = File("")
         fun has(script: String): Boolean = File(dir, script).isFile
+        /** Folder WebUI (webroot/ ala Magisk/KernelSU, atau webui/) bila ada index.html. */
+        fun webRoot(): File? = Mods.webRoot(this)
+        fun hasWebUi(): Boolean = webRoot() != null
     }
 
     @JvmField
@@ -173,6 +176,62 @@ object Mods {
         return read(dest)
     }
 
+    /** Folder WebUI modul: webroot/ (kompatibel Magisk/KernelSU) atau webui/, harus punya index.html. */
+    @JvmStatic
+    fun webRoot(m: Mod): File? {
+        for (n in arrayOf("webroot", "webui")) {
+            val f = File(m.dir, n)
+            if (File(f, "index.html").isFile) return f
+        }
+        return null
+    }
+
+    // ---- nilai setelan modul (dari WebUI), per modul dan per game ----
+    private fun vPrefix(id: String, pkg: String): String = "modv:$id:$pkg:"
+
+    @JvmStatic
+    fun getVal(p: SharedPreferences, m: Mod, pkg: String, key: String): String? =
+        p.getString(vPrefix(m.id, pkg) + key, null)
+
+    @JvmStatic
+    fun setVal(p: SharedPreferences, m: Mod, pkg: String, key: String, value: String) {
+        if (key.isEmpty() || key.length > 64) return
+        p.edit().putString(vPrefix(m.id, pkg) + key, value.take(2000)).apply()
+    }
+
+    @JvmStatic
+    fun allVals(p: SharedPreferences, m: Mod, pkg: String): Map<String, String> {
+        val pre = vPrefix(m.id, pkg)
+        val out = LinkedHashMap<String, String>()
+        for ((k, v) in p.all) {
+            if (k.startsWith(pre) && v is String) out[k.substring(pre.length)] = v
+        }
+        return out
+    }
+
+    /** Skrip relatif di dalam folder modul (tanpa keluar folder), atau null. */
+    @JvmStatic
+    fun scriptFile(m: Mod, rel: String): File? {
+        if (rel.isEmpty() || rel.startsWith("/") || rel.contains("\\")) return null
+        return try {
+            val f = File(m.dir, rel)
+            val base = m.dir.canonicalPath + File.separator
+            if (f.isFile && f.canonicalPath.startsWith(base)) f else null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun envPart(env: Map<String, String>): String {
+        val sb = StringBuilder()
+        for ((k, v) in env) {
+            val n = k.replace(Regex("[^A-Za-z0-9_]"), "_")
+            if (n.isEmpty()) continue
+            sb.append("RX_").append(n).append('=').append(q(v)).append(' ')
+        }
+        return sb.toString()
+    }
+
     @JvmStatic
     fun remove(dump: File, pref: SharedPreferences, m: Mod, runUninstall: Boolean) {
         if (runUninstall && m.has("uninstall.sh")) {
@@ -184,7 +243,7 @@ object Mods {
         wipe(m.dir)
         val ed = pref.edit()
         for (k in ArrayList(pref.all.keys)) {
-            if (k.startsWith("mod:${m.id}:")) ed.remove(k)
+            if (k.startsWith("mod:${m.id}:") || k.startsWith("modv:${m.id}:")) ed.remove(k)
         }
         ed.apply()
     }
@@ -198,9 +257,9 @@ object Mods {
 
     @JvmStatic
     @Throws(Exception::class)
-    fun run(m: Mod, script: String, pkg: String?, secs: Int): String {
+    fun run(m: Mod, script: String, pkg: String?, secs: Int, env: Map<String, String> = emptyMap()): String {
         val d = m.dir.path
-        val cmd = "cd ${q(d)} && MODDIR=${q(d)} MODPATH=${q(d)} GAME_PKG=${q(pkg ?: "")} timeout $secs sh ${q(script)} 2>&1"
+        val cmd = "cd ${q(d)} && MODDIR=${q(d)} MODPATH=${q(d)} GAME_PKG=${q(pkg ?: "")} ${envPart(env)}timeout $secs sh ${q(script)} 2>&1"
         return GameCfg.sh(cmd)
     }
 }

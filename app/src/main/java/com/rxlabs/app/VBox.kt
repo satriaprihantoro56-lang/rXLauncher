@@ -3,6 +3,7 @@ package com.rxlabs.app
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Environment
+import android.util.Log
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.app.configuration.ClientConfiguration
 import top.niunaijun.blackbox.core.env.BEnvironment
@@ -13,7 +14,13 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FileWriter
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.nio.file.Files
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -21,6 +28,9 @@ internal object VBox {
     fun interface ProgressCb {
         fun onProgress(msg: String, fraction: Float)
     }
+
+    private const val TAG = "VBox"
+    private const val LOG_MAX_BYTES = 256 * 1024L
 
     private var attached = false
     private var appCtx: Context? = null
@@ -30,7 +40,37 @@ internal object VBox {
     @Volatile
     var lastMissingAssets = false
 
+    @JvmField
+    @Volatile
+    var lastError: String? = null
 
+    private fun log(msg: String, err: Throwable? = null) {
+        if (err != null) {
+            lastError = "${err.javaClass.simpleName}: ${err.message}"
+            Log.e(TAG, msg, err)
+        } else {
+            Log.i(TAG, msg)
+        }
+        try {
+            val base = appCtx?.getExternalFilesDir(null) ?: appCtx?.filesDir ?: return
+            val dir = File(base, "logs")
+            dir.mkdirs()
+            val f = File(dir, "vbox.log")
+            if (f.exists() && f.length() > LOG_MAX_BYTES) {
+                f.writeText("")
+            }
+            val ts = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+            FileWriter(f, true).use { fw ->
+                fw.append("[$ts] $msg\n")
+                if (err != null) {
+                    val sw = StringWriter()
+                    err.printStackTrace(PrintWriter(sw))
+                    fw.append(sw.toString()).append('\n')
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
 
     @JvmStatic
     fun isAvailable(): Boolean = attached
@@ -53,8 +93,10 @@ internal object VBox {
             relocateVirtualRoot()
             cleanLegacyVirtualRoot(base)
             attached = true
-        } catch (_: Throwable) {
+            log("attach OK (host=${base.packageName}, root=${virtualRoot().absolutePath})")
+        } catch (t: Throwable) {
             attached = false
+            log("attach FAILED", t)
         }
     }
 
@@ -77,12 +119,12 @@ internal object VBox {
             val f = BEnvironment::class.java.getDeclaredField("sExternalVirtualRoot")
             f.isAccessible = true
             f.set(null, neu)
-        } catch (_: Throwable) {
+            log("relocateVirtualRoot -> ${neu.absolutePath}")
+        } catch (t: Throwable) {
+            log("relocateVirtualRoot FAILED", t)
         }
     }
 
-
-    /** Gabung 'from' ke 'to'. Kalau file bentrok, yang lebih baru dipakai, yang lama disimpan sebagai .bak. */
     private fun moveKeepNewest(from: File, to: File) {
         if (Files.isSymbolicLink(from.toPath())) return
         if (from.isDirectory) {
@@ -109,12 +151,12 @@ internal object VBox {
         from.renameTo(to)
     }
 
-    /** Sisa folder lama yang tinggal kosong ikut dihapus. Kalau masih ada file, dibiarkan sampai berhasil dipindah. */
     private fun cleanLegacyVirtualRoot(base: Context) {
         try {
             val old = legacyVirtualRoot(base)
             if (old.exists() && !hasAnyFileDeep(old)) deleteTree(old)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("cleanLegacyVirtualRoot FAILED", t)
         }
     }
 
@@ -132,7 +174,6 @@ internal object VBox {
         f.delete()
     }
 
-    /** Penanda instalasi baru: selama .rxinst belum ada di internal storage, data lama wajib dibersihkan. */
     @JvmStatic
     fun isFreshInstall(ctx: Context): Boolean = try {
         !File(ctx.filesDir, ".rxinst").exists()
@@ -140,7 +181,6 @@ internal object VBox {
         false
     }
 
-    /** Hapus semua sisa daftar game, cover, config, dan modul di internal maupun sdcard saat fresh install. */
     @JvmStatic
     fun resetIfFresh(ctx: Context, internalDump: File?, rxRoot: File?) {
         try {
@@ -156,7 +196,8 @@ internal object VBox {
                 deleteTree(File(rxRoot, "background.img"))
                 mark.createNewFile()
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("resetIfFresh FAILED", t)
         }
     }
 
@@ -167,7 +208,9 @@ internal object VBox {
         try {
             BlackBoxCore.get().doCreate()
             created = true
-        } catch (_: Throwable) {
+            log("doCreate OK")
+        } catch (t: Throwable) {
+            log("doCreate FAILED", t)
         }
     }
 
@@ -181,13 +224,16 @@ internal object VBox {
         try {
             val pm = BPackageManager.get()
             if (!pm.isServiceHealthy) {
+                log("BPackageManager unhealthy -> forceReinitialize")
                 pm.forceReinitialize()
             }
             val am = BActivityManager.get()
             if (!am.isServiceHealthy) {
+                log("BActivityManager unhealthy -> getService")
                 am.getService()
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("ensureServices FAILED", t)
         }
     }
 
@@ -196,7 +242,8 @@ internal object VBox {
         if (!isAvailable()) return false
         return try {
             BlackBoxCore.get().isSupportGms
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("isGmsSupported FAILED", t)
             false
         }
     }
@@ -206,7 +253,8 @@ internal object VBox {
         if (!isAvailable()) return false
         return try {
             BlackBoxCore.get().isInstallGms(0)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("isGmsInstalled FAILED", t)
             false
         }
     }
@@ -216,12 +264,18 @@ internal object VBox {
         if (!isAvailable()) return false
         return try {
             ensureServices()
-            if (!isGmsSupported()) return false
+            if (!isGmsSupported()) {
+                log("installGms: not supported on this device/host")
+                return false
+            }
             if (isGmsInstalled()) return true
             report(cb, "Menyiapkan Google Play Services...", 0.12f)
             val res = BlackBoxCore.get().installGms(0)
-            res != null && res.success
-        } catch (_: Throwable) {
+            val ok = res != null && res.success
+            log("installGms result: ok=$ok msg=${res?.msg}")
+            ok
+        } catch (t: Throwable) {
+            log("installGms FAILED", t)
             false
         }
     }
@@ -231,7 +285,8 @@ internal object VBox {
         if (!isAvailable()) return false
         return try {
             BlackBoxCore.get().uninstallGms(0)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("uninstallGms FAILED", t)
             false
         }
     }
@@ -244,23 +299,30 @@ internal object VBox {
             if (sp.getBoolean("attempted_v1", false)) return
             val ok = installGms(cb)
             if (ok) sp.edit().putBoolean("attempted_v1", true).apply()
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("ensureGmsOnce FAILED", t)
         }
     }
 
     @JvmStatic
     fun ensureInstalled(pkg: String): Boolean {
-        if (!isAvailable()) return false
+        if (!isAvailable()) {
+            log("ensureInstalled($pkg): VBox not attached")
+            return false
+        }
         return try {
             ensureServices()
             val core = BlackBoxCore.get()
             if (!core.isInstalled(pkg, 0)) {
                 val res = core.installPackageAsUser(pkg, 0)
-                res != null && res.success
+                val ok = res != null && res.success
+                log("installPackageAsUser($pkg): ok=$ok msg=${res?.msg}")
+                ok
             } else {
                 true
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("ensureInstalled($pkg) FAILED", t)
             false
         }
     }
@@ -284,13 +346,15 @@ internal object VBox {
         cb?.onProgress(msg, Math.max(0f, Math.min(1f, pct)))
     }
 
-
-
-    /** Siapkan APK di BlackBox & ekstrak Split lib (.so). Data & OBB langsung dibaca dari /sdcard/rXLauncher/Android/ tanpa duplikasi. */
+    /** Siapkan APK di BlackBox & ekstrak Split lib (.so). Data & OBB langsung dibaca dari virtualRoot()/Android/ tanpa duplikasi. */
     @JvmStatic
     fun prepare(ctx: Context?, pkg: String, cb: ProgressCb?): Boolean {
         lastMissingAssets = false
-        if (!isAvailable()) return false
+        lastError = null
+        if (!isAvailable()) {
+            log("prepare($pkg): VBox not available")
+            return false
+        }
         ensureGmsOnce(ctx, cb)
         report(cb, "Menginstal ke ruang virtual...", 0.20f)
         virtualRoot().mkdirs()
@@ -298,18 +362,61 @@ internal object VBox {
 
         try {
             syncSplitLibs(ctx, pkg, cb)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("syncSplitLibs($pkg) FAILED", t)
         }
 
-        // Mode Virtual langsung menjalankan APK yang terinstal di HP tanpa copy Data/OBB
-        // sehingga hemat memori & penyimpanan.
-        lastMissingAssets = false
-
+        try {
+            syncObb(pkg, cb)
+        } catch (t: Throwable) {
+            log("syncObb($pkg) FAILED", t)
+        }
         report(cb, "Membuka game...", 0.96f)
         return true
     }
 
 
+    private fun syncObb(pkg: String, cb: ProgressCb?) {
+        val dstDir = BEnvironment.getExternalObbDir(pkg, 0) ?: File(virtualRoot(), "Android/obb/$pkg")
+        val existingObbs = dstDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
+        if (existingObbs != null && existingObbs.isNotEmpty()) {
+            log("syncObb($pkg): already present (${existingObbs.size} files) in ${dstDir.absolutePath}")
+            return
+        }
+        val candidates = listOf(
+            File(Environment.getExternalStorageDirectory(), "rXLauncher/Android/obb/$pkg"),
+            File(Environment.getExternalStorageDirectory(), "Android/obb/$pkg")
+        )
+        var srcDir: File? = null
+        for (c in candidates) {
+            val files = try { c.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) } } catch (_: Throwable) { null }
+            if (files != null && files.isNotEmpty()) {
+                srcDir = c
+                break
+            }
+        }
+        if (srcDir == null) {
+            log("syncObb($pkg): no external OBB found (checked rXLauncher & Android/obb)")
+            return
+        }
+        dstDir.mkdirs()
+        val obbFiles = srcDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) } ?: return
+        var copied = 0
+        for ((idx, obb) in obbFiles.withIndex()) {
+            val dst = File(dstDir, obb.name)
+            if (dst.isFile && dst.length() == obb.length()) continue
+            report(cb, "Menyalin OBB (${idx + 1}/${obbFiles.size})...", 0.80f + 0.14f * idx / Math.max(1, obbFiles.size))
+            BufferedInputStream(FileInputStream(obb)).use { inp ->
+                BufferedOutputStream(FileOutputStream(dst)).use { out ->
+                    val buf = ByteArray(1024 * 256)
+                    var n: Int
+                    while (inp.read(buf).also { n = it } > 0) out.write(buf, 0, n)
+                }
+            }
+            copied++
+        }
+        log("syncObb($pkg): copied=$copied OBB files from ${srcDir.absolutePath} -> ${dstDir.absolutePath}")
+    }
 
     @Throws(Exception::class)
     private fun syncSplitLibs(ctx: Context?, pkg: String, cb: ProgressCb?) {
@@ -323,6 +430,7 @@ internal object VBox {
         val arm32Dir = File(appLib, "arm")
 
         val total = splits.size
+        var copied = 0
         for (idx in 0 until total) {
             val splitPath = splits[idx] ?: continue
             val splitFile = File(splitPath)
@@ -353,28 +461,32 @@ internal object VBox {
                     }
                     dst.setReadable(true, false)
                     dst.setExecutable(true, false)
+                    copied++
                 }
             }
         }
+        log("syncSplitLibs($pkg): checked=$total splits, copied=$copied libs -> ${appLib.absolutePath}")
     }
-
-
-
-
 
     @JvmStatic
     fun launch(pkg: String): Boolean {
-        if (!isAvailable()) return false
+        if (!isAvailable()) {
+            log("launch($pkg): VBox not attached")
+            return false
+        }
         return try {
             if (!ensureInstalled(pkg)) return false
             val core = BlackBoxCore.get()
             var ok = core.launchApk(pkg, 0)
+            log("launch($pkg) attempt 1: ok=$ok")
             if (!ok) {
                 ensureServices()
                 ok = core.launchApk(pkg, 0)
+                log("launch($pkg) attempt 2: ok=$ok")
             }
             ok
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            log("launch($pkg) FAILED", t)
             false
         }
     }
