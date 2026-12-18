@@ -353,13 +353,16 @@ static void hookSym(const char* name, void* replacement, void** orig) {
 }
 
 void init(JNIEnv* env) {
-    if (!g_origApkPath.empty()) {
-        hookSym("openat", (void*)hooked_openat, (void**)&orig_openat);
-        hookSym("open",   (void*)hooked_open,   (void**)&orig_open);
-        hookSym("stat",   (void*)hooked_stat,   (void**)&orig_stat);
-        hookSym("access", (void*)hooked_access, (void**)&orig_access);
-        LOGI("Native APK redirect hooks installed");
-    }
+    // ProcHider::init() already inline-hooks open/openat/stat/access; hooking
+    // them again here with Dobby corrupts the saved original bytes and
+    // crashes (SIGSEGV, fault addr 0x65) the first time nativeInit runs.
+    // Signature spoofing works entirely through hookJavaMethods() below, so
+    // the libc-level APK redirect is disabled.
+    (void)hookSym;
+    (void)orig_openat;
+    (void)orig_open;
+    (void)orig_stat;
+    (void)orig_access;
 
     if (env) hookJavaMethods(env);
     LOGI("SignatureBypass initialized");
