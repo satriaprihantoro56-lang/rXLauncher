@@ -2067,7 +2067,9 @@ class MainActivity : Activity() {
     fun coverFile(apk: String): File = File(dump, "covers/$apk.img")
 
     fun cover(apk: File): Drawable? {
-        val path = coverFile(apk.name).path
+        val f = coverFile(apk.name)
+        if (!f.isFile || f.length() <= 0L) return null
+        val path = f.path
         val o = BitmapFactory.Options()
         o.inJustDecodeBounds = true
         BitmapFactory.decodeFile(path, o)
