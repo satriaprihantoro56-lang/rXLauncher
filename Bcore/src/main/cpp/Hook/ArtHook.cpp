@@ -25,7 +25,13 @@ bool hookMethodById(JNIEnv* env, jmethodID methodId,
                     HookFn replacement, void** original) {
     if (!env || !methodId || !replacement) return false;
 
-    void* artMethod = (void*)methodId;
+    uintptr_t rawId = (uintptr_t)methodId;
+    if ((rawId & 1) != 0 || rawId < 0x10000) {
+        LOGE("Refusing to dereference opaque/invalid jmethodID %p (Android 11+ non-pointer ID)", (void*)rawId);
+        return false;
+    }
+
+    void* artMethod = (void*)rawId;
 
     pthread_mutex_lock(&g_lock);
     auto it = g_hooks.find(artMethod);
@@ -89,7 +95,10 @@ void unhookMethod(JNIEnv* env, jclass clazz, const char* methodName,
         }
     }
 
-    void* artMethod = (void*)mid;
+    uintptr_t rawId = (uintptr_t)mid;
+    if ((rawId & 1) != 0 || rawId < 0x10000) return;
+
+    void* artMethod = (void*)rawId;
 
     pthread_mutex_lock(&g_lock);
     auto it = g_hooks.find(artMethod);
