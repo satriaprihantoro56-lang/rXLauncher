@@ -13,6 +13,7 @@
 #include <vector>
 #include <string>
 #include <dobby.h>
+#include <dlfcn.h>
 
 #define TAG "SigBypass"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -341,12 +342,21 @@ static void hookJavaMethods(JNIEnv* env) {
     LOGI("Java hooks installed");
 }
 
+static void hookSym(const char* name, void* replacement, void** orig) {
+    void* addr = dlsym(RTLD_DEFAULT, name);
+    if (!addr) {
+        LOGE("symbol not found, skip hook: %s", name);
+        return;
+    }
+    DobbyHook(addr, replacement, orig);
+}
+
 void init(JNIEnv* env) {
     if (!g_origApkPath.empty()) {
-        DobbyHook((void*)openat, (void*)hooked_openat, (void**)&orig_openat);
-        DobbyHook((void*)open,   (void*)hooked_open,   (void**)&orig_open);
-        DobbyHook((void*)stat,   (void*)hooked_stat,   (void**)&orig_stat);
-        DobbyHook((void*)access, (void*)hooked_access, (void**)&orig_access);
+        hookSym("openat", (void*)hooked_openat, (void**)&orig_openat);
+        hookSym("open",   (void*)hooked_open,   (void**)&orig_open);
+        hookSym("stat",   (void*)hooked_stat,   (void**)&orig_stat);
+        hookSym("access", (void*)hooked_access, (void**)&orig_access);
         LOGI("Native APK redirect hooks installed");
     }
 
