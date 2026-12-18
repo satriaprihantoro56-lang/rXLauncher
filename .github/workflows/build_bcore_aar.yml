@@ -1,0 +1,39 @@
+name: Build Bcore AAR
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build Bcore Release AAR and black-reflection
+        run: ./gradlew :Bcore:assembleRelease :black-reflection:jar
+
+      - name: Upload Bcore AAR & black-reflection
+        uses: actions/upload-artifact@v4
+        with:
+          name: bcore-rxvirtualbox-aar
+          path: |
+            Bcore/build/outputs/aar/*release.aar
+            black-reflection/build/libs/*.jar
