@@ -229,7 +229,7 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
     }
 
     private fun drawScrim(canvas: Canvas, w: Float, h: Float) {
-        scrim.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x66060810, 0x00060810, 0x00060810, 0x80060810), floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        scrim.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(0x66060810, 0x00060810, 0x00060810, 0x80060810.toInt()), floatArrayOf(0f, 0.3f, 0.7f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, scrim)
     }
 
