@@ -2,7 +2,7 @@ name: Build Bcore AAR
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, blackbox-build ]
   workflow_dispatch:
 
 jobs:
