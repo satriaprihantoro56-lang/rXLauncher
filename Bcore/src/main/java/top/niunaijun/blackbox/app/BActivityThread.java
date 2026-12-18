@@ -403,6 +403,19 @@ public class BActivityThread extends IBActivityThread.Stub {
         assert packageContext != null;
         IOCore.get().enableRedirect(packageContext);
 
+        // Activate native ProcHider + SignatureBypass inside the guest process only.
+        try {
+            String apkPath = applicationInfo.sourceDir;
+            if (apkPath != null && !apkPath.isEmpty()) {
+                top.niunaijun.blackbox.NativeHookBridge.nativeInit(apkPath, packageName);
+                Slog.d(TAG, "NativeHookBridge.nativeInit OK: " + packageName);
+            } else {
+                Slog.w(TAG, "NativeHookBridge skipped: empty sourceDir for " + packageName);
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "NativeHookBridge.nativeInit failed: " + t);
+        }
+
         AppBindData bindData = new AppBindData();
         bindData.appInfo = applicationInfo;
         bindData.processName = processName;

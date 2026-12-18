@@ -67,7 +67,8 @@ static std::vector<uint8_t> extractSignatureFromApk(const char* apkPath) {
     size_t eocdPos = 0;
     bool foundEocd = false;
     size_t searchStart = data.size() > 65557 ? data.size() - 65557 : 0;
-    for (size_t i = data.size() - 4; i >= searchStart; --i) {
+    if (data.size() < 22) return result;
+    for (size_t i = data.size() - 3; i-- > searchStart;) {
         if (memcmp(&data[i], eocdSig, 4) == 0) {
             eocdPos = i;
             foundEocd = true;

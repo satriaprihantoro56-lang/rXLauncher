@@ -47,6 +47,15 @@ public class IConnectivityManagerProxy extends BinderInvocationStub {
                 info.setDetailedState(NetworkInfo.DetailedState.CONNECTED, null, null);
                 return info;
             }
+            java.lang.reflect.Constructor<NetworkInfo> c = NetworkInfo.class.getDeclaredConstructor(
+                    int.class, int.class, String.class, String.class);
+            c.setAccessible(true);
+            NetworkInfo info = c.newInstance(ConnectivityManager.TYPE_WIFI, 0, "WIFI", "");
+            Method m = NetworkInfo.class.getDeclaredMethod("setDetailedState",
+                    NetworkInfo.DetailedState.class, String.class, String.class);
+            m.setAccessible(true);
+            m.invoke(info, NetworkInfo.DetailedState.CONNECTED, null, null);
+            return info;
         } catch (Throwable t) {
             Slog.w(TAG, "createFallbackWifiInfo failed: " + t.getMessage());
         }
@@ -137,16 +146,20 @@ public class IConnectivityManagerProxy extends BinderInvocationStub {
         }
     }
 
+    /** Covers getNetworkInfo(int), getNetworkInfo(String) and getNetworkInfo(Network) overloads. */
     @ProxyMethod("getNetworkInfo")
     public static class GetNetworkInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             try {
-                return method.invoke(who, args);
+                Object result = method.invoke(who, args);
+                if (result != null) {
+                    return result;
+                }
             } catch (Throwable t) {
                 Slog.w(TAG, "getNetworkInfo failed: " + t.getMessage());
-                return null;
             }
+            return createFallbackWifiInfo();
         }
     }
 
@@ -233,7 +246,16 @@ public class IConnectivityManagerProxy extends BinderInvocationStub {
     public static class RegisterNetworkCallback extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            return method.invoke(who, args);
+            try {
+                return method.invoke(who, args);
+            } catch (Throwable t) {
+                Slog.w(TAG, "registerNetworkCallback failed: " + t.getMessage());
+                Class<?> rt = method.getReturnType();
+                if (rt == int.class || rt == Integer.class) {
+                    return 0;
+                }
+                return null;
+            }
         }
     }
 
