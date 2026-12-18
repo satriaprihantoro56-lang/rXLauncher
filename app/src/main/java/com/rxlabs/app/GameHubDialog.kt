@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * rX-Labs Game Deck (liquid glass):
+ * rXL Game Deck (liquid glass):
  * - Latar: sampul game diburamkan + cahaya aurora yang bergerak pelan (hanya translasi, ringan di 120Hz)
  * - Panel kaca cair (Liquid) dengan kilau specular & bingkai gradasi, glow area sentuh di semua tombol
  * - Tab segmented kaca dengan thumb yang melar saat berpindah

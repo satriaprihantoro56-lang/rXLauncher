@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.os.Handler
 import android.os.Looper
 import java.util.Random
@@ -21,7 +24,7 @@ import kotlin.math.sin
  * - Click / Back / Tick : ketukan kaca lembut, SATU nada tetap (tanpa glide turun, tanpa gema),
  *   attack halus, decay pendek, low-pass. Tidak ada "bloop" gelembung.
  * - Game : arpeggio chime tiga nada yang hangat dengan reverb tipis.
- * - Ambient : pad tenang register tengah-tinggi (tidak ada nada di bawah ~290 Hz, jadi tidak
+ * - Ambient : file ogg yang ditanam di AmbientData.kt (fallback: synth lama) / dulu: pad tenang register tengah-tinggi (tidak ada nada di bawah ~290 Hz, jadi tidak
  *   ada dengung radiator) + petikan pentatonik jarang yang jatuh pelan dalam ruang reverb.
  *   Tanpa noise sama sekali (tidak ada desis TV). Loop 40 detik mulus (ekor reverb dibungkus).
  */
@@ -294,7 +297,112 @@ internal object Sfx {
         }.start()
     }
 
+    /** Ambient = file ogg yang ditanam di AmbientData.kt (didecode ke PCM, loop mulus). Gagal -> synth lama. */
     private fun buildAmbient(): AudioTrack {
+        return try {
+            buildAmbientFromOgg()
+        } catch (_: Throwable) {
+            buildAmbientSynth()
+        }
+    }
+
+    private fun buildAmbientFromOgg(): AudioTrack {
+        val ex = MediaExtractor()
+        ex.setDataSource(AmbientData.MemSource(AmbientData.bytes()))
+        var fmt: MediaFormat? = null
+        for (i in 0 until ex.trackCount) {
+            val f = ex.getTrackFormat(i)
+            if ((f.getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")) {
+                ex.selectTrack(i); fmt = f; break
+            }
+        }
+        if (fmt == null) { ex.release(); throw IllegalStateException("no audio track") }
+        val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+        codec.configure(fmt, null, null, 0)
+        codec.start()
+
+        var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        val out = java.io.ByteArrayOutputStream(8 * 1024 * 1024)
+        val info = MediaCodec.BufferInfo()
+        var inDone = false
+        var outDone = false
+        try {
+            while (!outDone) {
+                if (!inDone) {
+                    val ii = codec.dequeueInputBuffer(10_000)
+                    if (ii >= 0) {
+                        val buf = codec.getInputBuffer(ii)!!
+                        val sz = ex.readSampleData(buf, 0)
+                        if (sz < 0) {
+                            codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inDone = true
+                        } else {
+                            codec.queueInputBuffer(ii, 0, sz, ex.sampleTime, 0)
+                            ex.advance()
+                        }
+                    }
+                }
+                val oi = codec.dequeueOutputBuffer(info, 10_000)
+                if (oi >= 0) {
+                    if (info.size > 0) {
+                        val ob = codec.getOutputBuffer(oi)!!
+                        val chunk = ByteArray(info.size)
+                        ob.position(info.offset); ob.get(chunk, 0, info.size)
+                        out.write(chunk)
+                    }
+                    codec.releaseOutputBuffer(oi, false)
+                    if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outDone = true
+                } else if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val nf = codec.outputFormat
+                    rate = nf.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    ch = nf.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                }
+            }
+        } finally {
+            try { codec.stop() } catch (_: Throwable) {}
+            codec.release()
+            ex.release()
+        }
+
+        val raw = out.toByteArray()
+        val bb = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val src = ShortArray(bb.remaining()); bb.get(src)
+        // paksa stereo
+        val pcm: ShortArray = if (ch == 2) src else if (ch == 1) {
+            ShortArray(src.size * 2).also { for (i in src.indices) { it[2 * i] = src[i]; it[2 * i + 1] = src[i] } }
+        } else {
+            val frames = src.size / ch
+            ShortArray(frames * 2).also { for (i in 0 until frames) { it[2 * i] = src[i * ch]; it[2 * i + 1] = src[i * ch + 1] } }
+        }
+        val frames = pcm.size / 2
+        if (frames < rate) throw IllegalStateException("decoded too short")
+        AmbientData.release()
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(rate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                    .build()
+            )
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(pcm.size * 2)
+            .build()
+        track.write(pcm, 0, pcm.size)
+        track.setLoopPoints(0, frames, -1)
+        track.setVolume(0f)
+        return track
+    }
+
+    private fun buildAmbientSynth(): AudioTrack {
         val n = AR * AMB_SECS
         val l = FloatArray(n)
         val r = FloatArray(n)

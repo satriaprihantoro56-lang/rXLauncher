@@ -384,7 +384,7 @@ class MainActivity : Activity() {
         card.addView(h, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
 
         val statusMsg = if (st == Shiz.DENIED) {
-            t("Izinkan rX-Labs di Shizuku untuk melanjutkan.", "Allow rX-Labs in Shizuku to continue.")
+            t("Izinkan rXL di Shizuku untuk melanjutkan.", "Allow rXL in Shizuku to continue.")
         } else {
             t("Jalankan layanan Shizuku untuk membuka Game Space.", "Start Shizuku service to open Game Space.")
         }
@@ -709,7 +709,7 @@ class MainActivity : Activity() {
                     TutorialOverlay.Step(
                         it,
                         t("Pengaturan", "Settings"),
-                        t("Ketuk tombol rXL untuk mengubah bahasa (English/Indonesia) dan melihat info rX-Labs.", "Tap the rXL pill to change language (English/Indonesia) and view rX-Labs info.")
+                        t("Ketuk tombol rXL untuk mengubah bahasa (English/Indonesia) dan melihat info rXL.", "Tap the rXL pill to change language (English/Indonesia) and view rXL info.")
                     )
                 )
             }
@@ -1525,7 +1525,7 @@ class MainActivity : Activity() {
         secBox.removeAllViews()
         val langName = if (pref.getInt("lang", 1) == 1) "English" else "Indonesia"
         val showLang = matchSetting(q, t("Bahasa", "Language"), "language indonesia english bahasa")
-        val showInfo = matchSetting(q, "rX-Labs info", "version versi about tentang rxlabs")
+        val showInfo = matchSetting(q, "rXL info", "version versi about tentang rxlabs")
 
         fun glassCard(iconKind: String, titleTxt: String, subTxt: String, onClick: () -> Unit): LinearLayout {
             val card = box(LinearLayout.HORIZONTAL)
@@ -1579,10 +1579,10 @@ class MainActivity : Activity() {
         if (showInfo) {
             val cInfo = glassCard(
                 "info",
-                "rX-Labs info",
+                "rXL info",
                 t("Game Space & Virtual Engine", "Game Space & Virtual Engine")
             ) {
-                message("rX-Labs", t("Versi 1.0\nGame Space & Virtual Engine\nFolder: ", "Version 1.0\nGame Space & Virtual Engine\nFolder: ") + root.path)
+                message("rXL", t("Versi 1.0\nGame Space & Virtual Engine\nFolder: ", "Version 1.0\nGame Space & Virtual Engine\nFolder: ") + root.path)
             }
             val lp = LinearLayout.LayoutParams(if (isPort()) -1 else 0, -2, if (isPort()) 0f else 1f)
             grid.addView(cInfo, lp)
@@ -1604,7 +1604,7 @@ class MainActivity : Activity() {
                 envName,
                 false
             ) {
-                ios(t("Environment", "Environment"), t("Pilih cara rX-Labs menjalankan perintah sistem.", "Choose how rX-Labs runs system commands."),
+                ios(t("Environment", "Environment"), t("Pilih cara rXL menjalankan perintah sistem.", "Choose how rXL runs system commands."),
                     arrayOf("Shizuku", "Root", "ADB (Coming soon)")) { idx ->
                     when (idx) {
                         0 -> pref.edit().putString("env", "shizuku").apply()
@@ -3454,13 +3454,13 @@ class MainActivity : Activity() {
         if (abi(sel) == "32-bit" && Build.SUPPORTED_32_BIT_ABIS.isEmpty()) {
             message(
                 t("Belum bisa dijalankan", "Cannot run yet"),
-                t("HP ini hanya 64-bit dan rX-Labs belum punya engine penerjemah 32-bit.", "This phone is 64-bit only and rX-Labs has no 32-bit engine yet.")
+                t("HP ini hanya 64-bit dan rXL belum punya engine penerjemah 32-bit.", "This phone is 64-bit only and rXL has no 32-bit engine yet.")
             )
             return
         }
         message(
             t("Game belum terpasang", "Game not installed"),
-            t("Pasang game dulu lewat Play Store atau installer lain, lalu tambahkan ke rX-Labs.", "Install the game first (Play Store or another installer), then add it to rX-Labs.")
+            t("Pasang game dulu lewat Play Store atau installer lain, lalu tambahkan ke rXL.", "Install the game first (Play Store or another installer), then add it to rXL.")
         )
     }
 

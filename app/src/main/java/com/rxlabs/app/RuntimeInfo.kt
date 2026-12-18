@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 
 /**
  * Halaman info "Runtime" sebuah game: ukuran, versi, file, SDK, OpenGL ES, arsitektur,
- * OBB, mod AML dan daftar library native. Gaya liquid glass rX-Labs.
+ * OBB, mod AML dan daftar library native. Gaya liquid glass rXL.
  */
 internal object RuntimeInfo {
     private const val BG_BASE = 0xFF07090E.toInt()

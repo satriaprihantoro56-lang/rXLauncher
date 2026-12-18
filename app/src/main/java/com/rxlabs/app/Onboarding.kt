@@ -33,7 +33,7 @@ import android.widget.Toast
 
 /**
  * Alur onboarding rXLauncher v4.1 — minimalis, clean, elegan (ala iOS Liquid Glass terbaru):
- * 1. Login: layout persis referensi foto 4 ("Welcome to rX-Labs") dengan 2 tombol bundar: Guest & Google.
+ * 1. Login: layout persis referensi foto 4 ("Welcome to rXL") dengan 2 tombol bundar: Guest & Google.
  * 2. Wizard izin 1-per-1 dengan animasi halus monokrom (tanpa warna mencolok).
  */
 class Onboarding(
@@ -169,7 +169,7 @@ class Onboarding(
 
         wrap.addView(Space(act), LinearLayout.LayoutParams(1, 0, 1.0f))
 
-        val head = makeText("Welcome to rX-Labs", 28f, 0xFFFFFFFF.toInt(), fBold).apply {
+        val head = makeText("Welcome to rXL", 28f, 0xFFFFFFFF.toInt(), fBold).apply {
             gravity = Gravity.CENTER
             letterSpacing = -0.015f
         }
@@ -202,8 +202,8 @@ class Onboarding(
 
         val footer = makeText(
             t(
-                "Profil disimpan lokal di perangkat ini.\nDengan masuk, kamu menyetujui Kebijakan Penggunaan rX-Labs.",
-                "Your profile is stored locally on this device.\nBy continuing, you agree to rX-Labs's Terms of Use."
+                "Profil disimpan lokal di perangkat ini.\nDengan masuk, kamu menyetujui Kebijakan Penggunaan rXL.",
+                "Your profile is stored locally on this device.\nBy continuing, you agree to rXL's Terms of Use."
             ),
             11f,
             0x80B0BACF.toInt(),
@@ -321,8 +321,8 @@ class Onboarding(
             "Ensure network access for online games and music."
         )
         STEP_SHIZUKU -> t(
-            "Menjalankan pengaturan game, Pixel Labs, dan booster. Jalankan Shizuku lalu izinkan rX-Labs (atau pilih Root).",
-            "Runs game settings, Pixel Labs and boosters. Start Shizuku and allow rX-Labs (or use Root)."
+            "Menjalankan pengaturan game, Pixel Labs, dan booster. Jalankan Shizuku lalu izinkan rXL (atau pilih Root).",
+            "Runs game settings, Pixel Labs and boosters. Start Shizuku and allow rXL (or use Root)."
         )
         else -> ""
     }

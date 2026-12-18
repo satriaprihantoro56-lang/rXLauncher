@@ -265,7 +265,7 @@ class MusicService : Service() {
             NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW)
         )
         val tr = currentTrack()
-        val title = tr?.title ?: "rX-Labs"
+        val title = tr?.title ?: "rXL"
         val sub = tr?.artist ?: ""
         val nb = Notification.Builder(this, "music")
             .setSmallIcon(android.R.drawable.ic_media_play)

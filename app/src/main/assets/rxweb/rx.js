@@ -1,4 +1,4 @@
-/* rX-Labs WebUI bridge. Disuntik otomatis ke setiap halaman HTML modul. */
+/* rXL WebUI bridge. Disuntik otomatis ke setiap halaman HTML modul. */
 (function () {
   if (window.rx) return;
   var pend = {};

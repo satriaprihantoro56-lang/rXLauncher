@@ -90,8 +90,10 @@ internal object VBox {
                     override fun isEnableLauncherActivity(): Boolean = false
                 }
             )
-            relocateVirtualRoot()
-            cleanLegacyVirtualRoot(base)
+            if (BlackBoxCore.get().isMainProcess) {
+                relocateVirtualRoot()
+                cleanLegacyVirtualRoot(base)
+            }
             attached = true
             log("attach OK (host=${base.packageName}, root=${virtualRoot().absolutePath})")
         } catch (t: Throwable) {
@@ -101,21 +103,30 @@ internal object VBox {
     }
 
     /** "sdcard" virtual game = /sdcard/rXLauncher, jadi data game ada di rXLauncher/Android/data/<pkg game>/. */
+    private fun safeStorageRoot(): File = try {
+        Environment.getExternalStorageDirectory()
+    } catch (_: Throwable) {
+        File("/storage/emulated/0")
+    }
+
     @JvmStatic
     fun virtualRoot(): File {
         val c = appCtx
-        return if (c != null) (c.getExternalFilesDir(null) ?: c.filesDir)
-        else File(Environment.getExternalStorageDirectory(), "rXLauncher")
+        if (c != null) {
+            val ext = try { c.getExternalFilesDir(null) } catch (_: Throwable) { null }
+            return ext ?: c.filesDir
+        }
+        return File(safeStorageRoot(), "rXLauncher")
     }
 
     private fun legacyVirtualRoot(base: Context): File =
-        File(Environment.getExternalStorageDirectory(), "Android/data/${base.packageName}/blackbox")
+        File(safeStorageRoot(), "Android/data/${base.packageName}/blackbox")
 
     /** Arahkan root eksternal BlackBox ke virtualRoot() (default bawaan: Android/data/<paket>/blackbox). */
     private fun relocateVirtualRoot() {
         try {
             val neu = virtualRoot()
-            neu.mkdirs()
+            try { neu.mkdirs() } catch (_: Throwable) {}
             val f = BEnvironment::class.java.getDeclaredField("sExternalVirtualRoot")
             f.isAccessible = true
             f.set(null, neu)
@@ -383,9 +394,10 @@ internal object VBox {
             log("syncObb($pkg): already present (${existingObbs.size} files) in ${dstDir.absolutePath}")
             return
         }
+        val rootDir = safeStorageRoot()
         val candidates = listOf(
-            File(Environment.getExternalStorageDirectory(), "rXLauncher/Android/obb/$pkg"),
-            File(Environment.getExternalStorageDirectory(), "Android/obb/$pkg")
+            File(rootDir, "rXLauncher/Android/obb/$pkg"),
+            File(rootDir, "Android/obb/$pkg")
         )
         var srcDir: File? = null
         for (c in candidates) {

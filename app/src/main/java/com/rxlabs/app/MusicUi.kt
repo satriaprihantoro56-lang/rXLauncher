@@ -1448,7 +1448,7 @@ internal class MusicUi private constructor(
             gravity = Gravity.CENTER
         }
         hm.addView(label(t("MEMUTAR DARI", "PLAYING FROM"), 10, MUTED, true))
-        npSource = label("rX-Labs", 12, TXT, true)
+        npSource = label("rXL", 12, TXT, true)
         hm.addView(npSource)
         top.addView(hm, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(iconBtn("moon", if (MusicService.getSleepRemainingMin() > 0) GREEN else TXT) {
@@ -2077,7 +2077,7 @@ internal class MusicUi private constructor(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
-        hm.addView(label("rX-Labs Music", 17, TXT, true))
+        hm.addView(label("rXL Music", 17, TXT, true))
         val plays = pref.getInt("music:plays", 0)
         val favCnt = loadSavedList("music:favs").size
         hm.addView(label("$plays ${t("diputar", "plays")}  ·  $favCnt ${t("favorit", "liked")}", 12, MUTED, false))

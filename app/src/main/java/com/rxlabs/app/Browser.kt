@@ -77,7 +77,7 @@ internal class Browser private constructor(
         val chips = a.box(LinearLayout.HORIZONTAL).apply { setPadding(0, a.dp(10), 0, a.dp(4)) }
         chips.addView(a.chipButton(a.t("Penyimpanan", "Storage"), false) { go(home) })
         chips.addView(a.chipButton("Download", false) { go(File(home, "Download")) })
-        chips.addView(a.chipButton("rX-Labs", false) { go(a.root) })
+        chips.addView(a.chipButton("rXL", false) { go(a.root) })
         root.addView(chips)
 
         list = a.box(LinearLayout.VERTICAL).apply { setPadding(0, a.dp(8), 0, a.dp(12)) }

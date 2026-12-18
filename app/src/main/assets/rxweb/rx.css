@@ -1,4 +1,4 @@
-/* Kit komponen opsional bergaya liquid-glass rX-Labs. Pakai: <link rel="stylesheet" href="/_rx/rx.css"> */
+/* Kit komponen opsional bergaya liquid-glass rXL. Pakai: <link rel="stylesheet" href="/_rx/rx.css"> */
 :root{--rx-accent:#8CC4FF;--rx-text:#EEF1F8;--rx-dim:#98A2BC;--rx-glass:rgba(255,255,255,.07);--rx-edge:rgba(255,255,255,.14)}
 .rx-page{padding:6px 18px 28px;max-width:720px;margin:0 auto}
 .rx-title{font-size:26px;font-weight:700;margin:10px 0 4px}
