@@ -27,23 +27,24 @@ static inline Layout resolveLayout() {
         "_ZN3art9ArtMethod13GetEntryPointEPNS_6ThreadE"
     };
 
-    bool found = false;
+    void* found_sym = nullptr;
     for (const char* sym : symbols) {
-        if (dlsym(handle, sym)) {
-            found = true;
+        void* addr = dlsym(handle, sym);
+        if (addr) {
+            found_sym = addr;
             break;
         }
     }
 
-    if (!found) {
+    if (!found_sym) {
         dlclose(handle);
         return l;
     }
 
     uintptr_t base = 0;
-    struct link_map* map = nullptr;
-    if (dlinfo(handle, RTLD_DI_LINKMAP, &map) == 0 && map) {
-        base = (uintptr_t)map->l_addr;
+    Dl_info info{};
+    if (dladdr(found_sym, &info) != 0 && info.dli_fbase) {
+        base = (uintptr_t)info.dli_fbase;
     }
 
     if (base) {
