@@ -64,6 +64,9 @@ public class ServiceRecord {
     }
 
     public void addBinder(Intent intent, final IBinder iBinder) {
+        if (iBinder == null) {
+            return;
+        }
         final Intent.FilterComparison filterComparison = new Intent.FilterComparison(intent);
         BoundInfo boundInfo = getOrCreateBoundInfo(intent);
         if (boundInfo == null) {

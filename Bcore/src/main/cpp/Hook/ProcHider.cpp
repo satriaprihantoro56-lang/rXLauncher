@@ -7,6 +7,8 @@
 #include <errno.h>
 #include <stdio.h>
 #include <pthread.h>
+#include <atomic>
+#include <unordered_set>
 #include <sys/stat.h>
 #include <link.h>
 #include <unordered_map>
@@ -27,23 +29,23 @@ static std::unordered_map<FILE*, ProcType> g_procFiles;
 static std::unordered_map<int, std::string> g_leftover;
 static std::string g_fakeName;
 static std::string g_fakeCmdline;
-#ifdef PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP
-static pthread_mutex_t g_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
-#else
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-#endif
-static thread_local bool g_inHook = false;
-static std::vector<void*> g_hookedAddrs;
+static std::atomic<int> g_procFdCount{0};
+static std::atomic<int> g_procFileCount{0};
+static std::unordered_set<void*> g_hookedAddrs;
 
-struct ReentryGuard {
-    bool active;
-    ReentryGuard() : active(!g_inHook) {
-        if (active) g_inHook = true;
+static inline bool isBypassAssetOrSysPath(const char* path) {
+    if (!path) return true;
+    if (strstr(path, ".apk") || strstr(path, ".obb") ||
+        strncmp(path, "/data/app/", 10) == 0 ||
+        strncmp(path, "/apex/", 6) == 0 ||
+        strncmp(path, "/system/", 8) == 0 ||
+        strncmp(path, "/vendor/", 8) == 0 ||
+        strncmp(path, "/product/", 9) == 0) {
+        return true;
     }
-    ~ReentryGuard() {
-        if (active) g_inHook = false;
-    }
-};
+    return false;
+}
 
 static int (*orig_openat)(int, const char*, int, ...) = nullptr;
 static int (*orig_open)(const char*, int, ...) = nullptr;
@@ -79,11 +81,17 @@ void setFakeCmdline(const std::string& name) {
 void markAsProcFd(int fd, ProcType type) {
     if (fd < 0) return;
     pthread_mutex_lock(&g_lock);
-    g_procFds[fd] = type;
+    auto r = g_procFds.emplace(fd, type);
+    if (r.second) {
+        g_procFdCount.fetch_add(1, std::memory_order_release);
+    } else {
+        r.first->second = type;
+    }
     pthread_mutex_unlock(&g_lock);
 }
 
 bool getProcType(int fd, ProcType& out) {
+    if (g_procFdCount.load(std::memory_order_acquire) == 0) return false;
     pthread_mutex_lock(&g_lock);
     auto it = g_procFds.find(fd);
     bool found = it != g_procFds.end();
@@ -95,11 +103,17 @@ bool getProcType(int fd, ProcType& out) {
 void markAsProcFile(FILE* f, ProcType type) {
     if (!f) return;
     pthread_mutex_lock(&g_lock);
-    g_procFiles[f] = type;
+    auto r = g_procFiles.emplace(f, type);
+    if (r.second) {
+        g_procFileCount.fetch_add(1, std::memory_order_release);
+    } else {
+        r.first->second = type;
+    }
     pthread_mutex_unlock(&g_lock);
 }
 
 bool getProcFileType(FILE* f, ProcType& out) {
+    if (g_procFileCount.load(std::memory_order_acquire) == 0) return false;
     pthread_mutex_lock(&g_lock);
     auto it = g_procFiles.find(f);
     bool found = it != g_procFiles.end();
@@ -109,15 +123,21 @@ bool getProcFileType(FILE* f, ProcType& out) {
 }
 
 void clearFdState(int fd) {
+    if (g_procFdCount.load(std::memory_order_acquire) == 0) return;
     pthread_mutex_lock(&g_lock);
-    g_procFds.erase(fd);
+    if (g_procFds.erase(fd) > 0) {
+        g_procFdCount.fetch_sub(1, std::memory_order_release);
+    }
     g_leftover.erase(fd);
     pthread_mutex_unlock(&g_lock);
 }
 
 void clearFileState(FILE* f) {
+    if (g_procFileCount.load(std::memory_order_acquire) == 0) return;
     pthread_mutex_lock(&g_lock);
-    g_procFiles.erase(f);
+    if (g_procFiles.erase(f) > 0) {
+        g_procFileCount.fetch_sub(1, std::memory_order_release);
+    }
     pthread_mutex_unlock(&g_lock);
 }
 
@@ -241,11 +261,7 @@ size_t filterCmdlineBuffer(char* buf, size_t len) {
 
 static int hooked_openat(int dirfd, const char* pathname, int flags, ...) {
     mode_t mode = 0;
-#ifdef O_TMPFILE
-    if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
-#else
     if (flags & O_CREAT) {
-#endif
         va_list args;
         va_start(args, flags);
         mode = va_arg(args, mode_t);
@@ -253,8 +269,7 @@ static int hooked_openat(int dirfd, const char* pathname, int flags, ...) {
     }
     int fd = orig_openat(dirfd, pathname, flags, mode);
 
-    if (fd >= 0 && !g_inHook && isProcPath(pathname)) {
-        ReentryGuard guard;
+    if (fd >= 0 && isProcPath(pathname)) {
         markAsProcFd(fd, detectType(pathname));
     }
     return fd;
@@ -262,11 +277,7 @@ static int hooked_openat(int dirfd, const char* pathname, int flags, ...) {
 
 static int hooked_open(const char* pathname, int flags, ...) {
     mode_t mode = 0;
-#ifdef O_TMPFILE
-    if ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE) {
-#else
     if (flags & O_CREAT) {
-#endif
         va_list args;
         va_start(args, flags);
         mode = va_arg(args, mode_t);
@@ -274,26 +285,21 @@ static int hooked_open(const char* pathname, int flags, ...) {
     }
     int fd = orig_open(pathname, flags, mode);
 
-    if (fd >= 0 && !g_inHook && isProcPath(pathname)) {
-        ReentryGuard guard;
+    if (fd >= 0 && isProcPath(pathname)) {
         markAsProcFd(fd, detectType(pathname));
     }
     return fd;
 }
 
 static int hooked_close(int fd) {
-    if (!g_inHook) {
-        ReentryGuard guard;
-        clearFdState(fd);
-    }
+    clearFdState(fd);
     return orig_close(fd);
 }
 
 static ssize_t hooked_read(int fd, void* buf, size_t count) {
     ssize_t n = orig_read(fd, buf, count);
-    if (n <= 0 || g_inHook) return n;
+    if (n <= 0) return n;
 
-    ReentryGuard guard;
     ProcType t;
     if (!getProcType(fd, t)) return n;
 
@@ -369,6 +375,7 @@ static ssize_t hooked_read(int fd, void* buf, size_t count) {
 }
 
 static int hooked_stat(const char* pathname, struct stat* st) {
+    if (isBypassAssetOrSysPath(pathname)) return orig_stat(pathname, st);
     if (pathMatchesPattern(pathname)) {
         errno = ENOENT;
         return -1;
@@ -377,6 +384,7 @@ static int hooked_stat(const char* pathname, struct stat* st) {
 }
 
 static int hooked_lstat(const char* pathname, struct stat* st) {
+    if (isBypassAssetOrSysPath(pathname)) return orig_lstat(pathname, st);
     if (pathMatchesPattern(pathname)) {
         errno = ENOENT;
         return -1;
@@ -385,6 +393,7 @@ static int hooked_lstat(const char* pathname, struct stat* st) {
 }
 
 static int hooked_access(const char* pathname, int mode) {
+    if (isBypassAssetOrSysPath(pathname)) return orig_access(pathname, mode);
     if (pathMatchesPattern(pathname)) {
         errno = ENOENT;
         return -1;
@@ -394,8 +403,7 @@ static int hooked_access(const char* pathname, int mode) {
 
 static FILE* hooked_fopen(const char* path, const char* mode) {
     FILE* f = orig_fopen(path, mode);
-    if (f && !g_inHook && isProcPath(path)) {
-        ReentryGuard guard;
+    if (f && isProcPath(path)) {
         markAsProcFile(f, detectType(path));
     }
     return f;
@@ -403,26 +411,18 @@ static FILE* hooked_fopen(const char* path, const char* mode) {
 
 static FILE* hooked_fopen64(const char* path, const char* mode) {
     FILE* f = orig_fopen64(path, mode);
-    if (f && !g_inHook && isProcPath(path)) {
-        ReentryGuard guard;
+    if (f && isProcPath(path)) {
         markAsProcFile(f, detectType(path));
     }
     return f;
 }
 
 static int hooked_fclose(FILE* f) {
-    if (!g_inHook) {
-        ReentryGuard guard;
-        clearFileState(f);
-    }
+    clearFileState(f);
     return orig_fclose(f);
 }
 
 static char* hooked_fgets(char* s, int size, FILE* stream) {
-    if (g_inHook) {
-        return orig_fgets(s, size, stream);
-    }
-    ReentryGuard guard;
     ProcType t;
     if (!getProcFileType(stream, t)) {
         return orig_fgets(s, size, stream);
@@ -502,54 +502,34 @@ static int hooked_dl_iterate_phdr(int (*callback)(struct dl_phdr_info*, size_t, 
     return orig_dl_iterate_phdr(dlWrapper, &ctx);
 }
 
-static bool isAlreadyHooked(void* addr) {
-    for (void* existing : g_hookedAddrs) {
-        if (existing == addr) return true;
-    }
-    return false;
-}
-
 static void hookSym(const char* name, void* replacement, void** orig) {
     void* addr = dlsym(RTLD_DEFAULT, name);
     if (!addr) {
         LOGE("symbol not found, skip hook: %s", name);
         return;
     }
-    if (isAlreadyHooked(addr)) {
-        LOGI("skip duplicate symbol alias: %s (%p)", name, addr);
+    if (g_hookedAddrs.count(addr)) {
         return;
     }
-    int rc = DobbyHook(addr, replacement, orig);
-    if (rc == 0 && orig && *orig) {
-        g_hookedAddrs.push_back(addr);
-        LOGI("hooked %s (%p)", name, addr);
-    } else {
-        LOGE("failed to hook %s (%p), rc=%d", name, addr, rc);
-    }
+    g_hookedAddrs.insert(addr);
+    DobbyHook(addr, replacement, orig);
 }
 
 void init() {
-    // stat, lstat, and access are already hooked by FakeRootHook::init()
-    // called earlier in BoxCore.cpp; skipping them avoids double inline hooks.
-    (void)hooked_stat;
-    (void)hooked_lstat;
-    (void)hooked_access;
-    (void)orig_stat;
-    (void)orig_lstat;
-    (void)orig_access;
-    (void)pathMatchesPattern;
-
     hookSym("openat",   (void*)hooked_openat,   (void**)&orig_openat);
     hookSym("open",     (void*)hooked_open,     (void**)&orig_open);
     hookSym("read",     (void*)hooked_read,     (void**)&orig_read);
     hookSym("close",    (void*)hooked_close,    (void**)&orig_close);
+    hookSym("stat",     (void*)hooked_stat,     (void**)&orig_stat);
+    hookSym("lstat",    (void*)hooked_lstat,    (void**)&orig_lstat);
+    hookSym("access",   (void*)hooked_access,   (void**)&orig_access);
     hookSym("fopen",    (void*)hooked_fopen,    (void**)&orig_fopen);
     hookSym("fopen64",  (void*)hooked_fopen64,  (void**)&orig_fopen64);
     hookSym("fgets",    (void*)hooked_fgets,    (void**)&orig_fgets);
     hookSym("fclose",   (void*)hooked_fclose,   (void**)&orig_fclose);
     hookSym("dl_iterate_phdr", (void*)hooked_dl_iterate_phdr, (void**)&orig_dl_iterate_phdr);
 
-    LOGI("ProcHider initialized (dedup + reentry guard)");
+    LOGI("ProcHider initialized");
 }
 
 }

@@ -25,13 +25,25 @@ bool hookMethodById(JNIEnv* env, jmethodID methodId,
                     HookFn replacement, void** original) {
     if (!env || !methodId || !replacement) return false;
 
-    uintptr_t rawId = (uintptr_t)methodId;
-    if ((rawId & 1) != 0 || rawId < 0x10000) {
-        LOGE("Refusing to dereference opaque/invalid jmethodID %p (Android 11+ non-pointer ID)", (void*)rawId);
+    uintptr_t rawId = reinterpret_cast<uintptr_t>(methodId);
+    if ((rawId & 1u) != 0u || rawId < 0x10000u) {
+        LOGE("Opaque or invalid jmethodID %p, skipping ArtMethod hook", methodId);
         return false;
     }
 
-    void* artMethod = (void*)rawId;
+#ifndef ARTHOOK_ENABLE_ENTRYPOINT_PATCH
+    // Disabled on purpose. Patching the ArtMethod entry point is unsafe here:
+    //  1) ArtOffsets uses offset 16 for the entry point, but on 64-bit ART offset 16
+    //     is data_ (JNI entry / ProfilingInfo*); entry_point_from_quick_compiled_code_
+    //     is at offset 24. Writing offset 16 corrupts the method.
+    //  2) Quick entry points are called with ArtMethod* in x0, not (JNIEnv*, jobject, ...),
+    //     so the JNI-style replacements in SignatureBypass would crash when invoked.
+    // Signature spoofing is handled by the Java-layer PackageManager proxies instead.
+    LOGI("ArtMethod entry-point patch disabled, skipping hook for %p", methodId);
+    (void)replacement; (void)original;
+    return false;
+#endif
+    void* artMethod = (void*)methodId;
 
     pthread_mutex_lock(&g_lock);
     auto it = g_hooks.find(artMethod);
@@ -95,10 +107,7 @@ void unhookMethod(JNIEnv* env, jclass clazz, const char* methodName,
         }
     }
 
-    uintptr_t rawId = (uintptr_t)mid;
-    if ((rawId & 1) != 0 || rawId < 0x10000) return;
-
-    void* artMethod = (void*)rawId;
+    void* artMethod = (void*)mid;
 
     pthread_mutex_lock(&g_lock);
     auto it = g_hooks.find(artMethod);

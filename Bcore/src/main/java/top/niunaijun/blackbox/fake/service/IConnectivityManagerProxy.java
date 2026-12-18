@@ -128,6 +128,22 @@ public class IConnectivityManagerProxy extends BinderInvocationStub {
         }
     }
 
+    @ProxyMethod("getNetworkInfoForUid")
+    public static class GetNetworkInfoForUid extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            try {
+                Object result = method.invoke(who, args);
+                if (result != null) {
+                    return result;
+                }
+            } catch (Throwable t) {
+                Slog.w(TAG, "getNetworkInfoForUid failed: " + t.getMessage());
+            }
+            return createFallbackWifiInfo();
+        }
+    }
+
     @ProxyMethod("getActiveNetworkInfoForUid")
     public static class GetActiveNetworkInfoForUid extends MethodHook {
         @Override

@@ -69,8 +69,15 @@ public class AndroidIdProxy extends ClassInvocationStub {
                 }
                 return result;
             } catch (Exception e) {
-                Slog.w(TAG, "AndroidId: GetString error, returning original result", e);
-                return method.invoke(who, args);
+                Slog.w(TAG, "AndroidId: GetString error, returning mock ID", e);
+                if (args != null && args.length > 0 && args[0] instanceof String) {
+                    String key = (String) args[0];
+                    if (key.contains("android_id") || key.contains("ANDROID_ID") ||
+                        key.contains("secure_id") || key.contains("device_id")) {
+                        return generateMockAndroidId();
+                    }
+                }
+                return null;
             }
         }
     }
@@ -96,8 +103,15 @@ public class AndroidIdProxy extends ClassInvocationStub {
                 }
                 return result;
             } catch (Exception e) {
-                Slog.w(TAG, "AndroidId: GetLong error, returning original result", e);
-                return method.invoke(who, args);
+                Slog.w(TAG, "AndroidId: GetLong error, returning mock ID", e);
+                if (args != null && args.length > 0 && args[0] instanceof String) {
+                    String key = (String) args[0];
+                    if (key.contains("android_id") || key.contains("ANDROID_ID") ||
+                        key.contains("secure_id") || key.contains("device_id")) {
+                        return generateMockAndroidIdLong();
+                    }
+                }
+                return 0L;
             }
         }
     }
@@ -157,21 +171,24 @@ public class AndroidIdProxy extends ClassInvocationStub {
     }
 
     
+    private static volatile String sStableMockId;
+    private static volatile Long sStableMockIdLong;
+
     private static String generateMockAndroidId() {
-        
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < 16; i++) {
-            sb.append(Integer.toHexString((int) (Math.random() * 16)));
+        if (sStableMockId == null) {
+            long seed = (android.os.SystemClock.elapsedRealtimeNanos() ^ 0x5DEECE66DL) & 0xFFFFFFFFFFFFFFFFL;
+            if (seed == 0L) seed = 0x1A2B3C4D5E6F7A8BL;
+            sStableMockId = String.format("%016X", seed);
+            sStableMockIdLong = Math.abs(seed == Long.MIN_VALUE ? 0x1A2B3C4D5E6F7A8BL : seed);
+            Slog.d(TAG, "AndroidId: Generated stable mock Android ID: " + sStableMockId);
         }
-        String mockId = sb.toString().toUpperCase();
-        Slog.d(TAG, "AndroidId: Generated mock Android ID: " + mockId);
-        return mockId;
+        return sStableMockId;
     }
 
     private static Long generateMockAndroidIdLong() {
-        
-        long mockId = (long) (Math.random() * Long.MAX_VALUE);
-        Slog.d(TAG, "AndroidId: Generated mock Android ID long: " + mockId);
-        return mockId;
+        if (sStableMockIdLong == null || sStableMockIdLong == 0L) {
+            generateMockAndroidId();
+        }
+        return sStableMockIdLong;
     }
 }

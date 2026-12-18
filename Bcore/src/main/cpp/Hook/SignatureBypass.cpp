@@ -353,25 +353,24 @@ static void hookSym(const char* name, void* replacement, void** orig) {
 }
 
 void init(JNIEnv* env) {
-    // NOTE: native open/openat/stat/access hooks are disabled here because
-    // ProcHider::init() (called right before this in IO.cpp::initializeAll)
-    // already inline-hooks those libc symbols.
-    //
-    // ArtMethod patching via hookJavaMethods(env) is ALSO disabled for now:
-    // 1) On Android 11+ (confirmed on Android 15), jmethodID is an opaque
-    //    odd-numbered index (e.g. 0x55), NOT a raw ArtMethod* pointer.
-    //    ArtHook::hookMethodById cast it directly and read +0x10, causing
-    //    immediate SIGSEGV (SEGV_MAPERR) at fault addr 0x65 inside nativeInit.
-    // 2) ArtOffsets.h hardcodes entry_point_offset = 16 for all architectures
-    //    and Android versions, which is unsafe even for decoded ArtMethod*.
+    // NOTE: the native open/openat/stat/access redirect hooks below used to be
+    // installed here, but ProcHider::init() (called just before this, from
+    // IO.cpp::initializeAll) already inline-hooks the very same libc symbols.
+    // Re-hooking an already-hooked function address with Dobby corrupts the
+    // saved original bytes and crashes (SIGSEGV, fault addr 0x65) the first
+    // time the hooked function runs. The APK-signature spoofing itself does
+    // not depend on these libc hooks: it works entirely through the ART
+    // method hooks installed by hookJavaMethods() below (getPackageInfo /
+    // getPackageArchiveInfo). So the libc-level APK path redirect is disabled
+    // rather than trying to coordinate two independent inline-hook layers.
     (void)hookSym;
     (void)orig_openat;
     (void)orig_open;
     (void)orig_stat;
     (void)orig_access;
-    (void)hookJavaMethods;
 
-    LOGI("SignatureBypass initialized (ArtMethod hooks disabled)");
+    if (env) hookJavaMethods(env);
+    LOGI("SignatureBypass initialized");
 }
 
 }

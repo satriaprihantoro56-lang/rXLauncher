@@ -829,7 +829,34 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         info.gids = new int[]{}; 
         info.splitNames = new String[]{}; 
         info.signatures = new Signature[]{}; 
+        fillFallbackSignatures(info, packageName, flags);
         return info;
+    }
+
+    /**
+     * An empty signatures array makes GoogleSignatureVerifier log
+     * "package info is not set correctly". Borrow the real signatures from the
+     * host's PackageManager (e.g. com.android.vending / com.google.android.gms).
+     */
+    private void fillFallbackSignatures(PackageInfo info, String packageName, int flags) {
+        try {
+            android.content.pm.PackageManager hostPm =
+                    top.niunaijun.blackbox.BlackBoxCore.getContext().getPackageManager();
+            int hostFlags = android.content.pm.PackageManager.GET_SIGNATURES;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                hostFlags |= android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES;
+            }
+            PackageInfo host = hostPm.getPackageInfo(packageName, hostFlags);
+            if (host == null) return;
+            if (host.signatures != null && host.signatures.length > 0) {
+                info.signatures = host.signatures;
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 28 && host.signingInfo != null) {
+                info.signingInfo = host.signingInfo;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "fillFallbackSignatures failed for " + packageName + ": " + t);
+        }
     }
 }
 
