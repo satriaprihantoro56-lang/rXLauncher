@@ -3,6 +3,7 @@
 #include <string>
 #include <string.h>
 #include <mutex>
+#include <unistd.h>
 #include "IO.h"
 #include "Hook/ProcHider.h"
 #include "Hook/SignatureBypass.h"
@@ -11,11 +12,20 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 
 static void initializeAll(JNIEnv* env, const char* apkPath, const char* pkgName) {
-    ProcHider::init();
-    ProcHider::addHiddenPattern("/data/data/com.rxlabs.app/");
-    ProcHider::addHiddenPattern("libblackbox.so");
-    ProcHider::setFakeProcessName(pkgName);
-    ProcHider::setFakeCmdline(pkgName);
+    // ProcHider inline-hooks libc open/read/close/stat/fopen/dl_iterate_phdr.
+    // Heavy native games (GTA/RDR/Unity/UE) can end up on a black screen with
+    // these hooks, so it is OFF by default. Create an empty file named
+    // "proc_hider_on" in the virtual root to enable it for anti-detection.
+    if (access("/storage/emulated/0/rXLauncher/proc_hider_on", F_OK) == 0) {
+        ProcHider::init();
+        ProcHider::addHiddenPattern("/data/data/com.rxlabs.app/");
+        ProcHider::addHiddenPattern("libblackbox.so");
+        ProcHider::setFakeProcessName(pkgName);
+        ProcHider::setFakeCmdline(pkgName);
+        LOGI("ProcHider enabled");
+    } else {
+        LOGI("ProcHider disabled (default)");
+    }
 
     SignatureBypass::setOriginalApkPath(apkPath);
     SignatureBypass::init(env);
