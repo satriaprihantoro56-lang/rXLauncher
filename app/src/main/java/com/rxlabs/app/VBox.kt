@@ -10,6 +10,7 @@ import top.niunaijun.blackbox.app.configuration.ClientConfiguration
 import top.niunaijun.blackbox.core.env.BEnvironment
 import top.niunaijun.blackbox.fake.frameworks.BActivityManager
 import top.niunaijun.blackbox.fake.frameworks.BPackageManager
+import top.niunaijun.blackbox.fake.frameworks.BUserManager
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
