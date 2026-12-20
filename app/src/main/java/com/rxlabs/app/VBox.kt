@@ -2,6 +2,7 @@ package com.rxlabs.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Environment
 import android.util.Log
 import top.niunaijun.blackbox.BlackBoxCore
@@ -75,6 +76,10 @@ internal object VBox {
     @JvmStatic
     fun isAvailable(): Boolean = attached
 
+    /** Engine Bcore yang dibundel baru teruji sampai Android 14 (API 34). */
+    @JvmStatic
+    fun isHostTested(): Boolean = Build.VERSION.SDK_INT <= 34
+
     @JvmStatic
     @Synchronized
     fun attach(base: Context?) {
@@ -96,6 +101,9 @@ internal object VBox {
             }
             attached = true
             log("attach OK (host=${base.packageName}, root=${virtualRoot().absolutePath})")
+            if (!isHostTested()) {
+                log("WARNING: Android API ${Build.VERSION.SDK_INT} belum teruji untuk engine virtual; jika game crash, matikan mode virtual untuk game itu")
+            }
         } catch (t: Throwable) {
             attached = false
             log("attach FAILED", t)
@@ -315,6 +323,18 @@ internal object VBox {
         }
     }
 
+    private fun hostVersion(pkg: String): Long = try {
+        appCtx?.packageManager?.getPackageInfo(pkg, 0)?.longVersionCode ?: -1L
+    } catch (_: Throwable) {
+        -1L
+    }
+
+    private fun virtualVersion(pkg: String): Long = try {
+        BPackageManager.get().getPackageInfo(pkg, 0, 0)?.longVersionCode ?: -1L
+    } catch (_: Throwable) {
+        -1L
+    }
+
     @JvmStatic
     fun ensureInstalled(pkg: String): Boolean {
         if (!isAvailable()) {
@@ -324,11 +344,16 @@ internal object VBox {
         return try {
             ensureServices()
             val core = BlackBoxCore.get()
-            if (!core.isInstalled(pkg, 0)) {
+            val installed = core.isInstalled(pkg, 0)
+            val hostVer = hostVersion(pkg)
+            val virtVer = if (installed) virtualVersion(pkg) else -1L
+            val stale = installed && hostVer > 0 && virtVer > 0 && hostVer > virtVer
+            if (stale) log("ensureInstalled($pkg): salinan virtual usang ($virtVer < $hostVer), perbarui")
+            if (!installed || stale) {
                 val res = core.installPackageAsUser(pkg, 0)
                 val ok = res != null && res.success
                 log("installPackageAsUser($pkg): ok=$ok msg=${res?.msg}")
-                ok
+                ok || (stale && core.isInstalled(pkg, 0))
             } else {
                 true
             }
@@ -387,44 +412,51 @@ internal object VBox {
     }
 
 
+    private fun obbFilesIn(dir: File): Array<File>? = try {
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
+    } catch (_: Throwable) {
+        null
+    }
+
     private fun syncObb(pkg: String, cb: ProgressCb?) {
         val dstDir = BEnvironment.getExternalObbDir(pkg, 0) ?: File(virtualRoot(), "Android/obb/$pkg")
-        val existingObbs = dstDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
-        if (existingObbs != null && existingObbs.isNotEmpty()) {
-            log("syncObb($pkg): already present (${existingObbs.size} files) in ${dstDir.absolutePath}")
-            return
-        }
         val rootDir = safeStorageRoot()
         val candidates = listOf(
             File(rootDir, "rXLauncher/Android/obb/$pkg"),
             File(rootDir, "Android/obb/$pkg")
         )
         var srcDir: File? = null
+        var obbFiles: Array<File>? = null
         for (c in candidates) {
-            val files = try { c.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) } } catch (_: Throwable) { null }
+            val files = obbFilesIn(c)
             if (files != null && files.isNotEmpty()) {
                 srcDir = c
+                obbFiles = files
                 break
             }
         }
-        if (srcDir == null) {
+        if (srcDir == null || obbFiles == null) {
             log("syncObb($pkg): no external OBB found (checked rXLauncher & Android/obb)")
             return
         }
         dstDir.mkdirs()
-        val obbFiles = srcDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) } ?: return
+        // Buang sisa salinan yang terputus; OBB ditulis ke .part dulu lalu di-rename.
+        dstDir.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
         var copied = 0
         for ((idx, obb) in obbFiles.withIndex()) {
             val dst = File(dstDir, obb.name)
             if (dst.isFile && dst.length() == obb.length()) continue
             report(cb, "Menyalin OBB (${idx + 1}/${obbFiles.size})...", 0.80f + 0.14f * idx / Math.max(1, obbFiles.size))
+            val tmp = File(dstDir, obb.name + ".part")
             BufferedInputStream(FileInputStream(obb)).use { inp ->
-                BufferedOutputStream(FileOutputStream(dst)).use { out ->
+                BufferedOutputStream(FileOutputStream(tmp)).use { out ->
                     val buf = ByteArray(1024 * 256)
                     var n: Int
-                    while (inp.read(buf).also { n = it } > 0) out.write(buf, 0, n)
+                    while (inp.read(buf).also { n = it } != -1) out.write(buf, 0, n)
                 }
             }
+            if (dst.exists()) dst.delete()
+            if (!tmp.renameTo(dst)) throw java.io.IOException("rename OBB gagal: ${dst.name}")
             copied++
         }
         log("syncObb($pkg): copied=$copied OBB files from ${srcDir.absolutePath} -> ${dstDir.absolutePath}")
@@ -495,6 +527,9 @@ internal object VBox {
                 ensureServices()
                 ok = core.launchApk(pkg, 0)
                 log("launch($pkg) attempt 2: ok=$ok")
+            }
+            if (!ok && !isHostTested()) {
+                lastError = "Android API ${Build.VERSION.SDK_INT}: engine virtual belum teruji"
             }
             ok
         } catch (t: Throwable) {

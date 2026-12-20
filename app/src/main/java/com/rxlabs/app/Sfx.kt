@@ -379,6 +379,20 @@ internal object Sfx {
         if (frames < rate) throw IllegalStateException("decoded too short")
         AmbientData.release()
 
+        // Naikkan level ambient: normalisasi puncak ke ~92% (maks +9.5 dB), tanpa clipping.
+        var peak = 1
+        for (v in pcm) {
+            val a = if (v < 0) -v.toInt() else v.toInt()
+            if (a > peak) peak = a
+        }
+        val boost = min(3.0f, 0.92f * 32767f / peak)
+        if (boost > 1.05f) {
+            for (i in pcm.indices) {
+                val x = (pcm[i] * boost).toInt()
+                pcm[i] = (if (x > 32767) 32767 else if (x < -32768) -32768 else x).toShort()
+            }
+        }
+
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -590,7 +604,7 @@ internal object Sfx {
         startAmbient()
     }
 
-    private const val AMB_TARGET = 0.62f
+    private const val AMB_TARGET = 1.0f
 
     private val fadeStep = object : Runnable {
         private var goal = 0f

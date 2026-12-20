@@ -799,7 +799,7 @@ class MainActivity : Activity() {
         searchPeers.clear()
         val pt = isPort()
         val padH = if (pt) 16 else 40
-        val padT = if (pt) 12 else 14
+        val padT = if (pt) 26 else 14
         val p = box(LinearLayout.VERTICAL)
         page = p
         p.setPadding(dp(padH), dp(padT), dp(padH), dp(20))
@@ -810,7 +810,7 @@ class MainActivity : Activity() {
             val bars: Insets = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             p.setPadding(
                 Math.max(dp(padH), bars.left),
-                Math.max(dp(padT), bars.top),
+                if (pt) Math.max(dp(26), bars.top + dp(12)) else Math.max(dp(padT), bars.top),
                 Math.max(dp(padH), bars.right),
                 Math.max(dp(20), bars.bottom)
             )
@@ -1598,25 +1598,13 @@ class MainActivity : Activity() {
             settingsBadgeRow(
                 envGrp,
                 "bolt",
-                t("Environment", "Environment"),
+                "Activation Center",
                 if (envOk) t("Aktif · dipakai untuk pengaturan game & Pixel Labs", "Active · used for game settings & Pixel Labs")
                 else t("Belum aktif · jalankan $envName lalu coba lagi", "Not active · start $envName and try again"),
                 envName,
                 false
             ) {
-                ios(t("Environment", "Environment"), t("Pilih cara rXL menjalankan perintah sistem.", "Choose how rXL runs system commands."),
-                    arrayOf("Shizuku", "Root", "ADB (Coming soon)")) { idx ->
-                    when (idx) {
-                        0 -> pref.edit().putString("env", "shizuku").apply()
-                        1 -> pref.edit().putString("env", "root").apply()
-                        else -> toast(t("ADB: Segera hadir", "ADB: Coming soon"))
-                    }
-                    GameCfg.loadEnv(pref)
-                    if (idx == 0 && Shiz.state() == Shiz.DENIED) {
-                        try { Shiz.request { runOnUiThread { buildSettingsFiltered(false, q) } } } catch (_: Throwable) {}
-                    }
-                    buildSettingsFiltered(false, q)
-                }
+                ActivationCenter.show(this) { runOnUiThread { buildSettingsFiltered(false, q) } }
             }
         }
 

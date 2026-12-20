@@ -46,7 +46,8 @@ internal object GameCfg {
         return if (env == "root") rootOk() else Shiz.state() == Shiz.READY
     }
 
-    private fun rootOk(): Boolean = try {
+    @JvmStatic
+    fun rootOk(): Boolean = try {
         val pr = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
         val o = pr.inputStream.bufferedReader().readText()
         pr.waitFor() == 0 && o.contains("uid=0")
@@ -92,6 +93,59 @@ internal object GameCfg {
         } catch (e: Throwable) {
             (e.message ?: e).toString()
         }
+    }
+
+    // ===== Memory Bloat: pilih app yang dibersihkan / dihentikan =====
+    private const val BLOAT_CLEAN = "bloat:clean"
+    private const val BLOAT_STOP = "bloat:stop"
+    private val PKG_OK = Regex("^[A-Za-z0-9_.]+$")
+
+    private fun bloatGet(p: SharedPreferences, k: String): MutableSet<String> =
+        HashSet(p.getStringSet(k, emptySet()) ?: emptySet())
+
+    /** 0 = tidak dipilih, 1 = bersihkan (kill + cache), 2 = hentikan paksa. */
+    @JvmStatic
+    fun bloatMode(p: SharedPreferences, pkg: String): Int = when {
+        bloatGet(p, BLOAT_STOP).contains(pkg) -> 2
+        bloatGet(p, BLOAT_CLEAN).contains(pkg) -> 1
+        else -> 0
+    }
+
+    @JvmStatic
+    fun bloatSetMode(p: SharedPreferences, pkg: String, mode: Int) {
+        val c = bloatGet(p, BLOAT_CLEAN)
+        val s = bloatGet(p, BLOAT_STOP)
+        c.remove(pkg)
+        s.remove(pkg)
+        if (mode == 1) c.add(pkg)
+        if (mode == 2) s.add(pkg)
+        p.edit().putStringSet(BLOAT_CLEAN, c).putStringSet(BLOAT_STOP, s).apply()
+    }
+
+    @JvmStatic
+    fun bloatClear(p: SharedPreferences) {
+        p.edit().remove(BLOAT_CLEAN).remove(BLOAT_STOP).apply()
+    }
+
+    /** Hitungan (bersihkan, hentikan). */
+    @JvmStatic
+    fun bloatCounts(p: SharedPreferences): Pair<Int, Int> =
+        bloatGet(p, BLOAT_CLEAN).size to bloatGet(p, BLOAT_STOP).size
+
+    /** Command shell untuk semua app terpilih; string kosong bila tidak ada pilihan. */
+    @JvmStatic
+    fun bloatCmd(p: SharedPreferences, skip: Set<String>): String {
+        val c = StringBuilder()
+        for (k in bloatGet(p, BLOAT_CLEAN)) {
+            if (k in skip || !PKG_OK.matches(k)) continue
+            c.append("am kill ").append(k).append(" 2>/dev/null;")
+            c.append("pm clear --cache-only ").append(k).append(" 2>/dev/null;")
+        }
+        for (k in bloatGet(p, BLOAT_STOP)) {
+            if (k in skip || !PKG_OK.matches(k)) continue
+            c.append("am force-stop ").append(k).append(" 2>/dev/null;")
+        }
+        return c.toString()
     }
 
     // ===== Pixel Labs (ANGLE feature override) =====
@@ -241,7 +295,10 @@ internal object GameCfg {
                 c.append(angleSet(pkg, ov))
                 done.add("angle")
             }
-            if (ram) c.append("am kill-all;")
+            if (ram) {
+                val bc = bloatCmd(pref, setOf(pkg, "com.rxlabs.app"))
+                c.append(if (bc.isNotEmpty()) bc else "am kill-all;")
+            }
             if (prio) c.append("cmd deviceidle whitelist +").append(pkg).append(";am set-standby-bucket ").append(pkg).append(" active;")
 
             pref.edit().putString(PREV, prev).putString(PKG, pkg).putString(APPLIED, done.joinToString(",")).apply()
