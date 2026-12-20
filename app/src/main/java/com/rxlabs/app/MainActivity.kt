@@ -810,7 +810,7 @@ class MainActivity : Activity() {
             val bars: Insets = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             p.setPadding(
                 Math.max(dp(padH), bars.left),
-                if (pt) Math.max(dp(26), bars.top + dp(12)) else Math.max(dp(padT), bars.top),
+                if (pt) Math.max(dp(26), ins.safeTop(frame) + dp(14)) else Math.max(dp(padT), bars.top),
                 Math.max(dp(padH), bars.right),
                 Math.max(dp(20), bars.bottom)
             )
@@ -1589,6 +1589,21 @@ class MainActivity : Activity() {
         }
         secBox.addView(grid, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
 
+        val showMulti = matchSetting(q, "Multi App", "multi app clone parallel virtual dual space akun ganda")
+        if (showMulti) {
+            val mulGrp = settingsGroupCard("MULTI APP")
+            settingsBadgeRow(
+                mulGrp,
+                "grid",
+                "Multi App",
+                t("Clone app & jalankan banyak app virtual", "Clone apps & run many virtual apps"),
+                if (VBox.isAvailable()) "ON" else "OFF",
+                false
+            ) {
+                MultiApp.show(this)
+            }
+        }
+
         val showEnv = matchSetting(q, t("Lingkungan", "Environment"), "environment lingkungan shizuku root adb shell")
         if (showEnv) {
             val envGrp = settingsGroupCard(t("LINGKUNGAN", "ENVIRONMENT"))
@@ -2318,6 +2333,10 @@ class MainActivity : Activity() {
         pickHolder.setBackgroundColor(themeBgColor())
         pickHolder.addView(lqBackdrop(), FrameLayout.LayoutParams(-1, -1))
         pickHolder.addView(r, FrameLayout.LayoutParams(-1, -1))
+        pickHolder.setOnApplyWindowInsetsListener { v, ins ->
+            r.setPadding(r.paddingLeft, ins.safeTop(v) + dp(14), r.paddingRight, r.paddingBottom)
+            ins
+        }
         d.setContentView(pickHolder)
         d.setOnKeyListener { _, k, e ->
             if ((k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) && e.action == KeyEvent.ACTION_UP) {

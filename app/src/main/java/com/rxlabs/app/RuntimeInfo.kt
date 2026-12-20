@@ -127,7 +127,7 @@ internal object RuntimeInfo {
         shell.setPadding(dp(20f), dp(14f), dp(20f), dp(14f))
         rootV.setOnApplyWindowInsetsListener { _, ins ->
             val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            shell.setPadding(b.left + dp(20f), b.top + dp(14f), b.right + dp(20f), b.bottom + dp(14f))
+            shell.setPadding(b.left + dp(20f), ins.safeTop(rootV) + dp(14f), b.right + dp(20f), b.bottom + dp(14f))
             ins
         }
 

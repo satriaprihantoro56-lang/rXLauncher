@@ -150,7 +150,7 @@ class Onboarding(
             val bars = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             content.setPadding(
                 Math.max(dp(padH.toFloat()), bars.left + dp(12f)),
-                Math.max(dp(padV.toFloat()), bars.top + dp(12f)),
+                Math.max(dp(padV.toFloat()), ins.safeTop(root) + dp(12f)),
                 Math.max(dp(padH.toFloat()), bars.right + dp(12f)),
                 Math.max(dp(padV.toFloat()), bars.bottom + dp(12f))
             )

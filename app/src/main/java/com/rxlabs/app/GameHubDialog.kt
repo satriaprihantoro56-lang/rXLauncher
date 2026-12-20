@@ -58,7 +58,7 @@ internal object GameHubDialog {
     private const val BG_BASE = 0xFF050507.toInt()
     private const val TEXT_PRIMARY = 0xFFF5F8FF.toInt()
     private const val TEXT_MUTED = 0xFF8D93A3.toInt()
-    private const val ACCENT_BLUE = Gamer.RED
+    private const val ACCENT_BLUE = Deck.ACCENT
     private const val ACCENT_GREEN = Gamer.CYAN
     private const val ACCENT_INDIGO = Gamer.AMBER
     private const val HAIR = Lq.DIV
@@ -247,7 +247,7 @@ internal object GameHubDialog {
             val sw = 2f * d
             val col = when {
                 charging -> Gamer.CYAN
-                level <= 0.15f -> Gamer.RED
+                level <= 0.15f -> Deck.ACCENT
                 else -> 0xFF35E08A.toInt()
             }
             p.style = Paint.Style.STROKE
@@ -308,7 +308,7 @@ internal object GameHubDialog {
             for (v in labels) {
                 txt.color = when {
                     v == 40f -> Gamer.AMBER
-                    v == 45f -> Gamer.RED
+                    v == 45f -> Deck.ACCENT
                     else -> 0x99FFFFFF.toInt()
                 }
                 txt.textAlign = when (v) {
@@ -320,7 +320,7 @@ internal object GameHubDialog {
             }
             if (temp > 0f) {
                 p.color = when {
-                    temp >= 45f -> Gamer.RED
+                    temp >= 45f -> Deck.ACCENT
                     temp >= 40f -> Gamer.AMBER
                     else -> 0xFF35E08A.toInt()
                 }
@@ -354,7 +354,7 @@ internal object GameHubDialog {
         init {
             background = Gamer.panel(d, 10f, 0xCC0B0C10.toInt(), 0x30FFFFFF)
             clipToOutline = true
-            thumb.background = Gamer.primary(d, 8f)
+            thumb.background = Deck.primary(d, 8f)
             addView(thumb, LayoutParams(0, (38f * d).roundToInt()).apply {
                 leftMargin = pad
                 topMargin = pad
@@ -498,17 +498,10 @@ internal object GameHubDialog {
         val pref = act.pref
         val pkg = pkgInfo.packageName
         val isPort = act.isPort()
-        val tint = Gamer.RED
+        val tint = Deck.ACCENT
 
-        fun glass(r: Float, kind: Int = 0, tintCol: Int = 0): Drawable {
-            val cut = if (r >= 90f) 6f else min(14f, max(8f, r * 0.5f))
-            return when {
-                tintCol != 0 -> Gamer.panel(d, cut, (tintCol and 0xFFFFFF) or 0x40000000, (tintCol and 0xFFFFFF) or 0xAA000000.toInt(), 1.2f, Gamer.RED)
-                kind == 1 -> Gamer.panel(d, cut, 0xF0171821.toInt(), 0x55FF2A3D, 1f, 0)
-                kind == 2 -> Gamer.panel(d, cut, 0xF20A0B0F.toInt(), 0x26FFFFFF, 1f, 0)
-                else -> Gamer.panel(d, cut, 0xE60E0F14.toInt(), 0x2EFFFFFF, 1f, if (r >= 20f) Gamer.RED else 0)
-            }
-        }
+        fun glass(r: Float, kind: Int = 0, tintCol: Int = 0): Drawable =
+            Deck.glass(d, if (r >= 90f) 99f else r, kind, tintCol)
 
         val dlg = Dialog(act, android.R.style.Theme_Material_NoActionBar_Fullscreen)
         dlg.window?.apply {
@@ -521,15 +514,15 @@ internal object GameHubDialog {
         val root = FrameLayout(act).apply { setBackgroundColor(BG_BASE) }
 
         // ===== Latar gamer: sampul game diredupkan + cahaya merah =====
-        root.addView(GamerBackdrop(act, softBlur(act, art)), FrameLayout.LayoutParams(-1, -1))
+        root.addView(DeckBackdrop(act, softBlur(act, art)), FrameLayout.LayoutParams(-1, -1))
 
         val shell = LinearLayout(act).apply {
-            orientation = if (isPort) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
         }
         root.addView(shell, FrameLayout.LayoutParams(-1, -1))
         root.setOnApplyWindowInsetsListener { _, ins ->
             val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            shell.setPadding(b.left + dp(20f), b.top + dp(14f), b.right + dp(20f), b.bottom + dp(14f))
+            shell.setPadding(b.left + dp(20f), ins.safeTop(root) + dp(14f), b.right + dp(20f), b.bottom + dp(14f))
             ins
         }
         shell.setPadding(dp(20f), dp(14f), dp(20f), dp(14f))
@@ -569,40 +562,14 @@ internal object GameHubDialog {
             close { dlg.dismiss() }
         }
 
-        val hero = FrameLayout(act).apply {
-            clipToOutline = true
-            background = glass(26f, 0)
-            elevation = dp(14f).toFloat()
-            isClickable = true
-        }
-        hero.addView(ImageView(act).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageDrawable(art)
-        }, FrameLayout.LayoutParams(-1, -1))
-        hero.addView(View(act).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x00000000, 0x08000000, 0xC0050710.toInt())
-            )
-        }, FrameLayout.LayoutParams(-1, -1))
-        Fx.press(hero)
-
-        val titleTv = tv(gameTitle, if (isPort) 19f else 22f, TEXT_PRIMARY, true).apply {
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val tagTv = tv("GAME DECK", 10.5f, Gamer.RED, true).apply { letterSpacing = 0.28f }
-        val pkgTv = tv(pkg, 11f, TEXT_MUTED).apply {
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-        }
-
+        // ===== Bar atas: info game (kiri) + status perangkat (kanan) =====
         val playBtn = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             isClickable = true
-            setPadding(dp(22f), dp(14f), dp(24f), dp(14f))
-            background = Gamer.primary(d, 9f)
+            if (isPort) setPadding(dp(18f), dp(13f), dp(22f), dp(13f))
+            else setPadding(dp(30f), dp(15f), dp(36f), dp(15f))
+            background = Deck.primary(d, 99f)
             elevation = dp(8f).toFloat()
             setOnClickListener {
                 Sfx.game()
@@ -616,15 +583,59 @@ internal object GameHubDialog {
             val dr = Ic("play")
             dr.colorFilter = PorterDuffColorFilter(0xFFFFFFFF.toInt(), PorterDuff.Mode.SRC_IN)
             setImageDrawable(dr)
-        }, LinearLayout.LayoutParams(dp(16f), dp(16f)).apply { rightMargin = dp(9f) })
-        playBtn.addView(tv(act.t("Mainkan", "Play").uppercase(Locale.ROOT), 14.5f, 0xFFFFFFFF.toInt(), true).apply { letterSpacing = 0.1f })
+        }, LinearLayout.LayoutParams(dp(18f), dp(18f)).apply { rightMargin = dp(9f) })
+        playBtn.addView(tv(act.t("Mainkan", "Play").uppercase(Locale.ROOT), if (isPort) 14f else 17f, 0xFFFFFFFF.toInt(), true).apply { letterSpacing = 0.1f })
         Fx.press(playBtn)
+
+        val gamePill = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glass(99f, 0)
+            setPadding(dp(8f), dp(8f), dp(22f), dp(8f))
+        }
+        gamePill.addView(ImageView(act).apply {
+            setImageDrawable(try { act.packageManager.getApplicationIcon(pkg) } catch (_: Throwable) { art })
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, dp(11f).toFloat())
+            }
+        }, LinearLayout.LayoutParams(dp(40f), dp(40f)).apply { rightMargin = dp(12f) })
+        gamePill.addView(tv(gameTitle, 17f, TEXT_PRIMARY, true).apply {
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            if (!isPort) maxWidth = dp(300f)
+        }, if (isPort) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+
+        val clockTv = tv("", 15f, TEXT_PRIMARY, true)
+        val tvBatPct = tv("—", 15f, TEXT_PRIMARY, true)
+        val sbBat = BatteryView(act)
+        val ivNet = ImageView(act).apply {
+            setImageDrawable(Ic("wifi"))
+            setColorFilter(TEXT_PRIMARY)
+        }
+        val ivVol = ImageView(act).apply {
+            setImageDrawable(Ic("volume"))
+            setColorFilter(TEXT_PRIMARY)
+        }
+        val statusPill = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glass(99f, 0)
+            setPadding(dp(20f), dp(11f), dp(22f), dp(11f))
+        }
+        if (!isPort) statusPill.addView(ivNet, LinearLayout.LayoutParams(dp(21f), dp(21f)).apply { rightMargin = dp(16f) })
+        statusPill.addView(sbBat, LinearLayout.LayoutParams(dp(28f), dp(14f)).apply { rightMargin = dp(8f) })
+        statusPill.addView(tvBatPct)
+        if (!isPort) statusPill.addView(ivVol, LinearLayout.LayoutParams(dp(21f), dp(21f)).apply { leftMargin = dp(16f) })
+        statusPill.addView(clockTv, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16f) })
 
         // ===== Konten kanan =====
         val contentHost = FrameLayout(act)
         var currentTab = 0
 
         val tvTemp = TextView(act)
+        val tvPing = TextView(act)
+        val tvFps = TextView(act)
         val tvCpu = TextView(act)
         val tvRam = TextView(act)
         val tvBat = TextView(act)
@@ -643,6 +654,9 @@ internal object GameHubDialog {
             chipVals["fps"]?.text = if (curFps == 0) "Auto" else "$curFps FPS"
             chipVals["hz"]?.text = if (curHz == 0) "Auto" else "$curHz Hz"
             chipVals["boost"]?.text = if (pref.getBoolean(GameCfg.key(pkg, "perf"), false)) "ON" else "OFF"
+            chipVals["sum"]?.text = "$curRes% · " + (if (curFps == 0) "Auto" else "$curFps") + " FPS · " + (if (curHz == 0) "Auto" else "$curHz") + " Hz"
+            val dispHz = try { act.display?.refreshRate?.roundToInt() ?: 60 } catch (_: Throwable) { 60 }
+            tvFps.text = (if (curFps > 0) curFps else if (curHz > 0) curHz else dispHz).toString()
         }
 
         // ----- builder umum -----
@@ -657,7 +671,7 @@ internal object GameHubDialog {
             letterSpacing = 0.14f
             setPadding(dp(2f), dp(2f), 0, dp(8f))
             val bar = GradientDrawable().apply {
-                setColor(Gamer.RED)
+                setColor(Deck.ACCENT)
                 setSize(dp(3f), dp(11f))
             }
             setCompoundDrawablesWithIntrinsicBounds(bar, null, null, null)
@@ -673,8 +687,8 @@ internal object GameHubDialog {
 
         fun switchRow(
             grp: LinearLayout, title: String, sub: String?, initial: Boolean, dividerTop: Boolean,
-            onColor: Int = Gamer.RED, onToggle: (Boolean) -> Unit
-        ): GamerSwitch {
+            onColor: Int = Deck.ACCENT, onToggle: (Boolean) -> Unit
+        ): DeckSwitch {
             if (dividerTop) divider(grp)
             val row = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -686,7 +700,7 @@ internal object GameHubDialog {
             col.addView(tv(title, 14f, TEXT_PRIMARY, true))
             if (!sub.isNullOrEmpty()) col.addView(tv(sub, 11.5f, TEXT_MUTED).apply { setPadding(0, dp(2f), 0, 0) })
             row.addView(col, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(12f) })
-            val sw = GamerSwitch(act, initial, onColor)
+            val sw = DeckSwitch(act, initial, onColor)
             row.addView(sw)
             row.setOnClickListener {
                 Sfx.click()
@@ -745,7 +759,7 @@ internal object GameHubDialog {
                 gravity = Gravity.CENTER
                 isClickable = true
                 setPadding(dp(18f), dp(9f), dp(18f), dp(9f))
-                background = if (primary) Gamer.primary(d, 9f) else glass(99f, 1)
+                background = if (primary) Deck.primary(d, 9f) else glass(99f, 1)
                 setOnClickListener { Sfx.click(); onClick() }
             }
             Fx.press(btn)
@@ -828,86 +842,9 @@ internal object GameHubDialog {
         }
 
         // ----- isi tiap tab -----
-        fun tabSettings(rerender: () -> Unit): View {
-            val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            list.addView(sectionLabel(act.t("Tampilan & FPS", "Display & FPS")))
-            val g1 = makeCard()
-            // Slider dibalik: kiri = 60%, mentok kanan = 100%
-            val resStored = pref.getInt(GameCfg.key(pkg, "res"), 0).coerceIn(0, GameCfg.SCALE.lastIndex)
-            sliderRow(g1, act.t("Skala Resolusi", "Resolution Scale"), 0, GameCfg.SCALE.lastIndex,
-                GameCfg.SCALE.lastIndex - resStored, false,
-                { "${GameCfg.SCALE[GameCfg.SCALE.lastIndex - it]}%" }
-            ) { pos ->
-                pref.edit().putInt(GameCfg.key(pkg, "res"), GameCfg.SCALE.lastIndex - pos).apply()
-                refreshChips()
-            }
-            val fpsInit = pref.getInt(GameCfg.key(pkg, "fps"), 0).coerceIn(0, GameCfg.FPS.lastIndex)
-            sliderRow(g1, "Target FPS", 0, GameCfg.FPS.lastIndex, fpsInit, true,
-                { if (it == 0) "Auto" else "${GameCfg.FPS[it]} FPS" }
-            ) {
-                pref.edit().putInt(GameCfg.key(pkg, "fps"), it).apply()
-                refreshChips()
-            }
-            val hzInit = pref.getInt(GameCfg.key(pkg, "hz"), 0).coerceIn(0, GameCfg.HZ.lastIndex)
-            sliderRow(g1, "Refresh Rate", 0, GameCfg.HZ.lastIndex, hzInit, true,
-                { if (it == 0) "Auto" else "${GameCfg.HZ[it]} Hz" }
-            ) {
-                pref.edit().putInt(GameCfg.key(pkg, "hz"), it).apply()
-                refreshChips()
-            }
-            list.addView(g1)
-
-            list.addView(sectionLabel(act.t("Kontrol Performa", "Performance Controls")))
-            val g2 = makeCard()
-            switchRow(g2, act.t("Mode Performa", "Performance Mode"),
-                act.t("Aktifkan clock CPU/GPU stabil.", "Enable steady CPU/GPU boost."),
-                pref.getBoolean(GameCfg.key(pkg, "perf"), false), false
-            ) {
-                pref.edit()
-                    .putBoolean(GameCfg.key(pkg, "perf"), it)
-                    .putInt(GameCfg.key(pkg, "mode"), if (it) 1 else 0)
-                    .apply()
-                refreshChips()
-            }
-            switchRow(g2, "Thermal Guard",
-                act.t("Kurangi throttling saat sesi lama.", "Reduce throttling during long sessions."),
-                pref.getBoolean(GameCfg.key(pkg, "thermal"), false), true
-            ) { pref.edit().putBoolean(GameCfg.key(pkg, "thermal"), it).apply() }
-            switchRow(g2, act.t("Matikan Animasi Sistem", "Disable System Animations"),
-                act.t("Transisi layar lebih responsif.", "Faster UI transitions while playing."),
-                pref.getBoolean(GameCfg.key(pkg, "noanim"), false), true
-            ) { pref.edit().putBoolean(GameCfg.key(pkg, "noanim"), it).apply() }
-            switchRow(g2, act.t("Prioritas Game", "Game Priority"),
-                act.t("Jaga game tetap aktif di sistem.", "Keep game process prioritized."),
-                pref.getBoolean(GameCfg.key(pkg, "prio"), false), true
-            ) { pref.edit().putBoolean(GameCfg.key(pkg, "prio"), it).apply() }
-            switchRow(g2, act.t("Jangan Ganggu", "Do Not Disturb"),
-                act.t("Redam notifikasi saat bermain.", "Mute distractions during gameplay."),
-                pref.getBoolean(GameCfg.key(pkg, "dnd"), false), true
-            ) { pref.edit().putBoolean(GameCfg.key(pkg, "dnd"), it).apply() }
-            list.addView(g2)
-
-            val g3 = makeCard()
-            actionRow(g3, act.t("Reset Profil Game", "Reset Game Profile"),
-                act.t("Kembalikan semua setelan ke default.", "Restore all settings to defaults."),
-                "Reset", false, false
-            ) {
-                val ed = pref.edit()
-                for (k in arrayOf("res", "hz", "fps", "mode", "noanim", "perf", "thermal", "ram", "prio", "dnd")) {
-                    ed.remove(GameCfg.key(pkg, k))
-                }
-                ed.apply()
-                GameCfg.pxClear(pref, pkg)
-                act.toast(act.t("Profil game direset", "Game profile reset"))
-                rerender()
-            }
-            list.addView(g3)
-            return scroller(list)
-        }
-
         fun tabPixel(): View {
             val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            val sky = Gamer.RED
+            val sky = Deck.ACCENT
             val levels = GameCfg.PX_LEVELS
             val presets = GameCfg.PX_PRESETS
 
@@ -941,7 +878,7 @@ internal object GameHubDialog {
                 ellipsize = TextUtils.TruncateAt.END
             })
             gameCard.addView(gameCol, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(12f) })
-            val swEnable = GamerSwitch(act, GameCfg.pxEnabled(pref, pkg), ACCENT_BLUE)
+            val swEnable = DeckSwitch(act, GameCfg.pxEnabled(pref, pkg), ACCENT_BLUE)
             gameCard.addView(swEnable)
             list.addView(gameCard)
 
@@ -971,8 +908,8 @@ internal object GameHubDialog {
             levelHead.addView(levelName)
             ctrl.addView(levelHead, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(2f); bottomMargin = dp(4f) })
 
-            lateinit var swSharp: GamerSwitch
-            lateinit var swHard: GamerSwitch
+            lateinit var swSharp: DeckSwitch
+            lateinit var swHard: DeckSwitch
             val toggles = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
 
             fun refresh() {
@@ -984,7 +921,7 @@ internal object GameHubDialog {
                     val on = i == cur
                     b.setTextColor(if (on) 0xFFFFFFFF.toInt() else TEXT_MUTED)
                     b.typeface = if (on) fBold else fSemi
-                    b.background = if (on) Gamer.primary(d, 9f) else glass(99f, 2)
+                    b.background = if (on) Deck.primary(d, 9f) else glass(99f, 2)
                 }
                 levelName.text = levels[lv]
                 toggles.alpha = if (lv == 0) 0.5f else 1f
@@ -999,7 +936,7 @@ internal object GameHubDialog {
             slider.setLevel(GameCfg.pxLevel(pref, pkg), false)
             ctrl.addView(slider, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10f) })
 
-            fun toggleCard(title: String, sub: String, key: String, initial: Boolean): Pair<LinearLayout, GamerSwitch> {
+            fun toggleCard(title: String, sub: String, key: String, initial: Boolean): Pair<LinearLayout, DeckSwitch> {
                 val card = LinearLayout(act).apply {
                     orientation = LinearLayout.VERTICAL
                     isClickable = true
@@ -1011,7 +948,7 @@ internal object GameHubDialog {
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 top.addView(tv(title, 14f, TEXT_PRIMARY, true), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8f) })
-                val sw = GamerSwitch(act, initial, ACCENT_BLUE)
+                val sw = DeckSwitch(act, initial, ACCENT_BLUE)
                 top.addView(sw)
                 card.addView(top)
                 card.addView(tv(sub, 11.5f, TEXT_MUTED).apply { setPadding(0, dp(8f), 0, 0) })
@@ -1104,10 +1041,81 @@ internal object GameHubDialog {
         var appsLoading = false
         val appCbs = ArrayList<() -> Unit>()
         lateinit var goTab: (Int) -> Unit
+        val pingHist = ArrayList<Float>()
+        var pingNow = -1
+        var pingMin = Int.MAX_VALUE
+        var pingMax = 0
+        var pingSum = 0L
+        var pingCnt = 0
+        var pinging = false
+        var netGraph: LineGraph? = null
+        var netRefresh: (() -> Unit)? = null
+        var netTypeName = "—"
+        var netOn = true
+        var netDown = 0
+        var netUp = 0
+        var netIconName = "wifi"
+        val pingHosts = arrayOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
+        val pingNames = arrayOf("Cloudflare", "Google", "Quad9")
 
         fun pushH(l: ArrayList<Float>, v: Float) {
             l.add(v)
             while (l.size > LineGraph.MAX) l.removeAt(0)
+        }
+
+        fun readNet() {
+            try {
+                val cm = act.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val nc = cm?.getNetworkCapabilities(cm.activeNetwork)
+                if (nc == null) {
+                    netOn = false
+                    netTypeName = "Offline"
+                    netDown = 0
+                    netUp = 0
+                    return
+                }
+                netOn = true
+                netTypeName = when {
+                    nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                    nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> act.t("Seluler", "Cellular")
+                    nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                    else -> act.t("Lainnya", "Other")
+                }
+                netDown = nc.linkDownstreamBandwidthKbps / 1000
+                netUp = nc.linkUpstreamBandwidthKbps / 1000
+            } catch (_: Throwable) {
+                netTypeName = "—"
+            }
+        }
+
+        fun doPing() {
+            if (pinging) return
+            pinging = true
+            val host = pingHosts[pref.getInt("deck:pingsrv", 0).coerceIn(0, pingHosts.lastIndex)]
+            Thread {
+                var ms = -1
+                try {
+                    val t0 = System.nanoTime()
+                    java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress(host, 443), 1500) }
+                    ms = ((System.nanoTime() - t0) / 1_000_000L).toInt()
+                } catch (_: Throwable) {
+                }
+                act.runOnUiThread {
+                    pinging = false
+                    if (dlg.isShowing) {
+                        pingNow = ms
+                        tvPing.text = if (ms >= 0) "$ms ms" else "—"
+                        if (ms >= 0) {
+                            pushH(pingHist, ms.toFloat())
+                            if (ms < pingMin) pingMin = ms
+                            if (ms > pingMax) pingMax = ms
+                            pingSum += ms
+                            pingCnt++
+                        }
+                        netRefresh?.invoke()
+                    }
+                }
+            }.start()
         }
 
         fun ensureApps(cb: () -> Unit) {
@@ -1162,7 +1170,7 @@ internal object GameHubDialog {
                 gravity = Gravity.CENTER
                 isClickable = true
                 setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
-                background = if (primary) Gamer.primary(d, 9f) else glass(99f, 1)
+                background = if (primary) Deck.primary(d, 9f) else glass(99f, 1)
                 setOnClickListener { Sfx.click(); onClick() }
                 Fx.press(this)
             }
@@ -1195,7 +1203,7 @@ internal object GameHubDialog {
                     setPadding(0, dp(8f), 0, dp(8f))
                     if (msg != null && msg.startsWith("»")) {
                         isClickable = true
-                        setTextColor(Gamer.RED)
+                        setTextColor(Deck.ACCENT)
                         setOnClickListener { Sfx.click(); ActivationCenter.show(act) { } }
                     }
                 })
@@ -1219,7 +1227,7 @@ internal object GameHubDialog {
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8f) })
                 row.addView(tv("${kb / 1024} MB", 12f, TEXT_MUTED),
                     LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
-                val stop = tv("Stop", 11.5f, Gamer.RED, true).apply {
+                val stop = tv("Stop", 11.5f, Deck.ACCENT, true).apply {
                     gravity = Gravity.CENTER
                     isClickable = true
                     setPadding(dp(14f), dp(7f), dp(14f), dp(7f))
@@ -1346,7 +1354,7 @@ internal object GameHubDialog {
                     fun paint() {
                         val m = GameCfg.bloatMode(pref, a.pkg)
                         styleChip(cClean, m == 1, ACCENT_GREEN)
-                        styleChip(cStop, m == 2, Gamer.RED)
+                        styleChip(cStop, m == 2, Deck.ACCENT)
                     }
                     paint()
                     cClean.setOnClickListener {
@@ -1419,75 +1427,243 @@ internal object GameHubDialog {
             ensureApps { buildRows() }
         }
 
-        // ===== Tab: Beranda =====
-        fun tabHome(): View {
-            val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            val h = FrameLayout(act).apply {
-                clipToOutline = true
-                background = glass(26f, 0)
-                elevation = dp(10f).toFloat()
-            }
-            h.addView(ImageView(act).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageDrawable(art)
-            }, FrameLayout.LayoutParams(-1, -1))
-            h.addView(View(act).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0x00000000, 0x20000000, 0xD0050507.toInt())
-                )
-            }, FrameLayout.LayoutParams(-1, -1))
-            val ht = LinearLayout(act).apply {
+        // ===== Komponen panel ala desain =====
+        fun gapLp(b: Float): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(b) }
+
+        fun panelHead(title: String, sub: String?): LinearLayout = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2f), 0, 0, dp(10f))
+            addView(tv(title.uppercase(Locale.ROOT), 14f, TEXT_PRIMARY, true).apply { letterSpacing = 0.04f })
+            if (!sub.isNullOrEmpty()) addView(tv(sub, 11.5f, TEXT_MUTED).apply { setPadding(0, dp(2f), 0, 0) })
+        }
+
+        fun toggleBlock(
+            grp: LinearLayout, title: String, sub: String?, initial: Boolean, topGap: Boolean,
+            onToggle: (Boolean) -> Unit
+        ) {
+            val box = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(18f), 0, dp(18f), dp(14f))
+                isClickable = true
+                setPadding(dp(2f), if (topGap) dp(16f) else 0, dp(2f), dp(2f))
             }
-            ht.addView(tv(gameTitle, 22f, TEXT_PRIMARY, true).apply {
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-            })
-            ht.addView(tv(pkg, 11f, TEXT_MUTED).apply {
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.MIDDLE
-            })
-            h.addView(ht, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-            list.addView(h, LinearLayout.LayoutParams(-1, dp(if (isPort) 190f else 170f)).apply { bottomMargin = dp(14f) })
-
-            list.addView(sectionLabel(act.t("Status Perangkat", "Device Status")))
-            val tTemp = statTile(act.t("SUHU", "TEMP"), tvTemp, barTemp)
-            val tCpu = statTile("CPU", tvCpu, barCpu)
-            val tRam = statTile(act.t("RAM BEBAS", "RAM FREE"), tvRam, barRam)
-            val tBat = statTile(act.t("BATERAI", "BATTERY"), tvBat, barBat)
-            if (isPort) {
-                list.addView(tilesRow(tTemp, tCpu))
-                list.addView(tilesRow(tRam, tBat))
-            } else {
-                list.addView(tilesRow(tTemp, tCpu, tRam, tBat))
+            box.addView(tv(title.uppercase(Locale.ROOT), 14f, TEXT_PRIMARY, true).apply { letterSpacing = 0.04f })
+            if (!sub.isNullOrEmpty()) box.addView(tv(sub, 11.5f, TEXT_MUTED).apply { setPadding(0, dp(2f), 0, 0) })
+            val row = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
+            val sw = DeckSwitch(act, initial, Deck.ACCENT)
+            val st = tv(if (initial) "ON" else "OFF", 14f, if (initial) TEXT_PRIMARY else TEXT_MUTED, true)
+            row.addView(sw, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10f) })
+            row.addView(st)
+            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9f) })
+            box.setOnClickListener {
+                Sfx.click()
+                val next = !sw.isOn()
+                sw.set(next, true)
+                st.text = if (next) "ON" else "OFF"
+                st.setTextColor(if (next) TEXT_PRIMARY else TEXT_MUTED)
+                onToggle(next)
+            }
+            Fx.pressFlat(box)
+            grp.addView(box, LinearLayout.LayoutParams(-1, -2))
+        }
 
-            list.addView(sectionLabel(act.t("Profil Game", "Game Profile")))
-            val chipRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
-            val defs = arrayOf("res" to act.t("RESOLUSI", "RESOLUTION"), "fps" to "FPS", "hz" to "REFRESH", "boost" to "BOOST")
-            for ((i, kv) in defs.withIndex()) {
-                val c = LinearLayout(act).apply {
-                    orientation = LinearLayout.VERTICAL
-                    isClickable = true
-                    background = glass(16f, 2)
-                    setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-                    setOnClickListener { Sfx.click(); goTab(3) }
+        // ===== Menu 1: Grafis (resolusi, FPS, refresh rate + mode performa) =====
+        fun tabSettings(rerender: () -> Unit): View {
+            val left = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+
+            val p1 = cardPad().apply { setPadding(dp(20f), dp(18f), dp(20f), dp(6f)) }
+            p1.addView(panelHead(
+                act.t("Skala Resolusi", "Resolution Scale"),
+                act.t("Turunkan agar lebih mulus, naikkan agar lebih tajam", "Lower for smoother, higher for sharper")
+            ))
+            val last = GameCfg.SCALE.lastIndex
+            val resStored = pref.getInt(GameCfg.key(pkg, "res"), 0).coerceIn(0, last)
+            p1.addView(DeckStops(act, (last downTo 0).map { "${GameCfg.SCALE[it]}%" }, last - resStored, fSemi, fBold) { pos ->
+                pref.edit().putInt(GameCfg.key(pkg, "res"), last - pos).apply()
+                refreshChips()
+            }, gapLp(10f))
+
+            p1.addView(panelHead("Target FPS", act.t("Auto mengikuti layar", "Auto follows the display")))
+            val fpsInit = pref.getInt(GameCfg.key(pkg, "fps"), 0).coerceIn(0, GameCfg.FPS.lastIndex)
+            p1.addView(DeckSeg(act, GameCfg.FPS.map { if (it == 0) "Auto" else "$it" }, fpsInit, fSemi, fBold) {
+                pref.edit().putInt(GameCfg.key(pkg, "fps"), it).apply()
+                refreshChips()
+            }, gapLp(16f))
+
+            p1.addView(panelHead("Refresh Rate", act.t("Paksa laju segar layar saat bermain", "Force display refresh rate while playing")))
+            val hzInit = pref.getInt(GameCfg.key(pkg, "hz"), 0).coerceIn(0, GameCfg.HZ.lastIndex)
+            p1.addView(DeckSeg(act, GameCfg.HZ.map { if (it == 0) "Auto" else "$it Hz" }, hzInit, fSemi, fBold) {
+                pref.edit().putInt(GameCfg.key(pkg, "hz"), it).apply()
+                refreshChips()
+            }, gapLp(14f))
+            left.addView(p1)
+
+            val p2 = cardPad().apply { setPadding(dp(20f), dp(18f), dp(20f), dp(20f)) }
+            toggleBlock(p2, act.t("Mode Performa", "Performance Mode"),
+                act.t("Clock CPU/GPU stabil.", "Steady CPU/GPU clocks."),
+                pref.getBoolean(GameCfg.key(pkg, "perf"), false), false
+            ) {
+                pref.edit()
+                    .putBoolean(GameCfg.key(pkg, "perf"), it)
+                    .putInt(GameCfg.key(pkg, "mode"), if (it) 1 else 0)
+                    .apply()
+                refreshChips()
+            }
+            toggleBlock(p2, "Thermal Guard",
+                act.t("Kurangi throttling saat sesi lama.", "Reduce throttling in long sessions."),
+                pref.getBoolean(GameCfg.key(pkg, "thermal"), false), true
+            ) { pref.edit().putBoolean(GameCfg.key(pkg, "thermal"), it).apply() }
+            toggleBlock(p2, act.t("Prioritas Game", "Game Priority"),
+                act.t("Jaga proses game tetap diprioritaskan.", "Keep the game process prioritized."),
+                pref.getBoolean(GameCfg.key(pkg, "prio"), false), true
+            ) { pref.edit().putBoolean(GameCfg.key(pkg, "prio"), it).apply() }
+            right.addView(p2)
+
+            val p3 = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = glass(24f, 0)
+                setPadding(dp(20f), dp(14f), dp(14f), dp(14f))
+            }
+            val p3col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            p3col.addView(tv(act.t("PROFIL GAME", "GAME PROFILE"), 11f, TEXT_MUTED, true).apply { letterSpacing = 0.12f })
+            val sumTv = tv("—", 13.5f, TEXT_PRIMARY, true).apply { setPadding(0, dp(3f), 0, 0) }
+            chipVals["sum"] = sumTv
+            p3col.addView(sumTv)
+            p3.addView(p3col, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(10f) })
+            val rst = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                setPadding(dp(14f), dp(10f), dp(16f), dp(10f))
+                background = glass(99f, 1)
+                setOnClickListener {
+                    Sfx.click()
+                    val ed = pref.edit()
+                    for (k in arrayOf("res", "hz", "fps", "mode", "noanim", "perf", "thermal", "ram", "prio", "dnd")) {
+                        ed.remove(GameCfg.key(pkg, k))
+                    }
+                    ed.apply()
+                    GameCfg.pxClear(pref, pkg)
+                    act.toast(act.t("Profil game direset", "Game profile reset"))
+                    rerender()
                 }
-                c.addView(tv(kv.second, 9f, TEXT_MUTED, true).apply { letterSpacing = 0.1f })
-                val v = tv("—", 14f, TEXT_PRIMARY, true).apply { setPadding(0, dp(3f), 0, 0) }
-                chipVals[kv.first] = v
-                c.addView(v)
-                Fx.press(c)
-                chipRow.addView(c, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < defs.size - 1) rightMargin = dp(8f) })
             }
-            list.addView(chipRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16f) })
+            rst.addView(ImageView(act).apply {
+                setImageDrawable(Ic("refresh"))
+                setColorFilter(TEXT_PRIMARY)
+            }, LinearLayout.LayoutParams(dp(16f), dp(16f)).apply { rightMargin = dp(7f) })
+            rst.addView(tv("RESET", 12.5f, TEXT_PRIMARY, true).apply { letterSpacing = 0.08f })
+            Fx.press(rst)
+            p3.addView(rst)
+            right.addView(p3, gapLp(14f))
             refreshChips()
+            return scroller(cols(left, right))
+        }
 
-            (playBtn.parent as? ViewGroup)?.removeView(playBtn)
-            list.addView(playBtn, LinearLayout.LayoutParams(-1, -2))
-            return scroller(list)
+        // ===== Menu 3: Jaringan (ping live + server) =====
+        fun tabNetwork(): View {
+            val left = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            val right = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            readNet()
+
+            val top = cardPad().apply { setPadding(dp(20f), dp(16f), dp(20f), dp(10f)) }
+            val head = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val hcol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            hcol.addView(tv(act.t("LATENSI", "LATENCY"), 11f, TEXT_MUTED, true).apply { letterSpacing = 0.14f })
+            val tvNow = tv("—", 34f, TEXT_PRIMARY, true)
+            hcol.addView(tvNow)
+            head.addView(hcol, LinearLayout.LayoutParams(0, -2, 1f))
+            val tvType = tv(netTypeName, 12.5f, TEXT_PRIMARY, true).apply {
+                setPadding(dp(14f), dp(7f), dp(14f), dp(7f))
+                background = glass(99f, 2)
+            }
+            head.addView(tvType)
+            top.addView(head, gapLp(6f))
+            val g = LineGraph(act, pingHist, Deck.ACCENT, 30f, 500f, 150f) { "${it.roundToInt()}ms" }
+            netGraph = g
+            top.addView(g, LinearLayout.LayoutParams(-1, -2))
+            left.addView(top)
+
+            fun mini(label: String): Pair<LinearLayout, TextView> {
+                val t = LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = glass(18f, 0)
+                    setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+                }
+                t.addView(tv(label, 9.5f, TEXT_MUTED, true).apply { letterSpacing = 0.12f })
+                val v = tv("—", 15f, TEXT_PRIMARY, true).apply { setPadding(0, dp(3f), 0, 0) }
+                t.addView(v)
+                return t to v
+            }
+            val (mMin, vMin) = mini("MIN")
+            val (mAvg, vAvg) = mini(act.t("RATA-RATA", "AVG"))
+            val (mMax, vMax) = mini("MAX")
+            val (mLink, vLink) = mini(act.t("KECEPATAN", "LINK"))
+            val mrow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf(mMin, mAvg, mMax, mLink).forEachIndexed { i, v ->
+                mrow.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < 3) rightMargin = dp(8f) })
+            }
+            left.addView(mrow, gapLp(14f))
+
+            netRefresh = {
+                tvNow.text = if (pingNow >= 0) "$pingNow ms" else "—"
+                tvNow.setTextColor(
+                    when {
+                        pingNow < 0 -> TEXT_MUTED
+                        pingNow < 60 -> 0xFF35E08A.toInt()
+                        pingNow < 120 -> Gamer.AMBER
+                        else -> 0xFFFF5A5F.toInt()
+                    }
+                )
+                tvType.text = netTypeName
+                vMin.text = if (pingCnt > 0) "$pingMin ms" else "—"
+                vAvg.text = if (pingCnt > 0) "${pingSum / pingCnt} ms" else "—"
+                vMax.text = if (pingCnt > 0) "$pingMax ms" else "—"
+                vLink.text = if (netDown > 0) "$netDown Mbps" else "—"
+                netGraph?.push()
+            }
+            netRefresh?.invoke()
+
+            val sCard = cardPad().apply { setPadding(dp(20f), dp(18f), dp(20f), dp(8f)) }
+            sCard.addView(panelHead(act.t("Server Ping", "Ping Server"), act.t("Titik acuan pengukuran latensi", "Reference point for latency")))
+            sCard.addView(DeckSeg(act, pingNames.toList(), pref.getInt("deck:pingsrv", 0).coerceIn(0, pingNames.lastIndex), fSemi, fBold) { i ->
+                pref.edit().putInt("deck:pingsrv", i).apply()
+                pingHist.clear()
+                pingNow = -1
+                pingMin = Int.MAX_VALUE
+                pingMax = 0
+                pingSum = 0L
+                pingCnt = 0
+                tvPing.text = "—"
+                netRefresh?.invoke()
+                doPing()
+            }, gapLp(10f))
+            right.addView(sCard)
+
+            val iCard = makeCard()
+            fun infoRow(title: String, value: String, dividerTop: Boolean) {
+                if (dividerTop) divider(iCard)
+                val row = LinearLayout(act).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(20f), dp(13f), dp(20f), dp(13f))
+                }
+                row.addView(tv(title, 14f, TEXT_PRIMARY, true), LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(tv(value, 13f, TEXT_MUTED, true))
+                iCard.addView(row, LinearLayout.LayoutParams(-1, -2))
+            }
+            infoRow(act.t("Koneksi", "Connection"), netTypeName, false)
+            infoRow(act.t("Unduh (perkiraan)", "Downlink (est.)"), if (netDown > 0) "$netDown Mbps" else "—", true)
+            infoRow(act.t("Unggah (perkiraan)", "Uplink (est.)"), if (netUp > 0) "$netUp Mbps" else "—", true)
+            right.addView(iCard)
+            return scroller(cols(left, right))
         }
 
         // ===== Tab: Performa =====
@@ -1498,7 +1674,7 @@ internal object GameHubDialog {
             val graphHost = FrameLayout(act)
             fun makeGraph(i: Int): LineGraph {
                 val g = when (i) {
-                    0 -> LineGraph(act, cpuHist, Gamer.RED, 20f, 100f, 150f) { "${it.roundToInt()}%" }
+                    0 -> LineGraph(act, cpuHist, Deck.ACCENT, 20f, 100f, 150f) { "${it.roundToInt()}%" }
                     1 -> LineGraph(act, ramHist, ACCENT_GREEN, 12f, 100f, 150f) { "${it.roundToInt()}%" }
                     else -> LineGraph(act, tempHist, 0xFFFF9F0A.toInt(), 4f, 80f, 150f) { String.format(Locale.US, "%.0f°", it) }
                 }
@@ -1507,7 +1683,7 @@ internal object GameHubDialog {
             }
             val tiles = ArrayList<LinearLayout>()
             fun paintTiles() {
-                for ((i, t) in tiles.withIndex()) t.background = if (i == perfMetric) glass(20f, 1, Gamer.RED) else glass(20f, 0)
+                for ((i, t) in tiles.withIndex()) t.background = if (i == perfMetric) glass(20f, 1, Deck.ACCENT) else glass(20f, 0)
             }
             val mrow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             val labels = arrayOf("CPU", "RAM", act.t("SUHU", "TEMP"))
@@ -1541,7 +1717,18 @@ internal object GameHubDialog {
             refreshPerfTexts()
             bloatSection(left)
 
-            // ----- kanan: Clear RAM + app berat -----
+            // ----- kanan: toggle performa + Clear RAM + app berat -----
+            val tCard = cardPad().apply { setPadding(dp(20f), dp(16f), dp(20f), dp(18f)) }
+            toggleBlock(tCard, act.t("Matikan Animasi Sistem", "Disable System Animations"),
+                act.t("Transisi layar lebih responsif.", "Faster UI transitions while playing."),
+                pref.getBoolean(GameCfg.key(pkg, "noanim"), false), false
+            ) { pref.edit().putBoolean(GameCfg.key(pkg, "noanim"), it).apply() }
+            toggleBlock(tCard, act.t("Jangan Ganggu", "Do Not Disturb"),
+                act.t("Redam notifikasi saat bermain.", "Mute distractions during gameplay."),
+                pref.getBoolean(GameCfg.key(pkg, "dnd"), false), true
+            ) { pref.edit().putBoolean(GameCfg.key(pkg, "dnd"), it).apply() }
+            right.addView(tCard)
+
             val rCard = cardPad()
             val rHead = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1726,7 +1913,7 @@ internal object GameHubDialog {
                     val mins = (System.currentTimeMillis() - sessStart) / 60000
                     tvSess.text = act.t("SUHU BATERAI · $mins MNT SESI", "BATTERY TEMP · $mins MIN SESSION")
                     val (txt, colr) = when {
-                        tempC >= 45f -> act.t("Panas", "Hot") to Gamer.RED
+                        tempC >= 45f -> act.t("Panas", "Hot") to Deck.ACCENT
                         tempC >= 40f -> act.t("Hangat", "Warm") to Gamer.AMBER
                         else -> "Normal" to 0xFF35E08A.toInt()
                     }
@@ -1741,58 +1928,35 @@ internal object GameHubDialog {
             return scroller(cols(left, right))
         }
 
-        // ===== Navigasi + susunan layout =====
-        val navIcons = arrayOf("home", "gauge", "battery", "sliders", "grid")
-        val navLabels = arrayOf(act.t("Beranda", "Home"), act.t("Performa", "Perf"), act.t("Baterai", "Battery"), act.t("Grafis", "Graphics"), "Pixel")
-        val pageTitles = arrayOf(act.t("Beranda", "Overview"), act.t("Performa", "Performance"), act.t("Baterai", "Battery"), act.t("Grafis", "Graphics"), "Pixel Labs")
+        // ===== Navigasi (icon saja) + susunan layout =====
+        val navIcons = arrayOf("chip", "gauge", "wifi", "battery", "grid")
+        val navLabels = arrayOf(
+            act.t("Grafis", "Graphics"), act.t("Performa", "Performance"), act.t("Jaringan", "Network"),
+            act.t("Baterai", "Battery"), "Pixel Labs"
+        )
         val navItems = ArrayList<LinearLayout>()
-        val pageTitle = tv("", if (isPort) 20f else 24f, TEXT_PRIMARY, true)
-        val clockTv = tv("", 13f, TEXT_MUTED, true)
-        val playMini = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            isClickable = true
-            setPadding(dp(16f), dp(9f), dp(18f), dp(9f))
-            background = Gamer.primary(d, 8f)
-            setOnClickListener {
-                Sfx.game()
-                close {
-                    dlg.dismiss()
-                    onPlay()
-                }
-            }
-        }
-        playMini.addView(ImageView(act).apply {
-            val dr = Ic("play")
-            dr.colorFilter = PorterDuffColorFilter(0xFFFFFFFF.toInt(), PorterDuff.Mode.SRC_IN)
-            setImageDrawable(dr)
-        }, LinearLayout.LayoutParams(dp(14f), dp(14f)).apply { rightMargin = dp(8f) })
-        playMini.addView(tv(act.t("Main", "Play").uppercase(Locale.ROOT), 12f, 0xFFFFFFFF.toInt(), true).apply { letterSpacing = 0.1f })
-        Fx.press(playMini)
 
         fun paintNav() {
-            for ((i, it) in navItems.withIndex()) {
+            for ((i, item) in navItems.withIndex()) {
                 val on = i == currentTab
-                it.background = if (on) glass(14f, 1, Gamer.RED) else ColorDrawable(0)
-                (it.getChildAt(0) as ImageView).setColorFilter(if (on) 0xFFFFFFFF.toInt() else TEXT_MUTED)
-                (it.getChildAt(1) as TextView).setTextColor(if (on) TEXT_PRIMARY else TEXT_MUTED)
+                item.background = if (on) glass(18f, 1, Deck.ACCENT) else ColorDrawable(0)
+                (item.getChildAt(0) as ImageView).setColorFilter(if (on) 0xFFFFFFFF.toInt() else 0xFFB4BED0.toInt())
             }
         }
 
         fun renderTab(idx: Int, dir: Int) {
             currentTab = idx
             paintNav()
-            pageTitle.text = pageTitles[idx]
-            playMini.visibility = if (idx == 0) View.GONE else View.VISIBLE
             val nv: View = when (idx) {
-                0 -> tabHome()
+                0 -> tabSettings { renderTab(0, 0) }
                 1 -> tabPerf()
-                2 -> tabBattery()
-                3 -> tabSettings { renderTab(3, 0) }
+                2 -> tabNetwork()
+                3 -> tabBattery()
                 else -> tabPixel()
             }
             if (idx != 1) { perfGraph = null; tvRamDetail = null; tvPerfUsed = null; heavyHost = null }
-            if (idx != 2) batUpdate = null
+            if (idx != 2) { netGraph = null; netRefresh = null }
+            if (idx != 3) batUpdate = null
             val old = if (contentHost.childCount > 0) contentHost.getChildAt(contentHost.childCount - 1) else null
             nv.alpha = 0f
             nv.translationX = dir * dp(30f).toFloat()
@@ -1810,61 +1974,112 @@ internal object GameHubDialog {
             if (i != currentTab) renderTab(i, if (i >= currentTab) 1 else -1)
         }
 
+        val navIcSize = if (isPort) 22f else 26f
         for (i in navIcons.indices) {
             val item = LinearLayout(act).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
-                setPadding(dp(4f), dp(9f), dp(4f), dp(8f))
+                contentDescription = navLabels[i]
+                if (isPort) setPadding(dp(4f), dp(11f), dp(4f), dp(11f))
+                else setPadding(dp(14f), dp(14f), dp(14f), dp(14f))
                 setOnClickListener { Sfx.click(); goTab(i) }
             }
-            item.addView(ImageView(act).apply { setImageDrawable(Ic(navIcons[i])) }, LinearLayout.LayoutParams(dp(22f), dp(22f)))
-            item.addView(tv(navLabels[i], 9.5f, TEXT_MUTED, true).apply {
-                isSingleLine = true
-                setPadding(0, dp(4f), 0, 0)
-            })
+            item.addView(ImageView(act).apply { setImageDrawable(Ic(navIcons[i])) }, LinearLayout.LayoutParams(dp(navIcSize), dp(navIcSize)))
             Fx.press(item)
             navItems.add(item)
         }
 
-        val navBar = LinearLayout(act).apply {
+        val navCard = LinearLayout(act).apply {
             orientation = if (isPort) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            background = glass(18f, 2)
-            setPadding(dp(4f), dp(4f), dp(4f), dp(4f))
+            background = glass(if (isPort) 99f else 28f, 0)
+            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
         }
-        for (it in navItems) {
-            navBar.addView(it, if (isPort) LinearLayout.LayoutParams(0, -2, 1f)
-            else LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4f) })
+        for ((i, item) in navItems.withIndex()) {
+            navCard.addView(item, if (isPort) LinearLayout.LayoutParams(0, -2, 1f)
+            else LinearLayout.LayoutParams(-2, -2).apply { if (i < navItems.lastIndex) bottomMargin = dp(6f) })
         }
 
-        val topBar = LinearLayout(act).apply {
+        // ----- bar atas -----
+        val topRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        if (isPort) topBar.addView(backBtn, LinearLayout.LayoutParams(dp(42f), dp(42f)).apply { rightMargin = dp(12f) })
-        val titleCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(tagTv.apply { text = "RXL GAME DECK" })
-        titleCol.addView(pageTitle)
-        topBar.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
-        topBar.addView(playMini, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12f) })
-        topBar.addView(clockTv)
+        val backSz = if (isPort) 46f else 52f
+        topRow.addView(backBtn, LinearLayout.LayoutParams(dp(backSz), dp(backSz)).apply { rightMargin = dp(12f) })
+        topRow.addView(gamePill, if (isPort) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+        if (!isPort) topRow.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
+        topRow.addView(statusPill, LinearLayout.LayoutParams(-2, -2).apply { if (isPort) leftMargin = dp(10f) })
 
-        val contentCol = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        contentCol.addView(topBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12f) })
-        contentCol.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        // ----- bar stat bawah: SUHU | CPU | PING | FPS -----
+        fun statCell(label: String, v: TextView): LinearLayout = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(tv(label, 10.5f, TEXT_MUTED, true).apply { letterSpacing = 0.12f })
+            (v.parent as? ViewGroup)?.removeView(v)
+            v.textSize = 17f
+            v.setTextColor(TEXT_PRIMARY)
+            v.typeface = fBold
+            v.gravity = Gravity.CENTER_HORIZONTAL
+            v.setPadding(0, dp(2f), 0, 0)
+            if (v.text.isNullOrEmpty()) v.text = "—"
+            addView(v)
+        }
+        val statsPill = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = glass(99f, 0)
+            setPadding(dp(if (isPort) 12f else 28f), dp(9f), dp(if (isPort) 12f else 28f), dp(9f))
+        }
+        val statCells = listOf(
+            statCell(act.t("SUHU", "TEMP"), tvTemp), statCell("CPU", tvCpu),
+            statCell("PING", tvPing), statCell("FPS", tvFps)
+        )
+        for ((i, cell) in statCells.withIndex()) {
+            if (i > 0) statsPill.addView(
+                View(act).apply { setBackgroundColor(0x33FFFFFF) },
+                LinearLayout.LayoutParams(dp(1f), dp(30f)).apply {
+                    leftMargin = dp(if (isPort) 8f else 24f)
+                    rightMargin = dp(if (isPort) 8f else 24f)
+                }
+            )
+            statsPill.addView(cell, if (isPort) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2))
+        }
+        refreshChips()
+
+        val bottomRow: ViewGroup
+        if (isPort) {
+            val navRow = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            navRow.addView(navCard, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(10f) })
+            navRow.addView(playBtn, LinearLayout.LayoutParams(-2, -2))
+            val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(statsPill, gapLp(10f))
+            col.addView(navRow, LinearLayout.LayoutParams(-1, -2))
+            bottomRow = col
+        } else {
+            val fl = FrameLayout(act)
+            fl.addView(statsPill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
+            fl.addView(playBtn, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
+            bottomRow = fl
+        }
 
         if (isPort) {
-            shell.addView(contentCol, LinearLayout.LayoutParams(-1, 0, 1f))
-            shell.addView(navBar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
+            shell.addView(topRow, gapLp(12f))
+            shell.addView(contentHost, LinearLayout.LayoutParams(-1, 0, 1f))
+            shell.addView(bottomRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
         } else {
-            val rail = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-            rail.addView(backBtn, LinearLayout.LayoutParams(dp(42f), dp(42f)).apply {
-                bottomMargin = dp(14f)
-                gravity = Gravity.CENTER_HORIZONTAL
+            shell.addView(topRow, gapLp(14f))
+            val body = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            body.addView(navCard, LinearLayout.LayoutParams(-2, -2).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                rightMargin = dp(16f)
             })
-            rail.addView(navBar, LinearLayout.LayoutParams(-1, -2))
-            shell.addView(rail, LinearLayout.LayoutParams(dp(74f), -1).apply { rightMargin = dp(18f) })
-            shell.addView(contentCol, LinearLayout.LayoutParams(0, -1, 1f))
+            body.addView(contentHost, LinearLayout.LayoutParams(0, -1, 1f))
+            shell.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+            shell.addView(bottomRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10f) })
         }
 
         renderTab(0, 0)
@@ -1891,6 +2106,9 @@ internal object GameHubDialog {
                     if (lvl >= 0 && scale > 0) {
                         tvBat.text = "${lvl * 100 / scale}%"
                         barBat.set(lvl.toFloat() / scale)
+                        tvBatPct.text = "${lvl * 100 / scale}%"
+                        val stt = bi.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                        sbBat.set(lvl.toFloat() / scale, stt == BatteryManager.BATTERY_STATUS_CHARGING || stt == BatteryManager.BATTERY_STATUS_FULL)
                     } else tvBat.text = "—"
                     batUpdate?.invoke(bi)
                 }
@@ -1912,6 +2130,18 @@ internal object GameHubDialog {
                 }
                 if (tempC > 0f) pushH(tempHist, tempC)
                 clockTv.text = java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date())
+                if (tick % 2 == 0) doPing()
+                if (tick % 4 == 0) {
+                    readNet()
+                    val nn = if (netTypeName == "Wi-Fi") "wifi" else "globe"
+                    if (nn != netIconName) {
+                        netIconName = nn
+                        ivNet.setImageDrawable(Ic(nn))
+                    }
+                    ivNet.alpha = if (netOn) 1f else 0.35f
+                    val am2 = act.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+                    ivVol.alpha = if (am2 != null && am2.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) == 0) 0.35f else 1f
+                }
                 refreshPerfTexts()
                 perfGraph?.push()
                 tick++
@@ -1927,6 +2157,8 @@ internal object GameHubDialog {
             tvPerfUsed = null
             heavyHost = null
             batUpdate = null
+            netGraph = null
+            netRefresh = null
         }
         dlg.setOnKeyListener { _, code, ev ->
             if (code == KeyEvent.KEYCODE_BACK && ev.action == KeyEvent.ACTION_UP) {
@@ -1944,8 +2176,9 @@ internal object GameHubDialog {
         root.requestApplyInsets()
         shell.animate().alpha(1f).scaleX(1f).scaleY(1f)
             .setDuration(480).setInterpolator(Fx.IOS_SPRING).withLayer().start()
-        Fx.`in`(navBar, 40)
-        Fx.`in`(topBar, 90)
+        Fx.`in`(navCard, 40)
+        Fx.`in`(topRow, 90)
+        Fx.`in`(bottomRow, 140)
         handler.post(updateStats)
     }
 

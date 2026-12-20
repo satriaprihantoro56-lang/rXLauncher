@@ -62,7 +62,7 @@ internal object ActivationCenter {
         holder.addView(col, FrameLayout.LayoutParams(colW, -2, Gravity.CENTER_HORIZONTAL))
         root.setOnApplyWindowInsetsListener { _, ins ->
             val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            holder.setPadding(b.left, b.top + dp(14f), b.right, b.bottom + dp(24f))
+            holder.setPadding(b.left, ins.safeTop(root) + dp(14f), b.right, b.bottom + dp(24f))
             ins
         }
         holder.setPadding(0, dp(14f), 0, dp(24f))

@@ -537,4 +537,197 @@ internal object VBox {
             false
         }
     }
+
+    // ===================== Multi App (multi instance / space) =====================
+
+    /** Satu salinan app di satu space. userId 0 = space utama, 1+ = clone. */
+    data class Instance(val pkg: String, val userId: Int)
+
+    private val HIDDEN_PKGS = setOf(
+        "com.google.android.gms", "com.google.android.gsf", "com.android.vending",
+        "com.google.android.gms.policy_sidecar_aps"
+    )
+
+    @JvmStatic
+    fun userIds(): List<Int> {
+        if (!isAvailable()) return emptyList()
+        return try {
+            ensureServices()
+            val ids = BlackBoxCore.get().getUsers().map { it.id }.toMutableSet()
+            ids.add(0)
+            ids.sorted()
+        } catch (t: Throwable) {
+            log("userIds FAILED", t)
+            listOf(0)
+        }
+    }
+
+    /** Buat space baru (clone). Return userId, atau -1 kalau gagal. */
+    @JvmStatic
+    fun createSpace(): Int {
+        if (!isAvailable()) return -1
+        return try {
+            ensureServices()
+            val core = BlackBoxCore.get()
+            val used = userIds().toSet()
+            var id = 1
+            while (id in used) id++
+            val u = core.createUser(id)
+            log("createSpace -> $id (${u?.id})")
+            u?.id ?: id
+        } catch (t: Throwable) {
+            log("createSpace FAILED", t)
+            -1
+        }
+    }
+
+    /** Hapus space beserta semua app di dalamnya. Space 0 tidak bisa dihapus. */
+    @JvmStatic
+    fun deleteSpace(userId: Int): Boolean {
+        if (!isAvailable() || userId <= 0) return false
+        return try {
+            ensureServices()
+            for (i in instances().filter { it.userId == userId }) removeFrom(i.pkg, userId)
+            BUserManager.get().deleteUser(userId)
+            log("deleteSpace($userId) ok")
+            true
+        } catch (t: Throwable) {
+            log("deleteSpace($userId) FAILED", t)
+            false
+        }
+    }
+
+    /** Semua app virtual di semua space. */
+    @JvmStatic
+    fun instances(): List<Instance> {
+        if (!isAvailable()) return emptyList()
+        val out = ArrayList<Instance>()
+        try {
+            ensureServices()
+            val core = BlackBoxCore.get()
+            val self = appCtx?.packageName
+            for (uid in userIds()) {
+                val list = core.getInstalledPackages(0, uid) ?: continue
+                for (pi in list) {
+                    val n = pi?.packageName ?: continue
+                    if (n == self || n in HIDDEN_PKGS) continue
+                    out.add(Instance(n, uid))
+                }
+            }
+        } catch (t: Throwable) {
+            log("instances FAILED", t)
+        }
+        return out
+    }
+
+    @JvmStatic
+    fun isInstalledIn(pkg: String, userId: Int): Boolean = try {
+        isAvailable() && BlackBoxCore.get().isInstalled(pkg, userId)
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Pasang app dari host ke space tertentu (kalau belum ada). */
+    @JvmStatic
+    fun installIn(pkg: String, userId: Int): Boolean {
+        if (!isAvailable()) return false
+        return try {
+            ensureServices()
+            val core = BlackBoxCore.get()
+            if (core.isInstalled(pkg, userId)) return true
+            val res = core.installPackageAsUser(pkg, userId)
+            val ok = res != null && res.success
+            log("installIn($pkg, $userId): ok=$ok msg=${res?.msg}")
+            if (!ok) lastError = res?.msg
+            ok
+        } catch (t: Throwable) {
+            log("installIn($pkg, $userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun launchIn(pkg: String, userId: Int): Boolean {
+        if (!isAvailable()) return false
+        return try {
+            if (!installIn(pkg, userId)) return false
+            val core = BlackBoxCore.get()
+            var ok = core.launchApk(pkg, userId)
+            if (!ok) {
+                ensureServices()
+                ok = core.launchApk(pkg, userId)
+            }
+            log("launchIn($pkg, $userId): ok=$ok")
+            ok
+        } catch (t: Throwable) {
+            log("launchIn($pkg, $userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun stopIn(pkg: String, userId: Int) {
+        try { if (isAvailable()) BlackBoxCore.get().stopPackage(pkg, userId) } catch (t: Throwable) { log("stopIn FAILED", t) }
+    }
+
+    @JvmStatic
+    fun clearDataIn(pkg: String, userId: Int) {
+        try {
+            if (!isAvailable()) return
+            BlackBoxCore.get().stopPackage(pkg, userId)
+            BlackBoxCore.get().clearPackage(pkg, userId)
+        } catch (t: Throwable) { log("clearDataIn FAILED", t) }
+    }
+
+    @JvmStatic
+    fun removeFrom(pkg: String, userId: Int) {
+        try { if (isAvailable()) BlackBoxCore.get().uninstallPackageAsUser(pkg, userId) } catch (t: Throwable) { log("removeFrom FAILED", t) }
+    }
+
+    /** Duplikat app ke space baru (akun ganda). Return userId space baru, -1 kalau gagal. */
+    @JvmStatic
+    fun duplicate(pkg: String): Int {
+        val uid = createSpace()
+        if (uid < 0) return -1
+        if (!installIn(pkg, uid)) {
+            deleteSpace(uid)
+            return -1
+        }
+        return uid
+    }
+
+    // ---- GMS per space ----
+
+    @JvmStatic
+    fun isGmsInstalledIn(userId: Int): Boolean = try {
+        isAvailable() && BlackBoxCore.get().isInstallGms(userId)
+    } catch (_: Throwable) {
+        false
+    }
+
+    @JvmStatic
+    fun installGmsIn(userId: Int): Boolean {
+        if (!isAvailable()) return false
+        return try {
+            ensureServices()
+            if (!isGmsSupported()) return false
+            if (isGmsInstalledIn(userId)) return true
+            val res = BlackBoxCore.get().installGms(userId)
+            val ok = res != null && res.success
+            log("installGmsIn($userId): ok=$ok msg=${res?.msg}")
+            if (!ok) lastError = res?.msg
+            ok
+        } catch (t: Throwable) {
+            log("installGmsIn($userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun uninstallGmsIn(userId: Int): Boolean = try {
+        isAvailable() && BlackBoxCore.get().uninstallGms(userId)
+    } catch (t: Throwable) {
+        log("uninstallGmsIn($userId) FAILED", t)
+        false
+    }
 }

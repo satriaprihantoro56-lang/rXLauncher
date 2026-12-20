@@ -113,7 +113,7 @@ internal class ModWebUi private constructor(
         holder.addView(col, FrameLayout.LayoutParams(-1, -1))
         holder.setOnApplyWindowInsetsListener { v, ins ->
             val c = ins.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
-            v.setPadding(c.left, c.top, c.right, c.bottom)
+            v.setPadding(c.left, ins.safeTop(v), c.right, c.bottom)
             ins
         }
         dlg.setContentView(holder)
