@@ -196,7 +196,7 @@ data class TouchConfig(
     val skin: PadSkin = PadSkin.PLAYSTATION,
     val style: PadStyle = PadStyle.INK,
     val opacity: Int = 75,          // %
-    val scale: Float = 1f,          // all controls
+    val scale: Float = DEFAULT_SCALE, // all controls (130% by default)
     val haptics: Boolean = true,
     val sticksFloat: Boolean = true, // the stick starts where the thumb lands (left part of the screen)
     val places: Map<String, Placement> = emptyMap(), // "FIGHT.ATTACK" → moved; the rest at PadDefaults
@@ -241,6 +241,8 @@ data class TouchConfig(
     }
 
     companion object {
+        /** The buttons' size when the player has not chosen one: 130% of the plain size. */
+        const val DEFAULT_SCALE = 1.3f
         fun fromJson(o: JSONObject): TouchConfig {
             val places = mutableMapOf<String, Placement>()
             if (o.optInt("version", 1) >= 3) {
@@ -275,7 +277,7 @@ data class TouchConfig(
                 skin = runCatching { PadSkin.valueOf(o.optString("skin")) }.getOrDefault(PadSkin.PLAYSTATION),
                 style = runCatching { PadStyle.valueOf(o.optString("style")) }.getOrDefault(PadStyle.INK),
                 opacity = o.optInt("opacity", 75).coerceIn(10, 100),
-                scale = o.optDouble("scale", 1.0).toFloat().coerceIn(0.5f, 2f),
+                scale = o.optDouble("scale", DEFAULT_SCALE.toDouble()).toFloat().coerceIn(0.5f, 2f),
                 haptics = o.optBoolean("haptics", true),
                 sticksFloat = o.optBoolean("sticksFloat", true),
                 places = places,

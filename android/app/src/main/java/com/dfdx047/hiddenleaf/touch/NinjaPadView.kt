@@ -205,6 +205,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
 
     private val tracks = HashMap<Int, Track>()
     private var dpadBits = 0
+    private var knobX = 0f // the stick's tilt on the fight's D-pad, −1…1 each way (drawn as its thumb)
+    private var knobY = 0f
     private var lx = 128
     private var ly = 128
     private var lastSent = -1L
@@ -316,6 +318,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         tracks.clear()
         pressed.clear()
         dpadBits = 0
+        knobX = 0f; knobY = 0f
         lx = 128; ly = 128
         players.values.forEach { it.cancel() }
         players.clear()
@@ -516,7 +519,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         if (e == null) return
         when (e.kind) {
             CtlKind.DPAD -> {
-                dpadBits = dpadDir(e, t, x, y); buzz(); recompute()
+                steer(e, t, x, y); buzz(); recompute()
             }
             CtlKind.STICK -> stick(e, t, x, y)
             else -> press(e)
@@ -577,10 +580,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
         when (e.kind) {
             CtlKind.DPAD -> {
-                val d = dpadDir(e, t, x, y)
-                if (d != dpadBits) {
-                    dpadBits = d; recompute()
-                }
+                steer(e, t, x, y); recompute()
             }
             CtlKind.STICK -> stick(e, t, x, y)
             in kinds -> if (!e.hit(x, y, max(1.25f, touchSlack() + 0.13f))) {
@@ -599,7 +599,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val e = t.el ?: return
         when (e.kind) {
             CtlKind.DPAD -> {
-                dpadBits = 0; recompute()
+                dpadBits = 0; knobX = 0f; knobY = 0f; lx = 128; ly = 128; recompute()
             }
             CtlKind.STICK -> {
                 lx = 128; ly = 128; recompute()
@@ -639,6 +639,29 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             a < 300 -> Ps2.DOWN
             else -> Ps2.DOWN or Ps2.RIGHT
         }
+    }
+
+    /**
+     * The fight's D-pad is a joystick too: the thumb's angle goes out as the left analog stick, to any direction and
+     * with its tilt (from anywhere on the screen once it went down on it), and the nearest of the eight D-pad
+     * directions is pressed along with it, which the menus still read.
+     */
+    private fun steer(e: El, t: Track, x: Float, y: Float) {
+        dpadBits = dpadDir(e, t, x, y)
+        val r = e.w * 0.40f
+        var dx = (x - t.originX) / r
+        var dy = (y - t.originY) / r
+        val m = hypot(dx, dy)
+        if (m > 1f) {
+            dx /= m; dy /= m
+        }
+        val mm = min(m, 1f)
+        val dead = pro?.let { it.dead / 100f } ?: 0.15f
+        val k = if (mm <= dead || mm <= 0f) 0f else (mm - dead) / (1f - dead) / mm
+        dx *= k; dy *= k
+        knobX = dx; knobY = dy
+        lx = (128 + dx * 127).roundToInt().coerceIn(0, 255)
+        ly = (128 + dy * 127).roundToInt().coerceIn(0, 255)
     }
 
     private fun stick(e: El, t: Track, x: Float, y: Float) {
@@ -730,7 +753,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             5 -> {
                 val prefix = "${scene.name}."
                 config = when {
-                    e == null -> config.copy(places = config.places.filterKeys { !it.startsWith(prefix) }, scale = 1f, opacity = 75,
+                    e == null -> config.copy(places = config.places.filterKeys { !it.startsWith(prefix) }, scale = TouchConfig.DEFAULT_SCALE, opacity = 75,
                         macros = if (scene == PadScene.MENU) config.macros else config.macros.map { it.copy(place = null) })
                     e.ctl != null -> config.copy(places = config.places - e.key)
                     else -> config.copy(macros = config.macros.map { if ("M:" + it.id == e.key) it.copy(place = null) else it })
@@ -1003,13 +1026,15 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             skinPaint.colorFilter = null
             rect.set(ox - s, oy - s, ox + s, oy + s)
             c.drawBitmap(dpadArt, null, rect, skinPaint)
-            // (a pressed direction lights up over its arrow in the picture)
-            fun glow(bit: Int, dx: Float, dy: Float) {
-                if (dpadBits and bit == 0) return
-                fill.color = a(ORANGE, 0.55f * k)
-                c.drawCircle(ox + dx * s * 0.72f, oy + dy * s * 0.72f, s * 0.24f, fill)
-            }
-            glow(Ps2.UP, 0f, -1f); glow(Ps2.DOWN, 0f, 1f); glow(Ps2.LEFT, -1f, 0f); glow(Ps2.RIGHT, 1f, 0f)
+            // (the thumb of the stick: it follows the finger, any way, and lights up while it is tilted)
+            val tilted = knobX != 0f || knobY != 0f
+            val kx = ox + knobX * s * 0.8f
+            val ky = oy + knobY * s * 0.8f
+            fill.color = a(if (tilted) ORANGE else Color.WHITE, (if (tilted) 0.65f else 0.28f) * k)
+            c.drawCircle(kx, ky, s * 0.30f, fill)
+            stroke.color = a(Color.WHITE, 0.75f * k)
+            stroke.strokeWidth = s * 0.04f
+            c.drawCircle(kx, ky, s * 0.30f, stroke)
             return
         }
         val arm = s * 0.36f
