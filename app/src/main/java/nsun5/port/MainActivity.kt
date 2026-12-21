@@ -113,7 +113,7 @@ class MainActivity : Activity() {
     fun immerse(target: Window? = window) {
         val w = target ?: return
         if (Build.VERSION.SDK_INT >= 30) {
-            w.insetsController?.let { c ->
+            w.decorView.windowInsetsController?.let { c ->
                 c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
@@ -436,15 +436,14 @@ class MainActivity : Activity() {
             pickIso()
             return
         }
-        val libDir = File(applicationInfo.nativeLibraryDir)
-        val hasEngine = File(libDir, "libnsun5port.so").exists()
+        val hasEngine = nsun5.port.engine.EngineBridge.isAvailable(this)
         if (!hasEngine) {
             AlertDialog.Builder(this)
                 .setTitle("Native Library Missing")
                 .setMessage(
                     t(
-                        "File libnsun5port.so belum tersedia di APK ini. Build APK lewat GitHub Actions atau sertakan library ARM64.",
-                        "libnsun5port.so is missing in this APK. Build via GitHub Actions or bundle the ARM64 engine library."
+                        "Library engine untuk CPU HP ini tidak ada di APK. Build ulang APK lewat GitHub Actions.",
+                        "This APK has no engine library for this CPU. Rebuild it via GitHub Actions."
                     )
                 )
                 .setPositiveButton("OK", null)
