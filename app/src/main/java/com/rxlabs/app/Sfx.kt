@@ -18,19 +18,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/**
- * Audio 100% Kotlin murni (tanpa file mp3/wav):
- *
- * - Click / Back / Tick : ketukan kaca lembut, SATU nada tetap (tanpa glide turun, tanpa gema),
- *   attack halus, decay pendek, low-pass. Tidak ada "bloop" gelembung.
- * - Game : arpeggio chime tiga nada yang hangat dengan reverb tipis.
- * - Ambient : file ogg yang ditanam di AmbientData.kt (fallback: synth lama) / dulu: pad tenang register tengah-tinggi (tidak ada nada di bawah ~290 Hz, jadi tidak
- *   ada dengung radiator) + petikan pentatonik jarang yang jatuh pelan dalam ruang reverb.
- *   Tanpa noise sama sekali (tidak ada desis TV). Loop 40 detik mulus (ekor reverb dibungkus).
- */
 internal object Sfx {
-    private const val SR = 32000      // sample rate efek
-    private const val AR = 24000      // sample rate ambient
+    private const val SR = 32000
+    private const val AR = 24000
     private const val AMB_SECS = 40
 
     private class Bank(val tracks: Array<AudioTrack>, val gain: Float) {
@@ -53,10 +43,6 @@ internal object Sfx {
     private var lastClick = 0L
     private val ui = Handler(Looper.getMainLooper())
 
-    // ---------------------------------------------------------------------------------------
-    //  Init
-    // ---------------------------------------------------------------------------------------
-
     @JvmStatic
     fun init(ctx: Context, p: SharedPreferences) {
         init(p)
@@ -67,9 +53,9 @@ internal object Sfx {
         pref = p
         if (clickB != null) return
         try {
-            clickB = bank(2, 1f, stereoOf(tap(698.46, 150, 0.026, 0.0045, 0.34), 0.0))      // F5
-            backB = bank(2, 1f, stereoOf(tap(466.16, 190, 0.034, 0.0065, 0.32), 0.0))       // Bb4, lebih rendah & sedikit lebih lembut
-            tickB = bank(3, 1f, stereoOf(tap(932.33, 90, 0.016, 0.0035, 0.16), 0.0))        // Bb5 sangat halus
+            clickB = bank(2, 1f, stereoOf(tap(698.46, 150, 0.026, 0.0045, 0.34), 0.0))
+            backB = bank(2, 1f, stereoOf(tap(466.16, 190, 0.034, 0.0065, 0.32), 0.0))
+            tickB = bank(3, 1f, stereoOf(tap(932.33, 90, 0.016, 0.0035, 0.16), 0.0))
             gameB = bank(2, 1f, buildGameChime())
         } catch (_: Throwable) {
             clickB = null
@@ -77,15 +63,10 @@ internal object Sfx {
         buildAmbientAsync()
     }
 
-    // ---------------------------------------------------------------------------------------
-    //  Synth dasar
-    // ---------------------------------------------------------------------------------------
-
     private val TAB = FloatArray(8193).also {
         for (i in it.indices) it[i] = sin(2.0 * PI * i / 8192.0).toFloat()
     }
 
-    /** sin dengan fase dalam siklus (0..1), tabel + interpolasi linear. */
     private fun fsin(cycles: Double): Float {
         var c = cycles - Math.floor(cycles)
         c *= 8192.0
@@ -94,10 +75,6 @@ internal object Sfx {
         return TAB[i] + (TAB[i + 1] - TAB[i]) * f
     }
 
-    /**
-     * Ketukan kaca lembut. Satu nada tetap (tidak ada pitch glide).
-     * atk = detik attack (raised-cosine, bebas klik), tau = konstanta decay detik.
-     */
     private fun tap(f: Double, ms: Int, tau: Double, atk: Double, amp: Double): FloatArray {
         val n = SR * ms / 1000
         val out = FloatArray(n)
@@ -118,7 +95,6 @@ internal object Sfx {
         return out
     }
 
-    /** Lonceng/kalimba lembut untuk chime & petikan. */
     private fun bellInto(
         l: FloatArray, r: FloatArray, rate: Int, f: Double, startSec: Double, lenSec: Double,
         tau: Double, atk: Double, amp: Double, pan: Double, circular: Boolean
@@ -175,10 +151,6 @@ internal object Sfx {
         return l to r
     }
 
-    // ---------------------------------------------------------------------------------------
-    //  Reverb stereo ringan (4 comb + 2 allpass per kanal)
-    // ---------------------------------------------------------------------------------------
-
     private class Comb(val d: Int, val fb: Float, val damp: Float) {
         val buf = FloatArray(d)
         var p = 0
@@ -204,7 +176,6 @@ internal object Sfx {
         }
     }
 
-    /** Mengembalikan (wet) saja, panjang sama dengan input. */
     private fun reverbWet(inL: FloatArray, inR: FloatArray, rate: Int, fb: Float, damp: Float): Pair<FloatArray, FloatArray> {
         val sc = rate / 44100.0
         fun mk(spread: Int): Pair<Array<Comb>, Array<Allpass>> {
@@ -236,16 +207,12 @@ internal object Sfx {
         return oL to oR
     }
 
-    // ---------------------------------------------------------------------------------------
-    //  Game chime
-    // ---------------------------------------------------------------------------------------
-
     private fun buildGameChime(): Pair<FloatArray, FloatArray> {
         val secs = 1.9
         val n = (SR * secs).toInt()
         val l = FloatArray(n)
         val r = FloatArray(n)
-        // D5 - F#5 - A5 - D6, lembut dan naik pelan
+
         bellInto(l, r, SR, 587.33, 0.000, 1.2, 0.38, 0.006, 0.26, -0.25, false)
         bellInto(l, r, SR, 739.99, 0.085, 1.2, 0.38, 0.006, 0.22, 0.10, false)
         bellInto(l, r, SR, 880.00, 0.170, 1.3, 0.42, 0.006, 0.22, -0.10, false)
@@ -273,10 +240,6 @@ internal object Sfx {
         }
     }
 
-    // ---------------------------------------------------------------------------------------
-    //  Ambient (pad tenang + petikan jarang, loop mulus)
-    // ---------------------------------------------------------------------------------------
-
     private fun buildAmbientAsync() {
         if (ambientTrack != null || ambientBuilding) return
         ambientBuilding = true
@@ -297,7 +260,6 @@ internal object Sfx {
         }.start()
     }
 
-    /** Ambient = file ogg yang ditanam di AmbientData.kt (didecode ke PCM, loop mulus). Gagal -> synth lama. */
     private fun buildAmbient(): AudioTrack {
         return try {
             buildAmbientFromOgg()
@@ -368,7 +330,7 @@ internal object Sfx {
         val raw = out.toByteArray()
         val bb = java.nio.ByteBuffer.wrap(raw).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val src = ShortArray(bb.remaining()); bb.get(src)
-        // paksa stereo
+
         val pcm: ShortArray = if (ch == 2) src else if (ch == 1) {
             ShortArray(src.size * 2).also { for (i in src.indices) { it[2 * i] = src[i]; it[2 * i + 1] = src[i] } }
         } else {
@@ -379,7 +341,6 @@ internal object Sfx {
         if (frames < rate) throw IllegalStateException("decoded too short")
         AmbientData.release()
 
-        // Naikkan level ambient: normalisasi puncak ke ~92% (maks +9.5 dB), tanpa clipping.
         var peak = 1
         for (v in pcm) {
             val a = if (v < 0) -v.toInt() else v.toInt()
@@ -422,10 +383,6 @@ internal object Sfx {
         val r = FloatArray(n)
         val rnd = Random(20260)
 
-        // Pad: swell sin^2 yang saling menimpa. Semua nada >= D4 (tanpa dengung rendah).
-        // (freq, mulai, durasi, pan, amp)
-        // 9 nada berjarak sama (40/9 dtk) dengan durasi 4x jarak: jendela sin^2 yang saling menimpa
-        // menjumlah ke nilai konstan, jadi volume pad stabil, tidak ada lembah/denyut.
         val sp = AMB_SECS / 9.0
         val padNotes = doubleArrayOf(293.66, 440.00, 739.99, 329.63, 493.88, 880.00, 293.66, 369.99, 587.33)
         val padAmps = doubleArrayOf(0.46, 0.40, 0.27, 0.44, 0.38, 0.25, 0.44, 0.38, 0.30)
@@ -438,7 +395,7 @@ internal object Sfx {
             val gl = p[4] * Math.cos((p[3] + 1.0) * PI / 4.0)
             val gr = p[4] * Math.sin((p[3] + 1.0) * PI / 4.0)
             val trPh = pi * 1.7
-            val det = f * 1.0034 // chorus sangat halus (partner lemah), bukan tremolo
+            val det = f * 1.0034
             for (i in 0 until cnt) {
                 val u = i.toDouble() / cnt
                 val s0 = sin(PI * u)
@@ -453,7 +410,6 @@ internal object Sfx {
             }
         }
 
-        // Petikan pentatonik jarang
         val scale = doubleArrayOf(587.33, 659.25, 739.99, 880.00, 987.77, 1108.73, 1174.66)
         var t0 = 1.6
         var last = -1
@@ -468,7 +424,6 @@ internal object Sfx {
             t0 += 2.8 + rnd.nextDouble() * 2.2
         }
 
-        // Normalisasi dry, lalu reverb dua putaran supaya ekornya membungkus mulus ke awal loop
         normalize(l, r, 0.55f)
         val dl = FloatArray(n * 2)
         val dr = FloatArray(n * 2)
@@ -509,10 +464,6 @@ internal object Sfx {
         return track
     }
 
-    // ---------------------------------------------------------------------------------------
-    //  Pemutaran
-    // ---------------------------------------------------------------------------------------
-
     private fun bank(count: Int, gain: Float, st: Pair<FloatArray, FloatArray>): Bank {
         val l = st.first
         val r = st.second
@@ -552,7 +503,7 @@ internal object Sfx {
     private fun play(b: Bank?, vol: Float) {
         val p = pref ?: return
         if (b == null || !p.getBoolean("sfx", true)) return
-        // Bergilir antar track: suara sebelumnya selesai alami, tidak terpotong (tanpa klik/pop).
+
         val t = b.tracks[b.next]
         b.next = (b.next + 1) % b.tracks.size
         try {
@@ -579,7 +530,7 @@ internal object Sfx {
 
     @JvmStatic
     fun click() {
-        // Fx.press sudah membunyikan klik saat jari dilepas; panggilan kedua dari onClick diabaikan.
+
         val now = System.currentTimeMillis()
         if (now - lastClick < 90) return
         lastClick = now
@@ -617,7 +568,7 @@ internal object Sfx {
         override fun run() {
             val a = ambientTrack ?: return
             val up = goal > ambientVol
-            // naik pelan (~2.5 dtk), turun lebih cepat (~0.7 dtk)
+
             val step = if (up) AMB_TARGET / 62f else AMB_TARGET / 18f
             ambientVol = if (up) min(goal, ambientVol + step) else max(goal, ambientVol - step)
             try {

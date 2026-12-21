@@ -5,12 +5,14 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Read version
         id: ver
@@ -18,33 +20,33 @@ jobs:
           source version.properties
           echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "Building rXLauncher v$VERSION_NAME (build $VERSION_CODE)"
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build Debug & Release APK (R8)
-        run: gradle :app:assembleDebug :app:assembleRelease --no-daemon
+      - name: Build
+        run: gradle :app:assembleRelease :app:assembleDebug --no-daemon
 
-      - name: Rename APKs with version
+      - name: Rename
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "rXLauncher-v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.code }}-debug.apk"
-          if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            cp app/build/outputs/apk/release/app-release-unsigned.apk "rXLauncher-v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.code }}.apk"
-          elif [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "rXLauncher-v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.code }}.apk"
-          fi
+          cp app/build/outputs/apk/release/app-release.apk "rXL-v${{ steps.ver.outputs.name }}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "rXL-v${{ steps.ver.outputs.name }}-debug.apk"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: rXLauncher-v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.code }}-apk
-          path: rXLauncher-v${{ steps.ver.outputs.name }}-b${{ steps.ver.outputs.code }}*.apk
+          name: rXL-v${{ steps.ver.outputs.name }}
+          path: rXL-v*.apk
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          name: rXL v${{ steps.ver.outputs.name }}
+          body_path: point.md
+          files: rXL-v${{ steps.ver.outputs.name }}.apk

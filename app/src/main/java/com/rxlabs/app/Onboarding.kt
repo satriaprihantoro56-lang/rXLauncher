@@ -31,11 +31,6 @@ import android.widget.Space
 import android.widget.TextView
 import android.widget.Toast
 
-/**
- * Alur onboarding rXLauncher v4.1 — minimalis, clean, elegan (ala iOS Liquid Glass terbaru):
- * 1. Login: layout persis referensi foto 4 ("Welcome to rXL") dengan 2 tombol bundar: Guest & Google.
- * 2. Wizard izin 1-per-1 dengan animasi halus monokrom (tanpa warna mencolok).
- */
 class Onboarding(
     private val act: Activity,
     private val pref: SharedPreferences,
@@ -49,7 +44,7 @@ class Onboarding(
     }
 
     private lateinit var root: FrameLayout
-    private var stage = 0 // 0=login, 1=perms, 2=done
+    private var stage = 0
     private var permStep = 0
     private var waitingReturn = false
     private var activeAnim: MinimalPermIcon? = null
@@ -115,7 +110,6 @@ class Onboarding(
         beginPerms()
     }
 
-    /** Semua izin wajib: wizard tampil sampai semuanya aktif. */
     private fun beginPerms() {
         val s = firstIncompleteStep()
         if (s >= TOTAL_STEPS) finish() else showPermStep(s, true)
@@ -158,7 +152,6 @@ class Onboarding(
         }
     }
 
-    // ---------- TAHAP 1: LOGIN (PERSIS REFERENSI FOTO 4: Guest & Google) ----------
     private fun showLogin() {
         stage = 0
         val wrap = LinearLayout(act).apply {
@@ -275,9 +268,6 @@ class Onboarding(
         Notice.post(act, t("Login Google: Coming Soon", "Google Sign-In: Coming Soon"))
     }
 
-
-
-
     private fun firstIncompleteStep(): Int {
         for (i in 0 until TOTAL_STEPS) {
             if (!isGranted(i)) return i
@@ -332,14 +322,12 @@ class Onboarding(
         permStep = step
         val granted = isGranted(step)
 
-        // Stage fullscreen menyatu dengan tema obsidian + Ambient rXLauncher (tanpa kotak kartu kaku)
         val outer = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(28f), dp(28f), dp(28f), dp(28f))
         }
 
-        // Indikator progres tipis & tombol Skip di atas
         val top = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -407,7 +395,6 @@ class Onboarding(
 
         outer.addView(Space(act), LinearLayout.LayoutParams(1, 0, 1f))
 
-        // Tombol kapsul putih serasi dengan tombol Play utama rXLauncher
         val cta = if (granted) {
             if (step + 1 < TOTAL_STEPS) t("Lanjut", "Continue") else t("Masuk", "Enter")
         } else {
@@ -550,8 +537,6 @@ class Onboarding(
         typeface = tf
     }
 
-
-    // ---------- Ikon Animasi Monokrom Minimalis per Izin ----------
     private class MinimalPermIcon(ctx: Context, private val step: Int, private var granted: Boolean) : View(ctx) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()

@@ -7,9 +7,6 @@ import java.io.InputStreamReader
 import java.util.regex.Pattern
 import rikka.shizuku.Shizuku
 
-/**
- * Konfigurasi per game (layar, refresh rate, FPS, CPU/GPU, booster).
- */
 internal object GameCfg {
     @JvmField val SCALE = intArrayOf(100, 90, 80, 70, 60)
     @JvmField val HZ = intArrayOf(0, 60, 90, 120)
@@ -30,7 +27,6 @@ internal object GameCfg {
         return false
     }
 
-    /** Lingkungan eksekusi: "shizuku" (default) atau "root". ADB masih coming soon. */
     @Volatile
     var env: String = "shizuku"
 
@@ -55,7 +51,6 @@ internal object GameCfg {
         false
     }
 
-    /** Jalankan command di lingkungan terpilih (blocking, panggil dari thread background). */
     @JvmStatic
     @Throws(Exception::class)
     fun sh(cmd: String): String {
@@ -83,7 +78,6 @@ internal object GameCfg {
         return out.toString().trim()
     }
 
-    /** Jalankan satu command dari UI; hasilnya null jika sukses, atau pesan galat. */
     @JvmStatic
     fun run(pref: SharedPreferences, cmd: String): String? {
         if (!envReady(pref)) return "env"
@@ -95,7 +89,6 @@ internal object GameCfg {
         }
     }
 
-    // ===== Memory Bloat: pilih app yang dibersihkan / dihentikan =====
     private const val BLOAT_CLEAN = "bloat:clean"
     private const val BLOAT_STOP = "bloat:stop"
     private val PKG_OK = Regex("^[A-Za-z0-9_.]+$")
@@ -103,36 +96,6 @@ internal object GameCfg {
     private fun bloatGet(p: SharedPreferences, k: String): MutableSet<String> =
         HashSet(p.getStringSet(k, emptySet()) ?: emptySet())
 
-    /** 0 = tidak dipilih, 1 = bersihkan (kill + cache), 2 = hentikan paksa. */
-    @JvmStatic
-    fun bloatMode(p: SharedPreferences, pkg: String): Int = when {
-        bloatGet(p, BLOAT_STOP).contains(pkg) -> 2
-        bloatGet(p, BLOAT_CLEAN).contains(pkg) -> 1
-        else -> 0
-    }
-
-    @JvmStatic
-    fun bloatSetMode(p: SharedPreferences, pkg: String, mode: Int) {
-        val c = bloatGet(p, BLOAT_CLEAN)
-        val s = bloatGet(p, BLOAT_STOP)
-        c.remove(pkg)
-        s.remove(pkg)
-        if (mode == 1) c.add(pkg)
-        if (mode == 2) s.add(pkg)
-        p.edit().putStringSet(BLOAT_CLEAN, c).putStringSet(BLOAT_STOP, s).apply()
-    }
-
-    @JvmStatic
-    fun bloatClear(p: SharedPreferences) {
-        p.edit().remove(BLOAT_CLEAN).remove(BLOAT_STOP).apply()
-    }
-
-    /** Hitungan (bersihkan, hentikan). */
-    @JvmStatic
-    fun bloatCounts(p: SharedPreferences): Pair<Int, Int> =
-        bloatGet(p, BLOAT_CLEAN).size to bloatGet(p, BLOAT_STOP).size
-
-    /** Command shell untuk semua app terpilih; string kosong bila tidak ada pilihan. */
     @JvmStatic
     fun bloatCmd(p: SharedPreferences, skip: Set<String>): String {
         val c = StringBuilder()
@@ -148,13 +111,10 @@ internal object GameCfg {
         return c.toString()
     }
 
-    // ===== Pixel Labs (ANGLE feature override) =====
-    /** Nama level slider; indeks level = nilai forceTextureLodOffset (0..4). */
     @JvmField val PX_LEVELS = arrayOf("Original", "Light", "Retro", "Blocky", "Extreme")
     @JvmField val PX_PRESETS = arrayOf("Original", "Smooth", "Retro", "Full Blocky", "Custom")
     const val PX_CUSTOM = 4
 
-    /** Nilai tiap preset (selain Custom): level, sharp pixel, hard distance steps. */
     private val PX_VALUES = arrayOf(
         Triple(0, false, false),
         Triple(1, false, false),
@@ -180,7 +140,6 @@ internal object GameCfg {
     @JvmStatic
     fun pxHard(p: SharedPreferences, pkg: String): Boolean = p.getBoolean(pxKey(pkg, "hard"), false)
 
-    /** Simpan nilai preset (bukan Custom) ke pref. */
     @JvmStatic
     fun pxSelectPreset(p: SharedPreferences, pkg: String, preset: Int) {
         val ed = p.edit().putInt(pxKey(pkg, "preset"), preset)
@@ -200,7 +159,6 @@ internal object GameCfg {
         ed.apply()
     }
 
-    /** String untuk debug.angle.feature_overrides_enabled, atau null jika Pixel Labs mati. */
     @JvmStatic
     fun angleOverrides(p: SharedPreferences, pkg: String): String? {
         if (!pxEnabled(p, pkg)) return null
@@ -351,7 +309,6 @@ internal object GameCfg {
         }
     }
 
-    /** Dipanggil saat kembali ke launcher: pulihkan sistem dan kembalikan Pixel Labs ke default. */
     @JvmStatic
     fun restoreIfNeeded(a: MainActivity) {
         if ((a.pref.getString(APPLIED, "") ?: "").isEmpty()) return

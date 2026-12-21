@@ -6,7 +6,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Ikon garis digambar sendiri. */
 internal class Ic(private val k: String) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE

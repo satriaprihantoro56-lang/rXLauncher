@@ -8,11 +8,6 @@ import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.abs
 
-/**
- * Kapsul menu dengan gestur "tahan lalu geser": tekan lama (atau geser) pada kapsul,
- * thumb kaca ikut jari, lepas di atas menu lain untuk langsung membukanya.
- * Ketukan biasa tetap diteruskan ke tombol di dalamnya.
- */
 internal open class DragPill(c: Context) : FrameLayout(c) {
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
     private var downX = 0f
@@ -75,6 +70,5 @@ internal open class DragPill(c: Context) : FrameLayout(c) {
         return true
     }
 
-    /** Posisi kiri tab relatif ke kapsul. */
     protected fun leftOf(t: View): Int = t.left + ((t.parent as? View)?.takeIf { it !== this }?.left ?: 0)
 }

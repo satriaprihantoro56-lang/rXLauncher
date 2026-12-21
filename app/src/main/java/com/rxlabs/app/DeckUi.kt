@@ -1,8 +1,8 @@
 package com.rxlabs.app
 
-import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.widget.FrameLayout
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -26,10 +26,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * Inset atas (status bar / cutout). Di portrait tetap dihitung walau bar sistem sedang
- * disembunyikan (mode imersif), jadi konten tidak tabrakan dengan bar bawaan HP.
- */
 internal fun WindowInsets.safeTop(v: View): Int {
     val mask = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
     val vis = getInsets(mask).top
@@ -37,16 +33,26 @@ internal fun WindowInsets.safeTop(v: View): Int {
     return max(vis, getInsetsIgnoringVisibility(mask).top)
 }
 
-/** Gaya Game Deck ala "liquid glass": panel kaca membulat, aksen biru-cyan, kontrol pil. */
+internal fun fitBars(holder: View, vararg targets: View) {
+    val base = targets.map { intArrayOf(it.paddingLeft, it.paddingTop, it.paddingRight, it.paddingBottom) }
+    holder.setOnApplyWindowInsetsListener { v, ins ->
+        val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val top = ins.safeTop(v)
+        targets.forEachIndexed { i, t ->
+            val p = base[i]
+            t.setPadding(p[0] + b.left, p[1] + top, p[2] + b.right, p[3] + b.bottom)
+        }
+        ins
+    }
+}
+
 internal object Deck {
-    const val ACCENT = 0xFF5CCBFF.toInt()
-    const val ACCENT_DEEP = 0xFF2C7FD8.toInt()
+    @JvmStatic var ACCENT = 0xFF34C759.toInt()
+    val ACCENT_DEEP: Int get() = android.graphics.Color.rgb((android.graphics.Color.red(ACCENT) * 0.62f).toInt(), (android.graphics.Color.green(ACCENT) * 0.62f).toInt(), (android.graphics.Color.blue(ACCENT) * 0.62f).toInt())
 
-    /** kind: 0 = kaca biasa, 1 = kaca terang (aktif / tombol), 2 = kaca redup (cekungan). */
-    fun glass(d: Float, rDp: Float, kind: Int = 0, tint: Int = 0): Drawable = DeckGlass(d, rDp, kind, tint, false)
+    fun glass(d: Float, rDp: Float, kind: Int = 0, tint: Int = 0): Drawable = Lq.glass(rDp * d, d, kind, tint)
 
-    /** Tombol utama: gradasi cyan-biru, kapsul. */
-    fun primary(d: Float, rDp: Float): Drawable = DeckGlass(d, rDp, 0, 0, true)
+    fun primary(d: Float, rDp: Float): Drawable = Lq.primary(rDp * d)
 }
 
 internal class DeckGlass(
@@ -121,7 +127,6 @@ internal class DeckGlass(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** Latar Game Deck: sampul game diredupkan + cahaya biru lembut. Statis (ringan). */
 internal class DeckBackdrop(c: Context, private val art: Bitmap?) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val src = Rect()
@@ -164,71 +169,6 @@ internal class DeckBackdrop(c: Context, private val art: Bitmap?) : View(c) {
     }
 }
 
-/** Saklar kapsul kaca: biru-cyan saat aktif. API sama dengan GamerSwitch. */
-internal class DeckSwitch(c: Context, checked: Boolean, private val onColor: Int) : View(c) {
-    private val d: Float = c.resources.displayMetrics.density
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val r = RectF()
-    private val ev = ArgbEvaluator()
-    private var pos: Float = if (checked) 1f else 0f
-    private var on: Boolean = checked
-    private var anim: ValueAnimator? = null
-
-    init {
-        isClickable = false
-        isFocusable = false
-    }
-
-    override fun onMeasure(w: Int, h: Int) {
-        setMeasuredDimension((52f * d).roundToInt(), (30f * d).roundToInt())
-    }
-
-    fun isOn(): Boolean = on
-
-    fun set(v: Boolean, animate: Boolean) {
-        on = v
-        anim?.cancel()
-        if (!animate) {
-            pos = if (v) 1f else 0f
-            invalidate()
-            return
-        }
-        anim = ValueAnimator.ofFloat(pos, if (v) 1f else 0f).apply {
-            duration = 320
-            interpolator = Fx.IOS_SPRING
-            addUpdateListener {
-                pos = it.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
-    }
-
-    override fun onDraw(c: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val t = pos.coerceIn(0f, 1f)
-        r.set(d, d, w - d, h - d)
-        p.style = Paint.Style.FILL
-        p.color = ev.evaluate(t, 0x40FFFFFF, (onColor and 0xFFFFFF) or 0xE6000000.toInt()) as Int
-        c.drawRoundRect(r, h / 2f, h / 2f, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = d
-        p.color = ev.evaluate(t, 0x55FFFFFF, 0xAAFFFFFF.toInt()) as Int
-        c.drawRoundRect(r, h / 2f, h / 2f, p)
-        val kr = h / 2f - 3.5f * d
-        val x0 = 3.5f * d + kr
-        val x1 = w - 3.5f * d - kr
-        val x = x0 + (x1 - x0) * t
-        p.style = Paint.Style.FILL
-        p.color = 0x33000000
-        c.drawCircle(x, h / 2f + d, kr, p)
-        p.color = 0xFFFFFFFF.toInt()
-        c.drawCircle(x, h / 2f, kr, p)
-    }
-}
-
-/** Segmented kapsul: thumb kaca bernuansa biru meluncur, lencana centang di pojok kanan atas. */
 internal class DeckSeg(
     c: Context,
     private val labels: List<String>,
@@ -283,7 +223,6 @@ internal class DeckSeg(
             c.drawText(labels[i], inset + sw * (i + 0.5f), base, tp)
         }
 
-        // lencana centang
         val near = abs(shown - shown.roundToInt())
         val al = (1f - near * 2f).coerceIn(0f, 1f)
         if (al > 0.02f) {
@@ -338,7 +277,6 @@ internal class DeckSeg(
     }
 }
 
-/** Slider bertitik (seperti Anti-Aliasing di desain): jalur, titik-titik, kenop bercahaya, label di bawah. */
 internal class DeckStops(
     c: Context,
     private val labels: List<String>,
@@ -449,5 +387,44 @@ internal class DeckStops(
             MotionEvent.ACTION_CANCEL -> settle(cur)
         }
         return true
+    }
+}
+
+internal class FitBox(c: Context) : FrameLayout(c) {
+    override fun onMeasure(w: Int, h: Int) {
+        val child = getChildAt(0)
+        val width = MeasureSpec.getSize(w)
+        val avail = MeasureSpec.getSize(h)
+        if (child == null) {
+            setMeasuredDimension(width, avail)
+            return
+        }
+        fun measureAt(s: Float): Int {
+            child.measure(
+                MeasureSpec.makeMeasureSpec((width / s).roundToInt(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            )
+            return child.measuredHeight
+        }
+        var s = 1f
+        var ch = measureAt(s)
+        if (avail > 0 && ch > avail) {
+            s = max(0.55f, avail.toFloat() / ch)
+            ch = measureAt(s)
+            if (ch * s > avail) {
+                s = max(0.55f, avail.toFloat() / ch)
+                ch = measureAt(s)
+            }
+        }
+        child.pivotX = 0f
+        child.pivotY = 0f
+        child.scaleX = s
+        child.scaleY = s
+        setMeasuredDimension(width, avail)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val child = getChildAt(0) ?: return
+        child.layout(0, 0, child.measuredWidth, child.measuredHeight)
     }
 }

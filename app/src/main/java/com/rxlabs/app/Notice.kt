@@ -14,7 +14,6 @@ import java.lang.ref.WeakReference
 import java.util.Locale
 import kotlin.math.min
 
-/** Notifikasi singkat gaya iOS/desktop: kapsul gelap solid di tengah atas. */
 internal object Notice {
     private var cur: View? = null
     private var hide: Runnable? = null

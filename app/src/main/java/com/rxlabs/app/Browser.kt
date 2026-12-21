@@ -9,7 +9,6 @@ import android.widget.*
 import java.io.File
 import java.util.*
 
-/** Pemilih file bawaan launcher. */
 internal class Browser private constructor(
     private val a: MainActivity,
     title: String,

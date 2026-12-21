@@ -50,6 +50,9 @@ if ! git remote get-url origin >/dev/null 2>&1; then
   fi
 fi
 
+GH_OWNER="$(gh api user --jq '.login')"
+sed -i "s|<string name=\"update_repo\">[^<]*</string>|<string name=\"update_repo\">${GH_OWNER}/${REPO_NAME}</string>|" app/src/main/res/values/strings.xml
+
 # 6. Auto-bump versi setiap kali ada perubahan yang akan di-push
 git add -A
 if git diff --cached --quiet && [ -f "version.properties" ]; then

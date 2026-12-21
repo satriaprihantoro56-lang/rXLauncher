@@ -19,7 +19,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/** Pencarian, resolver stream audio penuh (paralel + verifikasi HTTP Range), dan lirik tersinkron (lrclib.net). */
 object OnlineMusic {
     class Track {
         @JvmField
@@ -153,7 +152,6 @@ object OnlineMusic {
         if (!id.isNullOrEmpty()) STREAM_CACHE.remove(id)
     }
 
-    /** Race paralel beberapa sumber sekaligus dan verifikasi HTTP Range 200/206 agar MediaPlayer tidak macet. */
     @JvmStatic
     fun resolveStream(tr: Track?): StreamResult? {
         val trId = tr?.id
@@ -247,7 +245,6 @@ object OnlineMusic {
         return winner
     }
 
-    /** Pastikan URL audio benar-benar bisa diakses (HTTP 200/206, bukan HTML) sebelum diberikan ke MediaPlayer. */
     private fun probeStream(url: String, ua: String?): Boolean {
         var c: HttpURLConnection? = null
         return try {
@@ -315,7 +312,7 @@ object OnlineMusic {
         val out = ArrayList<String>()
         if (lines.isNullOrEmpty()) return out
         try {
-            // Split into chunks to stay safely within GET URL limits
+
             val chunks = ArrayList<String>()
             val cur = StringBuilder()
             for (l in lines) {

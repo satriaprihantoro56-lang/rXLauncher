@@ -7,10 +7,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * Sumber latar untuk sistem Liquid: sampul game yang sudah diburamkan (src) dan ukuran layar.
- * Tidak menggambar apa pun; kartu dan tombol semuanya digambar oleh [Liquid].
- */
 internal object LqSrc {
     @JvmField var src: Bitmap? = null
     @JvmField var winW: Int = 0

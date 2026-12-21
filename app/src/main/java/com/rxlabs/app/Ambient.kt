@@ -8,16 +8,10 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Efek latar atmosferik natural 120fps:
- * - 3 lapisan kedalaman salju halus natural (bukan titik besar kasar)
- * - 3 garis lengkung mengalir halus (smooth silky wave ribbons) dengan gradasi lembut
- * - Tanpa alokasi objek di dalam onDraw() agar tetap ringan & stabil 120fps
- */
 internal class Ambient(c: Context) : View(c) {
     private val d: Float = c.resources.displayMetrics.density
     private val count = 48
-    // [0]=xBase, [1]=yStart, [2]=radiusDp, [3]=fallSpeed, [4]=phase, [5]=swayAmpDp, [6]=swayFreq, [7]=baseAlpha, [8]=layer
+
     private val flakes = Array(count) { FloatArray(9) }
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
     private val core = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -32,9 +26,9 @@ internal class Ambient(c: Context) : View(c) {
         val r = Random(1337)
         for (i in 0 until count) {
             val layer = when {
-                i < 22 -> 0 // jauh: sangat halus & lambat
-                i < 38 -> 1 // sedang: lembut natural
-                else -> 2   // dekat: sedikit lebih terang & mengambang pelan
+                i < 22 -> 0
+                i < 38 -> 1
+                else -> 2
             }
             val p = flakes[i]
             p[0] = r.nextFloat()
@@ -121,7 +115,7 @@ internal class Ambient(c: Context) : View(c) {
             if (i == 0) {
                 path.moveTo(x, y)
             } else {
-                // kurva kuadrat lewat titik tengah: mulus meski titik sedikit
+
                 path.quadTo(px, py, (px + x) / 2f, (py + y) / 2f)
             }
             px = x
@@ -139,12 +133,10 @@ internal class Ambient(c: Context) : View(c) {
         val p1 = (t * 0.16 % (2 * PI)).toFloat()
         val p2 = (t * 0.11 % (2 * PI)).toFloat()
 
-        // Smooth layered curved flow lines
         drawWave(c, h * 0.50f, h * 0.036f, h * 0.014f, p1, -p2 * 0.8f, wavePaint1)
         drawWave(c, h * 0.62f, h * 0.046f, h * 0.018f, -p1 * 0.9f + 1.8f, p2 + 0.9f, wavePaint2)
         drawWave(c, h * 0.74f, h * 0.028f, h * 0.012f, p2 * 1.2f + 3.4f, -p1 + 2.2f, wavePaint3)
 
-        // Delicate natural snow drift
         val pad = 24f * d
         val spanH = h + pad * 2f
         val breeze = (sin(t * 0.12) * 14.0 + cos(t * 0.07) * 8.0).toFloat() * d
@@ -166,10 +158,9 @@ internal class Ambient(c: Context) : View(c) {
             val alpha = (p[7] * twinkle * edgeFade).coerceIn(0.03f, 0.72f)
             val rad = p[2] * d
 
-            // Soft subtle halo (natural frosted glow, never blobby)
             halo.alpha = (alpha * 34f).toInt()
             c.drawCircle(x, y, rad * 1.95f, halo)
-            // Delicate crisp core
+
             core.alpha = (alpha * 205f).toInt()
             c.drawCircle(x, y, rad, core)
         }

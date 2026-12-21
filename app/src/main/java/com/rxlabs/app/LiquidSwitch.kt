@@ -13,7 +13,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Saklar kaca: trek berwarna, tombol kapsul putih yang melar saat ditekan, geser dengan pegas. */
 internal class LiquidSwitch(c: Context, checked: Boolean, private val onColor: Int) : View(c) {
     private val d: Float = c.resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)

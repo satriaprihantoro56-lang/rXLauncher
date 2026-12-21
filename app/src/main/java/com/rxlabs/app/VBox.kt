@@ -77,7 +77,6 @@ internal object VBox {
     @JvmStatic
     fun isAvailable(): Boolean = attached
 
-    /** Engine Bcore yang dibundel baru teruji sampai Android 14 (API 34). */
     @JvmStatic
     fun isHostTested(): Boolean = Build.VERSION.SDK_INT <= 34
 
@@ -111,7 +110,6 @@ internal object VBox {
         }
     }
 
-    /** "sdcard" virtual game = /sdcard/rXLauncher, jadi data game ada di rXLauncher/Android/data/<pkg game>/. */
     private fun safeStorageRoot(): File = try {
         Environment.getExternalStorageDirectory()
     } catch (_: Throwable) {
@@ -131,7 +129,6 @@ internal object VBox {
     private fun legacyVirtualRoot(base: Context): File =
         File(safeStorageRoot(), "Android/data/${base.packageName}/blackbox")
 
-    /** Arahkan root eksternal BlackBox ke virtualRoot() (default bawaan: Android/data/<paket>/blackbox). */
     private fun relocateVirtualRoot() {
         try {
             val neu = virtualRoot()
@@ -383,7 +380,6 @@ internal object VBox {
         cb?.onProgress(msg, Math.max(0f, Math.min(1f, pct)))
     }
 
-    /** Siapkan APK di BlackBox & ekstrak Split lib (.so). Data & OBB langsung dibaca dari virtualRoot()/Android/ tanpa duplikasi. */
     @JvmStatic
     fun prepare(ctx: Context?, pkg: String, cb: ProgressCb?): Boolean {
         lastMissingAssets = false
@@ -411,7 +407,6 @@ internal object VBox {
         report(cb, "Membuka game...", 0.96f)
         return true
     }
-
 
     private fun obbFilesIn(dir: File): Array<File>? = try {
         dir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
@@ -441,7 +436,7 @@ internal object VBox {
             return
         }
         dstDir.mkdirs()
-        // Buang sisa salinan yang terputus; OBB ditulis ke .part dulu lalu di-rename.
+
         dstDir.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
         var copied = 0
         for ((idx, obb) in obbFiles.withIndex()) {
@@ -539,9 +534,6 @@ internal object VBox {
         }
     }
 
-    // ===================== Multi App (multi instance / space) =====================
-
-    /** Satu salinan app di satu space. userId 0 = space utama, 1+ = clone. */
     data class Instance(val pkg: String, val userId: Int)
 
     private val HIDDEN_PKGS = setOf(
@@ -563,7 +555,6 @@ internal object VBox {
         }
     }
 
-    /** Buat space baru (clone). Return userId, atau -1 kalau gagal. */
     @JvmStatic
     fun createSpace(): Int {
         if (!isAvailable()) return -1
@@ -582,7 +573,6 @@ internal object VBox {
         }
     }
 
-    /** Hapus space beserta semua app di dalamnya. Space 0 tidak bisa dihapus. */
     @JvmStatic
     fun deleteSpace(userId: Int): Boolean {
         if (!isAvailable() || userId <= 0) return false
@@ -598,7 +588,6 @@ internal object VBox {
         }
     }
 
-    /** Semua app virtual di semua space. */
     @JvmStatic
     fun instances(): List<Instance> {
         if (!isAvailable()) return emptyList()
@@ -621,14 +610,6 @@ internal object VBox {
         return out
     }
 
-    @JvmStatic
-    fun isInstalledIn(pkg: String, userId: Int): Boolean = try {
-        isAvailable() && BlackBoxCore.get().isInstalled(pkg, userId)
-    } catch (_: Throwable) {
-        false
-    }
-
-    /** Pasang app dari host ke space tertentu (kalau belum ada). */
     @JvmStatic
     fun installIn(pkg: String, userId: Int): Boolean {
         if (!isAvailable()) return false
@@ -685,21 +666,7 @@ internal object VBox {
         try { if (isAvailable()) BlackBoxCore.get().uninstallPackageAsUser(pkg, userId) } catch (t: Throwable) { log("removeFrom FAILED", t) }
     }
 
-    /** Duplikat app ke space baru (akun ganda). Return userId space baru, -1 kalau gagal. */
-    @JvmStatic
-    fun duplicate(pkg: String): Int {
-        val uid = createSpace()
-        if (uid < 0) return -1
-        if (!installIn(pkg, uid)) {
-            deleteSpace(uid)
-            return -1
-        }
-        return uid
-    }
-
-    // ---- GMS per space ----
-
-    @JvmStatic
+        @JvmStatic
     fun isGmsInstalledIn(userId: Int): Boolean = try {
         isAvailable() && BlackBoxCore.get().isInstallGms(userId)
     } catch (_: Throwable) {
