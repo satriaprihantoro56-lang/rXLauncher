@@ -18,6 +18,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
@@ -42,6 +43,7 @@ import nsun5.port.data.Mods
 import nsun5.port.data.TexturePacks
 import nsun5.port.engine.GameActivity
 import java.io.File
+import java.io.FileInputStream
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -60,7 +62,7 @@ class MainActivity : Activity() {
     lateinit var texPacks: TexturePacks
     lateinit var modMgr: Mods
     lateinit var deck: DeckUi
-    var music: MusicUi? = null
+    internal var music: MusicUi? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -89,21 +91,35 @@ class MainActivity : Activity() {
     }
 
     fun liquid(radDp: Int, kind: Int = 0, tintCol: Int = 0): Drawable =
-        Liquid(dp(radDp).toFloat(), tintCol)
+        Liquid(dp(radDp).toFloat(), resources.displayMetrics.density, kind, tintCol)
 
     fun toast(msg: String) {
         mainHandler.post { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
     }
 
-    fun immerse() {
+    fun openMusic() {
+        music?.open() ?: MusicUi.show(this, pref, accent())
+    }
+
+    fun ios(title: String, sub: String?, labels: Array<String>, onPick: (Int) -> Unit) {
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (sub.isNullOrBlank()) title else "$title\n$sub")
+            .setItems(labels) { _, which -> onPick(which) }
+            .setNegativeButton(t("Batal", "Cancel"), null)
+        builder.show()
+    }
+
+    @JvmOverloads
+    fun immerse(target: Window? = window) {
+        val w = target ?: return
         if (Build.VERSION.SDK_INT >= 30) {
-            window.insetsController?.let { c ->
+            w.insetsController?.let { c ->
                 c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
+            w.decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
                     View.SYSTEM_UI_FLAG_FULLSCREEN or
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -121,7 +137,7 @@ class MainActivity : Activity() {
         texPacks = TexturePacks(this, paths, contentResolver)
         modMgr = Mods(this, paths, contentResolver)
         deck = DeckUi(this)
-        music = MusicUi(this)
+        music = MusicUi(this, pref, accent())
 
         immerse()
         buildUi()
@@ -566,11 +582,12 @@ class MainActivity : Activity() {
                     ?: error(t("ISO base tidak dapat dibuka.", "Cannot open base ISO."))
                 val mod = basePfd.use { pfd ->
                     withContext(Dispatchers.IO) {
-                        val baseIso = IsoImage.open(pfd)
-                        baseIso.use {
-                            kotlinx.coroutines.runBlocking {
-                                modMgr.importIso(uri, it) { msg ->
-                                    mainHandler.post { label.text = msg }
+                        FileInputStream(pfd.fileDescriptor).channel.use { ch ->
+                            IsoImage(ch).use { baseIso ->
+                                kotlinx.coroutines.runBlocking {
+                                    modMgr.importIso(uri, baseIso) { msg ->
+                                        mainHandler.post { label.text = msg }
+                                    }
                                 }
                             }
                         }

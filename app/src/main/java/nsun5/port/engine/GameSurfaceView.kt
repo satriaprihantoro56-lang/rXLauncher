@@ -30,5 +30,5 @@ class GameSurfaceView(context: Context, private val onFirstSurface: () -> Unit) 
         }
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = NativePlatformBridge.surfaceDestroyed()
+    override fun surfaceDestroyed(holder: SurfaceHolder) { NativePlatformBridge.surfaceDestroyed() }
 }

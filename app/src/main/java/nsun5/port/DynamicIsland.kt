@@ -365,7 +365,7 @@ internal object DynamicIsland {
         exp.findViewWithTag<ImageView>("open_btn")?.setOnClickListener {
             Sfx.click()
             collapse.run()
-            act.music()
+            act.openMusic()
         }
 
         wrap.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))

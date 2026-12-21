@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import nsun5.port.Liquid
 import nsun5.port.Lq
+import nsun5.port.data.OnlineLobby
 import kotlin.math.roundToInt
 
 /**
@@ -37,7 +38,7 @@ class OnlineMenuHost(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = Liquid(dp(24).toFloat(), Lq.T_CARD)
+            background = Liquid(dp(24).toFloat(), density, 0, Lq.T_CARD)
             val p = dp(22)
             setPadding(p, p, p, p)
         }

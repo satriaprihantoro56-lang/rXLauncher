@@ -784,7 +784,7 @@ class DeckUi(private val act: MainActivity) {
             typeface = act.font(600)
         })
         info.addView(TextView(act).apply {
-            text = "${pack.files} files"
+            text = "${pack.textures} files"
             setTextColor(Color.argb(165, 255, 255, 255))
             textSize = 11.5f
         })

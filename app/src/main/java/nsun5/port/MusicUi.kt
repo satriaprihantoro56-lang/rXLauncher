@@ -41,7 +41,7 @@ import java.util.Locale
 import java.util.Random
 import java.util.concurrent.Executors
 
-internal class MusicUi private constructor(
+internal class MusicUi internal constructor(
     private val act: MainActivity,
     private val pref: SharedPreferences,
     @Suppress("UNUSED_PARAMETER") tint: Int
@@ -143,7 +143,7 @@ internal class MusicUi private constructor(
         }
     }
 
-    private fun open() {
+    internal fun open() {
         val d = Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         dlg = d
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -2288,6 +2288,37 @@ internal class MusicUi private constructor(
         override fun getOutline(v: View, o: Outline) {
             o.setRoundRect(0, 0, v.width, v.height, dp(radDp).toFloat())
         }
+    }
+
+    internal fun isOpen(): Boolean = dlg?.isShowing == true
+
+    internal fun close() {
+        closeWithAnim()
+    }
+
+    private fun fitBars(wrap: View, content: View) {
+        wrap.setOnApplyWindowInsetsListener { _, insets ->
+            val top: Int
+            val bottom: Int
+            val left: Int
+            val right: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val b = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                top = b.top; bottom = b.bottom; left = b.left; right = b.right
+            } else {
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+                @Suppress("DEPRECATION")
+                left = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                right = insets.systemWindowInsetRight
+            }
+            content.setPadding(left, top, right, bottom)
+            insets
+        }
+        wrap.requestApplyInsets()
     }
 
     companion object {

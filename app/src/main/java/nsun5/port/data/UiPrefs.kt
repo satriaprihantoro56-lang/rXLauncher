@@ -1,10 +1,11 @@
 package nsun5.port.data
 
 import android.content.Context
-import nsun5.port.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 data class UiState(val theme: ThemeMode = ThemeMode.DARK, val dynamicColor: Boolean = false)
 

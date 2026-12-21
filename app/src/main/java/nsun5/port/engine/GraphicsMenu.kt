@@ -39,7 +39,7 @@ class GraphicsMenuHost(
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = Liquid(dp(24).toFloat(), Lq.T_CARD)
+            background = Liquid(dp(24).toFloat(), density, 0, Lq.T_CARD)
             val p = dp(18)
             setPadding(p, p, p, p)
         }
