@@ -76,6 +76,21 @@ if(HL_GSOWN_RR)
         ps2x_add_diligent_gs()
         target_link_libraries(hlgs_rr PUBLIC ps2_gs_gpu)
         target_sources(hlgs_rr PRIVATE "${HL_RR_ENGINE}/src/lib/gs/gs_diligent_backend.cpp")
+        if(HL_GSOWN_EMBEDDED)
+            set(HL_RR_COMPAT_CPP "${CMAKE_CURRENT_BINARY_DIR}/hlgs_rr_compat.cpp")
+            find_package(Python3 REQUIRED COMPONENTS Interpreter)
+            execute_process(
+                COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/gen_rr_compat.py"
+                    "${HL_RR_ENGINE}"
+                    "${HL_RR_COMPAT_CPP}"
+                RESULT_VARIABLE _rr_compat_rc
+            )
+            if(NOT _rr_compat_rc EQUAL 0)
+                message(FATAL_ERROR "gen_rr_compat.py failed with code ${_rr_compat_rc}")
+            endif()
+            target_sources(hlgs_rr PRIVATE "${HL_RR_COMPAT_CPP}")
+        endif()
         target_compile_definitions(hlgs_rr PUBLIC PS2X_HAS_DILIGENT_GS=1)
     endif()
 endif()
