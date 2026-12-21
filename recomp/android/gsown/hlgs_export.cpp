@@ -18,9 +18,9 @@
 
 #if defined(__ANDROID__)
 #include <android/log.h>
-#define HLGS_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__)
-#define HLGS_LOGW(...) __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__)
-#define HLGS_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "HLGS", __VA_ARGS__)
+#define HLGS_LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__); std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
+#define HLGS_LOGW(...) do { __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__); std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
+#define HLGS_LOGE(...) do { __android_log_print(ANDROID_LOG_ERROR, "HLGS", __VA_ARGS__); std::fprintf(stderr, "E/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 #else
 #define HLGS_LOGI(...) do { std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
 #define HLGS_LOGW(...) do { std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
@@ -300,6 +300,9 @@ extern "C"
         HLGS_LOGI("entering GS ring stream loop");
         unsigned long long shown = 0;
         auto lastFrameAt = std::chrono::steady_clock::now();
+        auto lastDiagAt = lastFrameAt;
+        int diagCount = 0;
+        bool errLogged = false;
 
         hlgs::Frontend fe(*owned);
         hlgs::RingSource src(ring);
@@ -315,6 +318,31 @@ extern "C"
                 continue;
             }
             const auto res = stream.step();
+            if (res == hlgs::Stream::Result::Error && !errLogged)
+            {
+                errLogged = true;
+                HLGS_LOGE("stream.step() returned Error (tags=%llu kicks=%llu draws=%llu vsyncs=%llu)",
+                          static_cast<unsigned long long>(fe.stats().tags),
+                          static_cast<unsigned long long>(fe.stats().kicks),
+                          static_cast<unsigned long long>(fe.stats().drawCalls),
+                          static_cast<unsigned long long>(fe.stats().vsyncs));
+            }
+            if (hlgs::present::frameCount() == 0 && diagCount < 6)
+            {
+                const auto nowD = std::chrono::steady_clock::now();
+                if (nowD - lastDiagAt >= std::chrono::seconds(2))
+                {
+                    lastDiagAt = nowD;
+                    ++diagCount;
+                    HLGS_LOGI("diag #%d: res=%d tags=%llu kicks=%llu draws=%llu vsyncs=%llu presented=%llu",
+                              diagCount, static_cast<int>(res),
+                              static_cast<unsigned long long>(fe.stats().tags),
+                              static_cast<unsigned long long>(fe.stats().kicks),
+                              static_cast<unsigned long long>(fe.stats().drawCalls),
+                              static_cast<unsigned long long>(fe.stats().vsyncs),
+                              hlgs::present::frameCount());
+                }
+            }
             if (soft && fe.stats().vsyncs != shown)
             {
                 shown = fe.stats().vsyncs;

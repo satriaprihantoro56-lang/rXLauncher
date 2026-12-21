@@ -7,8 +7,9 @@
 #if defined(__ANDROID__)
 #include <android/log.h>
 #include <android/native_window.h>
-#define HLGS_PRES_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__)
-#define HLGS_PRES_LOGW(...) __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__)
+#include <cstdio>
+#define HLGS_PRES_LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__); std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
+#define HLGS_PRES_LOGW(...) do { __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__); std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 #else
 #define HLGS_PRES_LOGI(...) do {} while (0)
 #define HLGS_PRES_LOGW(...) do {} while (0)

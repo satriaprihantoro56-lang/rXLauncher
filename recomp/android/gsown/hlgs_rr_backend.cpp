@@ -4,7 +4,8 @@
 #include <chrono>
 #if defined(__ANDROID__)
 #include <android/log.h>
-#define RR_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__)
+#include <cstdio>
+#define RR_LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__); std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 #else
 #include <cstdio>
 #define RR_LOGI(...) do { std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
@@ -175,6 +176,7 @@ namespace hlgs
         batch.state = decodeState(call);          // o estado vale para o lote todo; só os vértices mudam
         batch.vertexCount = static_cast<uint8_t>(per);
         m_lastFrames[call.attr.ctxt ? 1 : 0] = batch.state.context.frame;
+        if (m_prims == 0) RR_LOGI("rr: first draw (kind=%d count=%u)", static_cast<int>(call.kind), call.primCount);
         for (uint32_t p = 0; p < call.primCount; ++p)
         {
             const Vertex *src = call.verts + static_cast<size_t>(p) * per;
