@@ -28,18 +28,19 @@ class GraphicsMenuHost(
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).roundToInt()
 
-    private val accent = 0xFFFF9426.toInt()
+    private val accent = 0xFFFFFFFF.toInt()
+    private val onAccent = 0xFF0A0C12.toInt()
     private val values = LinkedHashMap(initial)
     private val content: LinearLayout
 
     init {
-        setBackgroundColor(Color.argb(175, 6, 8, 12))
+        setBackgroundColor(Color.argb(194, 5, 6, 10))
         isClickable = true
         isFocusable = true
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = Liquid(dp(24).toFloat(), density, 0, Lq.T_CARD)
+            background = Liquid(dp(28).toFloat(), density, 0, Lq.T_SHEET)
             val p = dp(18)
             setPadding(p, p, p, p)
         }
@@ -56,7 +57,7 @@ class GraphicsMenuHost(
         }, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(TextView(context).apply {
             text = "Selesai"
-            setTextColor(Color.BLACK)
+            setTextColor(onAccent)
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             background = pillBg(accent, 14)
@@ -164,7 +165,7 @@ class GraphicsMenuHost(
                 textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                background = pillBg(if (sel) accent else Color.argb(40, 255, 255, 255), 11)
+                background = pillBg(if (sel) accent else Color.argb(24, 255, 255, 255), 11)
                 setPadding(dp(4), dp(7), dp(4), dp(7))
                 setOnClickListener { onPick(i) }
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = dp(5) })
@@ -191,7 +192,7 @@ class GraphicsMenuHost(
                 setTextColor(if (on) Color.BLACK else Color.WHITE)
                 textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
-                background = pillBg(if (on) accent else Color.argb(55, 255, 255, 255), 10)
+                background = pillBg(if (on) accent else Color.argb(32, 255, 255, 255), 10)
                 setPadding(dp(10), dp(4), dp(10), dp(4))
             })
             setOnClickListener { onChange(!on) }

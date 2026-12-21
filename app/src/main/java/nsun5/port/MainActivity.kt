@@ -5,8 +5,13 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -18,6 +23,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -25,6 +31,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
@@ -33,18 +40,23 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nsun5.port.data.GameDataInstaller
 import nsun5.port.data.ActivityLog
+import nsun5.port.data.GameDataInstaller
 import nsun5.port.data.GamePaths
 import nsun5.port.data.GpuDrivers
 import nsun5.port.data.InstallState
 import nsun5.port.data.IsoImage
+import nsun5.port.data.LogExport
 import nsun5.port.data.Mods
 import nsun5.port.data.TexturePacks
 import nsun5.port.engine.GameActivity
 import java.io.File
 import java.io.FileInputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class MainActivity : Activity() {
     companion object {
@@ -53,7 +65,7 @@ class MainActivity : Activity() {
         const val REQ_IMPORT_TEX = 1002
         const val REQ_IMPORT_MOD_ISO = 1003
         const val REQ_IMPORT_DRIVER = 1004
-        const val ACCENT_ORANGE = 0xFFFF9426.toInt()
+        const val ACCENT_WHITE = 0xFFFFFFFF.toInt()
     }
 
     lateinit var pref: SharedPreferences
@@ -70,13 +82,30 @@ class MainActivity : Activity() {
     private var settingsOverlay: FrameLayout? = null
     private var progressOverlay: FrameLayout? = null
     private var statusText: TextView? = null
+    private var playBtn: View? = null
     private var playBtnText: TextView? = null
+    private var clockText: TextView? = null
+
+    // Tutorial targets
+    private var gameTileRef: View? = null
+    private var musicBtnRef: View? = null
+    private var orientBtnRef: View? = null
+    private var settingsPillRef: View? = null
+    private var isoBtnRef: View? = null
+    private var modBtnRef: View? = null
 
     private val fontCache = HashMap<Int, Typeface>()
+    private val clockFormat = SimpleDateFormat("h:mm a", Locale.US)
+    private val clockTick = object : Runnable {
+        override fun run() {
+            clockText?.text = clockFormat.format(Date())
+            mainHandler.postDelayed(this, 15_000L)
+        }
+    }
 
     fun dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
     fun t(id: String, en: String): String = if (pref.getInt("lang", 0) == 1) en else id
-    fun accent(): Int = ACCENT_ORANGE
+    fun accent(): Int = ACCENT_WHITE
     fun isOriginal(): Boolean = false
     fun isPort(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
     fun ios(): Boolean = true
@@ -109,12 +138,14 @@ class MainActivity : Activity() {
         builder.show()
     }
 
+    fun isIsoInstalled(): Boolean =
+        runCatching { installer.currentState() is InstallState.Installed }.getOrDefault(false)
+
     @JvmOverloads
     fun immerse(target: Window? = window) {
         val w = target ?: return
         runCatching {
             if (Build.VERSION.SDK_INT >= 30) {
-                // Touch decorView first so insetsController is safe across Android 11-15
                 w.decorView
                 w.insetsController?.let { c ->
                     c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
@@ -131,9 +162,30 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun applySavedOrientation() {
+        val land = pref.getBoolean("ui_landscape", true)
+        requestedOrientation = if (land) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    private fun toggleOrientation() {
+        Sfx.click()
+        val nextLand = isPort()
+        pref.edit().putBoolean("ui_landscape", nextLand).apply()
+        requestedOrientation = if (nextLand) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pref = getSharedPreferences("nsun5_prefs", Context.MODE_PRIVATE)
+        applySavedOrientation()
         paths = GamePaths(this).also { it.ensure() }
         ActivityLog.init(paths)
         ActivityLog.info("launcher", "NSUN5 v${BuildInfo.VERSION_NAME} started")
@@ -142,13 +194,17 @@ class MainActivity : Activity() {
         modMgr = Mods(this, paths, contentResolver)
         deck = DeckUi(this)
         music = MusicUi(this, pref, accent())
+        runCatching { if (pref.getBoolean("sfx", true)) Sfx.startAmbient() else Sfx.stopAmbient() }
 
         buildUi()
         immerse()
         updateGameStatus()
+        mainHandler.post(clockTick)
 
         if (intent?.getStringExtra(EXTRA_PAGE) == "settings") {
             openSettings()
+        } else if (!pref.getBoolean("tut_done", false)) {
+            rootFrame?.postDelayed({ maybeStartTutorial(force = false) }, 450L)
         }
     }
 
@@ -159,6 +215,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(clockTick)
         scope.cancel()
         deck.close()
         closeSettings()
@@ -181,226 +238,407 @@ class MainActivity : Activity() {
         }
     }
 
-    // ─── Main Screen UI (Clean rX-Labs Liquid Glass) ─────────────────
+    // ─── Main Screen UI (rX-Labs style, locked to 1 game: Naruto Shippuden) ─
     private fun buildUi() {
+        val port = isPort()
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0B0D14"))
+            setBackgroundColor(Color.parseColor("#05060A"))
         }
         rootFrame = root
 
-        // Subtle atmospheric gradient backdrop
-        val bg = View(this).apply {
+        // Subtle dimmed hero art peeking softly on the right side (matching rXL layout)
+        val heroBg = ImageView(this).apply {
+            setImageResource(R.drawable.game_cover_naruto)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = if (port) 0.20f else 0.28f
+        }
+        val heroLp = if (port) {
+            FrameLayout.LayoutParams(-1, -1)
+        } else {
+            FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.56f).roundToInt(), -1, Gravity.END)
+        }
+        root.addView(heroBg, heroLp)
+
+        // Smooth dark vignette scrim left -> right and top -> bottom
+        root.addView(View(this).apply {
             background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
+                GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(
-                    Color.parseColor("#11131E"),
-                    Color.parseColor("#0C0E16"),
-                    Color.parseColor("#241410")
+                    Color.parseColor("#FF05060A"),
+                    Color.parseColor("#E805060A"),
+                    Color.parseColor("#6605060A")
                 )
             )
-        }
-        root.addView(bg, FrameLayout.LayoutParams(-1, -1))
+        }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#9905060A"),
+                    Color.parseColor("#1805060A"),
+                    Color.parseColor("#E605060A")
+                )
+            )
+        }, FrameLayout.LayoutParams(-1, -1))
+
+        // Subtle rXL ambient wave lines & floating dust particles
+        root.addView(RxlBackdropView(this), FrameLayout.LayoutParams(-1, -1))
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            val px = dp(if (isPort()) 20 else 28)
-            setPadding(px, dp(22), px, dp(22))
+            val px = dp(if (port) 18 else 32)
+            val py = dp(if (port) 18 else 20)
+            setPadding(px, py, px, py)
         }
 
-        // Top Bar: Brand + Music + Game Deck + Settings (NO Search, NO Library, NO Login, NO Runtime)
+        // ── Top Bar ──
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val brand = TextView(this).apply {
-            text = "NSUN5"
-            setTextColor(accent())
-            textSize = 20f
-            typeface = font(700)
-            letterSpacing = 0.06f
+        // Left: single Games pill (NO Library tab)
+        val gamesPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = liquid(24, 1, Lq.T_ROW)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            addView(TextView(this@MainActivity).apply {
+                text = t("Games", "Games")
+                setTextColor(Color.WHITE)
+                textSize = 12.5f
+                typeface = font(600)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(20).toFloat()
+                    setColor(Color.argb(65, 255, 255, 255))
+                }
+                setPadding(dp(18), dp(7), dp(18), dp(7))
+            })
         }
-        topBar.addView(brand)
+        topBar.addView(gamesPill)
 
-        val spacer = View(this)
-        topBar.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
-        // Music pill (search inside Music is kept untouched!)
-        topBar.addView(topPillButton("music", t("Musik", "Music")) {
-            music?.open()
+        // Right cluster: Music icon | Orientation icon | NSUN5 pill (with APK icon) | Clock
+        val musicBtn = circleIconButton("music") {
+            Sfx.click()
+            openMusic()
+        }
+        musicBtnRef = musicBtn
+        topBar.addView(musicBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        val orientBtn = circleIconButton(if (port) "landscape" else "portrait") {
+            toggleOrientation()
+        }
+        orientBtnRef = orientBtn
+        topBar.addView(orientBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+            leftMargin = dp(8)
         })
 
-        // Game Deck button (NSUN5 settings: Kontrol, Grafis, Online, Texture)
-        val deckLp = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
-        topBar.addView(topPillButton("gauge", "Deck") {
-            deck.open(0)
-        }, deckLp)
-
-        // Settings gear (ONLY Language & Update)
-        val gearLp = LinearLayout.LayoutParams(dp(40), dp(40)).apply { leftMargin = dp(8) }
-        val gear = FrameLayout(this).apply {
-            background = liquid(20, 1, Lq.T_ROW)
-            val iv = ImageView(this@MainActivity).apply {
-                setImageDrawable(Ic("gear"))
-                setColorFilter(Color.WHITE)
+        // Settings pill styled like rXL pill, using APK launcher icon + "NSUN5" text
+        val settingsPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = liquid(22, 1, Lq.T_ROW)
+            setPadding(dp(6), dp(5), dp(12), dp(5))
+            val appIv = ImageView(this@MainActivity).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, dp(10).toFloat())
+                    }
+                }
+                clipToOutline = true
             }
-            addView(iv, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-            setOnClickListener { openSettings() }
-        }
-        topBar.addView(gear, gearLp)
-        container.addView(topBar)
-
-        // Center Showcase Card: SINGLE Built-in Game (NSUN5)
-        // NO "Normal" indicator above game! NO long-press popup config!
-        val center = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = liquid(30, 0, Lq.T_CARD)
-            val p = dp(if (isPort()) 26 else 22)
-            setPadding(p, p, p, p)
-        }
-
-        // Emblem icon with NSUN5 monogram
-        val emblem = FrameLayout(this).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#FF9426"), Color.parseColor("#CC4B10"))
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-            }
-            val tv = TextView(this@MainActivity).apply {
+            addView(appIv, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(7) })
+            addView(TextView(this@MainActivity).apply {
                 text = "NSUN5"
                 setTextColor(Color.WHITE)
-                textSize = 22f
+                textSize = 12f
                 typeface = font(700)
-                gravity = Gravity.CENTER
+                letterSpacing = 0.04f
+            })
+            setOnClickListener {
+                Sfx.click()
+                openSettings()
             }
-            addView(tv, FrameLayout.LayoutParams(-1, -1))
+            Fx.press(this, 0.94f)
         }
-        card.addView(emblem, LinearLayout.LayoutParams(dp(110), dp(110)))
+        settingsPillRef = settingsPill
+        topBar.addView(settingsPill, LinearLayout.LayoutParams(-2, dp(40)).apply {
+            leftMargin = dp(10)
+        })
 
-        val gameTitle = TextView(this).apply {
-            text = "Naruto Shippuden: Ultimate Ninja 5"
-            setTextColor(Color.WHITE)
-            textSize = if (isPort()) 19f else 21f
-            typeface = font(700)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, dp(4))
+        val clock = TextView(this).apply {
+            text = clockFormat.format(Date())
+            setTextColor(Color.argb(230, 255, 255, 255))
+            textSize = 13f
+            typeface = font(600)
         }
-        card.addView(gameTitle)
+        clockText = clock
+        if (!port) {
+            topBar.addView(clock, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        }
+        container.addView(topBar)
+
+        // ── Game Strip (Locked to 1 Game: Naruto Shippuden | Import ISO | Import Mod — matching rXL photo 2) ──
+        val stripRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(if (port) 28 else 22), 0, dp(16))
+        }
+
+        val tileSize = dp(if (port) 100 else 104)
+        val gameTileWrap = FrameLayout(this).apply {
+            // Bright active white rounded ring (matching rXL focused tile in photo 2)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(24).toFloat()
+                setColor(Color.argb(28, 255, 255, 255))
+                setStroke(dp(3), Color.WHITE)
+            }
+            elevation = dp(12).toFloat()
+            val pad = dp(3)
+            setPadding(pad, pad, pad, pad)
+
+            val cover = ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.game_cover_naruto)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, dp(21).toFloat())
+                    }
+                }
+                clipToOutline = true
+            }
+            addView(cover, FrameLayout.LayoutParams(-1, -1))
+            setOnClickListener {
+                Sfx.click()
+                onMainPlayClicked()
+            }
+            Fx.press(this, 0.96f)
+        }
+        gameTileRef = gameTileWrap
+        stripRow.addView(gameTileWrap, LinearLayout.LayoutParams(tileSize, tileSize))
+
+        val isoTile = stripActionTile("folder", t("Import ISO", "Import ISO")) {
+            Sfx.click()
+            pickIso()
+        }
+        isoBtnRef = isoTile
+        isoTile.visibility = if (isIsoInstalled()) View.GONE else View.VISIBLE
+        stripRow.addView(isoTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
+            leftMargin = dp(if (port) 10 else 12)
+        })
+
+        val modTile = stripActionTile("plus", t("Import Mods", "Import Mods")) {
+            Sfx.click()
+            showImportModsChooser()
+        }
+        modBtnRef = modTile
+        stripRow.addView(modTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
+            leftMargin = dp(if (port) 10 else 12)
+        })
+
+        container.addView(stripRow)
+
+        // Spacer pushing hero info & Runtime card to bottom (like rXL photo 2)
+        container.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // ── Bottom Row: Hero Info + Actions (left) | RUNTIME card (right, ABI only, non-clickable) ──
+        val bottomRow = LinearLayout(this).apply {
+            orientation = if (port) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (port) Gravity.START else Gravity.BOTTOM
+        }
+
+        // Left: Badges (64-BIT, SLES-55605 — NO NORMAL/VIRTUAL tag) + Title + Subtitle + Actions
+        val infoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+        }
+
+        val badges = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        badges.addView(metaBadge("64-BIT"))
+        badges.addView(metaBadge("SLES-55605"), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
+        infoCol.addView(badges)
+
+        infoCol.addView(TextView(this).apply {
+            text = "Naruto Shippuden"
+            setTextColor(Color.WHITE)
+            textSize = if (port) 28f else 31f
+            typeface = font(700)
+            letterSpacing = -0.02f
+            setPadding(0, dp(8), 0, dp(2))
+        })
 
         val st = TextView(this).apply {
             text = ""
-            setTextColor(Color.argb(180, 255, 255, 255))
+            setTextColor(Color.argb(175, 210, 218, 232))
             textSize = 12.5f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(18))
+            typeface = font(400)
+            setPadding(0, 0, 0, dp(16))
         }
         statusText = st
-        card.addView(st)
+        infoCol.addView(st)
 
-        // Action Row: Play + Import ISO + Import Mods
+        // Actions: White Play/Main pill (opens Deck!) + Import ISO + Import Mod
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
 
-        val playBtn = LinearLayout(this).apply {
+        val mainBtn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(22).toFloat()
-                setColor(accent())
+                cornerRadius = dp(26).toFloat()
+                setColor(Color.WHITE)
             }
-            setPadding(dp(22), dp(12), dp(22), dp(12))
+            setPadding(dp(26), dp(13), dp(28), dp(13))
             val ic = ImageView(this@MainActivity).apply {
                 setImageDrawable(Ic("playfill"))
-                setColorFilter(Color.BLACK)
+                setColorFilter(Color.parseColor("#0A0C12"))
             }
-            addView(ic, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(8) })
+            addView(ic, LinearLayout.LayoutParams(dp(17), dp(17)).apply { rightMargin = dp(8) })
             val tv = TextView(this@MainActivity).apply {
                 text = t("Main", "Play")
-                setTextColor(Color.BLACK)
+                setTextColor(Color.parseColor("#0A0C12"))
                 textSize = 15f
                 typeface = font(700)
             }
             playBtnText = tv
             addView(tv)
-            setOnClickListener { launchNSUN5() }
+            setOnClickListener {
+                Sfx.click()
+                onMainPlayClicked()
+            }
+            Fx.press(this, 0.95f)
         }
-        actions.addView(playBtn)
+        playBtn = mainBtn
+        actions.addView(mainBtn)
 
-        val isoBtn = actionPill("folder", t("Import ISO", "Import ISO")) {
-            pickIso()
+        infoCol.addView(actions)
+
+        if (port) {
+            bottomRow.addView(infoCol, LinearLayout.LayoutParams(-1, -2))
+        } else {
+            bottomRow.addView(infoCol, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        actions.addView(isoBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
 
-        val modBtn = actionPill("plus", t("Import Mods", "Import Mods")) {
-            showImportModsChooser()
+        // Right: RUNTIME card (ABI only, NO PLUGIN row, NOT clickable)
+        val runtimeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = liquid(20, 0, Lq.T_CARD)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+
+            addView(TextView(this@MainActivity).apply {
+                text = "RUNTIME"
+                setTextColor(Color.argb(175, 220, 228, 240))
+                textSize = 10.5f
+                typeface = font(700)
+                letterSpacing = 0.08f
+                setPadding(0, 0, 0, dp(10))
+            })
+
+            val abiRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            abiRow.addView(TextView(this@MainActivity).apply {
+                text = "ABI"
+                setTextColor(Color.argb(150, 200, 210, 225))
+                textSize = 12f
+                typeface = font(600)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            abiRow.addView(TextView(this@MainActivity).apply {
+                text = "64-bit"
+                setTextColor(Color.WHITE)
+                textSize = 12.5f
+                typeface = font(700)
+            })
+            addView(abiRow)
         }
-        actions.addView(modBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
-
-        card.addView(actions)
-
-        val cardLp = LinearLayout.LayoutParams(
-            if (isPort()) -1 else dp(600),
-            -2
-        )
-        center.addView(card, cardLp)
-
-        container.addView(center, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        // Footer version tag
-        val ver = TextView(this).apply {
-            text = "NSUN5 v${BuildInfo.VERSION_NAME} · Native Android Port"
-            setTextColor(Color.argb(115, 255, 255, 255))
-            textSize = 11.5f
-            gravity = Gravity.CENTER
+        val rtLp = if (port) {
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) }
+        } else {
+            LinearLayout.LayoutParams(dp(230), -2).apply { leftMargin = dp(20) }
         }
-        container.addView(ver)
+        bottomRow.addView(runtimeCard, rtLp)
 
+        container.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
         root.addView(container, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
     }
 
-    private fun topPillButton(icon: String, label: String, onClick: () -> Unit): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+    private fun circleIconButton(icon: String, onClick: () -> Unit): View =
+        FrameLayout(this).apply {
             background = liquid(20, 1, Lq.T_ROW)
-            setPadding(dp(12), dp(8), dp(14), dp(8))
             val iv = ImageView(this@MainActivity).apply {
                 setImageDrawable(Ic(icon))
                 setColorFilter(Color.WHITE)
             }
-            addView(iv, LinearLayout.LayoutParams(dp(17), dp(17)).apply { rightMargin = dp(6) })
-            addView(TextView(this@MainActivity).apply {
-                text = label
-                setTextColor(Color.WHITE)
-                textSize = 12.5f
-                typeface = font(600)
-            })
+            addView(iv, FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
             setOnClickListener { onClick() }
+            Fx.press(this, 0.92f)
         }
 
-    private fun actionPill(icon: String, label: String, onClick: () -> Unit): View =
+    private fun metaBadge(label: String): View =
+        TextView(this).apply {
+            text = label
+            setTextColor(Color.argb(235, 240, 244, 252))
+            textSize = 10f
+            typeface = font(700)
+            letterSpacing = 0.05f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(Color.argb(38, 255, 255, 255))
+                setStroke(dp(1), Color.argb(55, 255, 255, 255))
+            }
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+
+    private fun stripActionTile(icon: String, label: String, onClick: () -> Unit): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = liquid(24, 0, Lq.T_CARD)
+            setPadding(dp(8), dp(12), dp(8), dp(10))
+            addView(ImageView(this@MainActivity).apply {
+                setImageDrawable(Ic(icon))
+                setColorFilter(Color.WHITE)
+            }, LinearLayout.LayoutParams(dp(28), dp(28)))
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                setTextColor(Color.argb(235, 240, 244, 252))
+                textSize = 11.5f
+                typeface = font(600)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(0, dp(8), 0, 0)
+            })
+            setOnClickListener { onClick() }
+            Fx.press(this, 0.94f)
+        }
+
+    private fun glassActionPill(icon: String, label: String, onClick: () -> Unit): View =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = liquid(22, 1, Lq.T_ROW)
-            setPadding(dp(14), dp(11), dp(16), dp(11))
+            background = liquid(24, 1, Lq.T_ROW)
+            setPadding(dp(15), dp(13), dp(17), dp(13))
             val iv = ImageView(this@MainActivity).apply {
                 setImageDrawable(Ic(icon))
                 setColorFilter(Color.WHITE)
             }
-            addView(iv, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(6) })
+            addView(iv, LinearLayout.LayoutParams(dp(16), dp(16)).apply { rightMargin = dp(7) })
             addView(TextView(this@MainActivity).apply {
                 text = label
                 setTextColor(Color.WHITE)
@@ -408,7 +646,17 @@ class MainActivity : Activity() {
                 typeface = font(600)
             })
             setOnClickListener { onClick() }
+            Fx.press(this, 0.95f)
         }
+
+    private fun onMainPlayClicked() {
+        if (!isIsoInstalled()) {
+            toast(t("ISO belum terpasang. Import ISO terlebih dahulu!", "ISO not installed yet. Please import the ISO first!"))
+            return
+        }
+        // Requirement #3 & #14: clicking Main opens Game Deck (not straight into game)
+        deck.open(0)
+    }
 
     private fun updateGameStatus() {
         val state = runCatching { installer.currentState() }.getOrDefault(InstallState.NotInstalled)
@@ -420,24 +668,117 @@ class MainActivity : Activity() {
             val s = state as InstallState.Installed
             val mb = s.bytes / (1024 * 1024)
             t(
-                "ISO siap (${s.files} file, ${mb} MB) · $modCount mod · $texCount texture",
-                "ISO ready (${s.files} files, ${mb} MB) · $modCount mods · $texCount textures"
+                "nsun5.port · ${mb} MB · $modCount mod · $texCount texture",
+                "nsun5.port · ${mb} MB · $modCount mods · $texCount textures"
             )
         } else {
             t(
-                "Belum ada ISO. Ketuk Import ISO untuk memasang game.",
-                "No ISO yet. Tap Import ISO to install the game."
+                "nsun5.port · ISO belum terpasang",
+                "nsun5.port · ISO not installed"
             )
         }
-        playBtnText?.text = if (installed) t("Main", "Play") else t("Import ISO", "Import ISO")
+        playBtnText?.text = t("Main", "Play")
+        playBtn?.alpha = if (installed) 1f else 0.48f
+        isoBtnRef?.visibility = if (installed) View.GONE else View.VISIBLE
     }
 
-    // ─── Game Launch (Native Engine) ─────────────────────────────────
+    // ─── Tutorial Overlay (NSUN5) ────────────────────────────────────
+    private fun maybeStartTutorial(force: Boolean) {
+        val host = rootFrame ?: return
+        if (!force && pref.getBoolean("tut_done", false)) return
+        val steps = ArrayList<TutorialOverlay.Step>()
+        gameTileRef?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Naruto Shippuden", "Naruto Shippuden"),
+                t(
+                    "Ini game utama yang terkunci di launcher NSUN5. Ketuk kartu game atau tombol Main untuk membuka Game Deck.",
+                    "This is the built-in game locked in the NSUN5 launcher. Tap the tile or Play to open Game Deck."
+                )
+            ))
+        }
+        playBtn?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Tombol Main (Buka Deck)", "Play Button (Open Deck)"),
+                t(
+                    "Ketuk Main untuk membuka Game Deck (Kontrol, Grafis, Online, Texture). Jika ISO belum terpasang, kamu tidak bisa masuk.",
+                    "Tap Play to open Game Deck (Controls, Graphics, Online, Texture). You can't enter until an ISO is installed."
+                )
+            ))
+        }
+        isoBtnRef?.takeIf { it.visibility == View.VISIBLE }?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Import ISO", "Import ISO"),
+                t(
+                    "Pilih file ISO Naruto Shippuden: Ultimate Ninja 5 (SLES-55605) dari penyimpanan HP kamu.",
+                    "Pick your Naruto Shippuden: Ultimate Ninja 5 (SLES-55605) ISO file from device storage."
+                )
+            ))
+        }
+        modBtnRef?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Import Mod & Texture", "Import Mods & Textures"),
+                t(
+                    "Tambahkan Texture Pack (.zip) atau Mod Disc (.iso) kapan saja lewat tombol ini.",
+                    "Add Texture Packs (.zip) or Mod Discs (.iso) anytime from this button."
+                )
+            ))
+        }
+        musicBtnRef?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Musik Latar", "Background Music"),
+                t(
+                    "Putar musik favorit sambil mengatur NSUN5 di launcher.",
+                    "Play background music while browsing NSUN5."
+                )
+            ))
+        }
+        orientBtnRef?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Orientasi Layar", "Screen Orientation"),
+                t(
+                    "Ganti tampilan launcher antara mode landscape dan portrait dengan satu ketukan.",
+                    "Switch the launcher between landscape and portrait with one tap."
+                )
+            ))
+        }
+        settingsPillRef?.let {
+            steps.add(TutorialOverlay.Step(
+                it,
+                t("Pengaturan NSUN5", "NSUN5 Settings"),
+                t(
+                    "Ubah bahasa, efek suara, cek pembaruan aplikasi, ekspor log, atau ulangi tutorial dari sini.",
+                    "Change language, sound effects, check updates, export logs, or replay this tutorial here."
+                )
+            ))
+        }
+
+        if (steps.isEmpty()) return
+        TutorialOverlay.showSteps(
+            act = this,
+            host = host,
+            steps = steps,
+            skipTxt = t("Lewati", "Skip"),
+            doneTxt = t("Selesai", "Done"),
+            fSemi = font(600),
+            fBold = font(700),
+            nextTxt = t("Lanjut", "Next"),
+            stepFmt = t("LANGKAH %d DARI %d", "STEP %d OF %d"),
+            onFinish = Runnable {
+                pref.edit().putBoolean("tut_done", true).apply()
+            }
+        )
+    }
+
+    // ─── Game Launch (called from inside Deck) ───────────────────────
     fun launchNSUN5() {
-        val state = runCatching { installer.currentState() }.getOrDefault(InstallState.NotInstalled)
-        if (state !is InstallState.Installed) {
+        if (!isIsoInstalled()) {
             toast(t("Import ISO NSUN5 terlebih dahulu.", "Please import the NSUN5 ISO first."))
-            pickIso()
             return
         }
         val libDir = File(applicationInfo.nativeLibraryDir)
@@ -488,8 +829,7 @@ class MainActivity : Activity() {
     }
 
     fun pickModIso() {
-        val state = runCatching { installer.currentState() }.getOrDefault(InstallState.NotInstalled)
-        if (state !is InstallState.Installed) {
+        if (!isIsoInstalled()) {
             toast(t("Import ISO base dulu sebelum menambah Mod ISO.", "Import the base ISO first before adding a Mod ISO."))
             return
         }
@@ -508,12 +848,18 @@ class MainActivity : Activity() {
             t("Kelola Mod & Texture di Game Deck", "Manage Mods & Textures in Game Deck")
         )
         AlertDialog.Builder(this)
-            .setTitle(t("Import Mods NSUN5", "Import NSUN5 Mods"))
+            .setTitle(t("Import Mod NSUN5", "Import NSUN5 Mods"))
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> pickTexturePack()
                     1 -> pickModIso()
-                    2 -> deck.open(3)
+                    2 -> {
+                        if (!isIsoInstalled()) {
+                            toast(t("Import ISO terlebih dahulu untuk membuka Game Deck.", "Import ISO first to open Game Deck."))
+                        } else {
+                            deck.open(3)
+                        }
+                    }
                 }
             }
             .setNegativeButton(t("Batal", "Cancel"), null)
@@ -537,7 +883,7 @@ class MainActivity : Activity() {
     }
 
     private fun importIso(uri: Uri) {
-        val label = showProgress(t("Memasang ISO NSUN5...", "Installing NSUN5 ISO..."))
+        val label = showProgress(t("Memasang ISO Naruto Shippuden...", "Installing Naruto Shippuden ISO..."))
         scope.launch {
             try {
                 installer.install(uri) { work ->
@@ -639,14 +985,14 @@ class MainActivity : Activity() {
     private fun showProgress(initial: String): TextView {
         hideProgress()
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(195, 6, 8, 12))
+            setBackgroundColor(Color.argb(195, 5, 6, 10))
             isClickable = true
             isFocusable = true
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = liquid(24, 0, Lq.T_CARD)
+            background = liquid(24, 0, Lq.T_SHEET)
             val p = dp(24)
             setPadding(p, p, p, p)
         }
@@ -669,136 +1015,271 @@ class MainActivity : Activity() {
         progressOverlay = null
     }
 
-    // ─── Settings Modal (ONLY Language & Update per Requirement #2) ──
+    // ─── Settings Modal (rX-Labs liquid glass style, NO login/permissions) ─
     private fun openSettings() {
         closeSettings()
         val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(185, 6, 8, 12))
+            setBackgroundColor(Color.argb(190, 4, 6, 10))
             isClickable = true
             isFocusable = true
         }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = liquid(26, 0, Lq.T_CARD)
-            val p = dp(18)
-            setPadding(p, p, p, p)
+            background = liquid(28, 0, Lq.T_SHEET)
+            val p = dp(20)
+            setPadding(p, dp(18), p, p)
         }
 
+        // Header with APK icon + title + close button
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
         }
-        header.addView(TextView(this).apply {
-            text = t("Pengaturan", "Settings")
+        val appIcon = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(11).toFloat())
+                }
+            }
+            clipToOutline = true
+        }
+        header.addView(appIcon, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(this).apply {
+            text = t("Pengaturan NSUN5", "NSUN5 Settings")
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = font(700)
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        val closeBtn = ImageView(this).apply {
-            setImageDrawable(Ic("close"))
-            setColorFilter(Color.WHITE)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            setOnClickListener { closeSettings() }
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "v${Updater.currentVersion(this@MainActivity)} · arm64-v8a"
+            setTextColor(Color.argb(150, 210, 218, 232))
+            textSize = 11.5f
+        })
+        header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
+        val closeBtn = FrameLayout(this).apply {
+            background = liquid(16, 1, Lq.T_ROW)
+            val iv = ImageView(this@MainActivity).apply {
+                setImageDrawable(Ic("close"))
+                setColorFilter(Color.WHITE)
+            }
+            addView(iv, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
+            setOnClickListener {
+                Sfx.back()
+                closeSettings()
+            }
+            Fx.press(this, 0.92f)
         }
         header.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
         card.addView(header)
 
-        // 1. Bahasa (Language)
-        val langRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = liquid(16, 2, Lq.T_ROW)
-            val p = dp(14)
-            setPadding(p, p, p, p)
-            setOnClickListener {
-                val cur = pref.getInt("lang", 0)
-                val next = if (cur == 0) 1 else 0
-                pref.edit().putInt("lang", next).apply()
-                closeSettings()
-                buildUi()
-                updateGameStatus()
-                openSettings()
-            }
-        }
-        val langCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        langCol.addView(TextView(this).apply {
-            text = t("Bahasa", "Language")
-            setTextColor(Color.WHITE)
-            textSize = 14.5f
-            typeface = font(600)
-        })
-        langCol.addView(TextView(this).apply {
-            text = if (pref.getInt("lang", 0) == 1) "English" else "Bahasa Indonesia"
-            setTextColor(Color.argb(175, 255, 255, 255))
-            textSize = 12f
-        })
-        langRow.addView(langCol, LinearLayout.LayoutParams(0, -2, 1f))
-        langRow.addView(TextView(this).apply {
-            text = t("Ganti", "Switch")
-            setTextColor(accent())
-            textSize = 13f
-            typeface = font(700)
-        })
-        card.addView(langRow, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(14)
-            bottomMargin = dp(10)
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        body.addView(settingsSection(t("UMUM", "GENERAL")))
+        body.addView(settingsRow(
+            "globe",
+            t("Bahasa", "Language"),
+            if (pref.getInt("lang", 0) == 1) "English" else "Bahasa Indonesia",
+            t("Ganti", "Switch")
+        ) {
+            val next = if (pref.getInt("lang", 0) == 0) 1 else 0
+            pref.edit().putInt("lang", next).apply()
+            closeSettings()
+            buildUi()
+            updateGameStatus()
+            openSettings()
         })
 
-        // 2. Update (Check version)
-        val updRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = liquid(16, 2, Lq.T_ROW)
-            val p = dp(14)
-            setPadding(p, p, p, p)
-            setOnClickListener {
-                Updater.check(this@MainActivity, manual = true)
-            }
-        }
-        val updCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        updCol.addView(TextView(this).apply {
-            text = t("Update Aplikasi", "App Update")
-            setTextColor(Color.WHITE)
-            textSize = 14.5f
-            typeface = font(600)
+        body.addView(settingsRow(
+            if (isPort()) "portrait" else "landscape",
+            t("Orientasi Layar", "Screen Orientation"),
+            if (isPort()) "Portrait" else "Landscape",
+            t("Ubah", "Toggle")
+        ) {
+            closeSettings()
+            toggleOrientation()
         })
-        updCol.addView(TextView(this).apply {
-            text = t(
+
+        val sfxOn = pref.getBoolean("sfx", true)
+        body.addView(settingsRow(
+            "volume",
+            t("Efek Suara UI", "UI Sound Effects"),
+            if (sfxOn) t("Aktif", "Enabled") else t("Nonaktif", "Muted"),
+            if (sfxOn) "ON" else "OFF"
+        ) {
+            val next = !sfxOn
+            pref.edit().putBoolean("sfx", next).apply()
+            runCatching { if (next) Sfx.startAmbient() else Sfx.stopAmbient() }
+            openSettings()
+        })
+
+        body.addView(settingsSection(t("PEMBARUAN & BANTUAN", "UPDATES & HELP")))
+        body.addView(settingsRow(
+            "refresh",
+            t("Update Aplikasi", "App Update"),
+            t(
                 "Versi saat ini: v${Updater.currentVersion(this@MainActivity)}",
                 "Current version: v${Updater.currentVersion(this@MainActivity)}"
-            )
-            setTextColor(Color.argb(175, 255, 255, 255))
-            textSize = 12f
+            ),
+            t("Cek", "Check")
+        ) {
+            Updater.check(this@MainActivity, manual = true)
         })
-        updRow.addView(updCol, LinearLayout.LayoutParams(0, -2, 1f))
-        updRow.addView(TextView(this).apply {
-            text = t("Cek", "Check")
-            setTextColor(accent())
-            textSize = 13f
-            typeface = font(700)
+
+        body.addView(settingsRow(
+            "info",
+            t("Tutorial NSUN5", "NSUN5 Tutorial"),
+            t("Tampilkan ulang panduan tombol launcher", "Replay the launcher button guide"),
+            t("Mulai", "Start")
+        ) {
+            closeSettings()
+            maybeStartTutorial(force = true)
         })
-        card.addView(updRow, LinearLayout.LayoutParams(-1, -2))
+
+        body.addView(settingsRow(
+            "folder",
+            t("Ekspor Log", "Export Logs"),
+            t("Simpan nsun5.log ke folder Download", "Save nsun5.log to Download folder"),
+            t("Ekspor", "Export")
+        ) {
+            runCatching {
+                val out = LogExport.export(this@MainActivity, paths)
+                toast(t("Log disimpan: ${out.name}", "Log saved: ${out.name}"))
+            }.onFailure {
+                toast(t("Gagal ekspor log: ${it.message}", "Failed to export log: ${it.message}"))
+            }
+        })
+
+        scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
+        card.addView(scroll, LinearLayout.LayoutParams(-1, -2))
 
         overlay.addView(
             card,
             FrameLayout.LayoutParams(
-                if (isPort()) -1 else dp(440),
+                if (isPort()) -1 else dp(500),
                 -2,
                 Gravity.CENTER
             ).apply {
-                val m = dp(24)
+                val m = dp(20)
                 setMargins(m, m, m, m)
             }
         )
-        overlay.setOnClickListener { closeSettings() }
+        overlay.setOnClickListener {
+            Sfx.back()
+            closeSettings()
+        }
         card.setOnClickListener { /* consume */ }
 
         (window.decorView as FrameLayout).addView(overlay, FrameLayout.LayoutParams(-1, -1))
         settingsOverlay = overlay
+        Fx.pop(card, 0)
     }
+
+    private fun settingsSection(title: String): TextView = TextView(this).apply {
+        text = title
+        setTextColor(Color.argb(145, 200, 212, 232))
+        textSize = 10.5f
+        typeface = font(700)
+        letterSpacing = 0.08f
+        setPadding(dp(4), dp(10), dp(4), dp(6))
+    }
+
+    private fun settingsRow(icon: String, title: String, sub: String, badge: String, onClick: () -> Unit): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = liquid(18, 2, Lq.T_ROW)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            val iv = ImageView(this@MainActivity).apply {
+                setImageDrawable(Ic(icon))
+                setColorFilter(Color.WHITE)
+            }
+            addView(iv, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this@MainActivity).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                typeface = font(600)
+            })
+            col.addView(TextView(this@MainActivity).apply {
+                text = sub
+                setTextColor(Color.argb(165, 210, 218, 232))
+                textSize = 11.5f
+            })
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(this@MainActivity).apply {
+                text = badge
+                setTextColor(Color.parseColor("#0A0C12"))
+                textSize = 11f
+                typeface = font(700)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(12).toFloat()
+                    setColor(Color.WHITE)
+                }
+                setPadding(dp(11), dp(5), dp(11), dp(5))
+            })
+            setOnClickListener {
+                Sfx.click()
+                onClick()
+            }
+            Fx.press(this, 0.97f)
+        }
 
     private fun closeSettings() {
         settingsOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         settingsOverlay = null
+    }
+
+    // Minimal ambient wave & dot backdrop matching rXL dark console vibe
+    private class RxlBackdropView(ctx: Context) : View(ctx) {
+        private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = ctx.resources.displayMetrics.density * 1f
+            color = Color.argb(26, 255, 255, 255)
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(110, 255, 255, 255)
+        }
+        private val path = Path()
+        private val dots = floatArrayOf(
+            0.12f, 0.18f, 0.31f, 0.24f, 0.45f, 0.14f, 0.62f, 0.22f,
+            0.78f, 0.31f, 0.21f, 0.56f, 0.39f, 0.61f, 0.54f, 0.48f,
+            0.69f, 0.64f, 0.86f, 0.52f, 0.15f, 0.78f, 0.48f, 0.82f
+        )
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            for (k in 0..1) {
+                path.reset()
+                val baseY = h * (0.48f + k * 0.08f)
+                val amp = h * (0.045f - k * 0.01f)
+                val phase = k * 1.4f
+                var x = 0f
+                path.moveTo(0f, baseY)
+                while (x <= w) {
+                    val y = baseY + sin(x / w * Math.PI * 2.2 + phase).toFloat() * amp
+                    path.lineTo(x, y)
+                    x += w / 28f
+                }
+                canvas.drawPath(path, wavePaint)
+            }
+            val d = resources.displayMetrics.density
+            var i = 0
+            while (i + 1 < dots.size) {
+                dotPaint.alpha = if ((i / 2) % 3 == 0) 130 else 65
+                canvas.drawCircle(dots[i] * w, dots[i + 1] * h, (if ((i / 2) % 2 == 0) 1.8f else 1.2f) * d, dotPaint)
+                i += 2
+            }
+        }
     }
 }

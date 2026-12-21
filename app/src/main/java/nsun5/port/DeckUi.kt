@@ -71,14 +71,14 @@ class DeckUi(private val act: MainActivity) {
         activeTab = initialTab.coerceIn(0, 3)
 
         val overlay = FrameLayout(act).apply {
-            setBackgroundColor(Color.argb(185, 6, 8, 12))
+            setBackgroundColor(Color.argb(198, 5, 6, 10))
             isClickable = true
             isFocusable = true
         }
 
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            background = act.liquid(26, 0, Lq.T_CARD)
+            background = act.liquid(28, 0, Lq.T_SHEET)
             val pad = act.dp(16)
             setPadding(pad, act.dp(14), pad, pad)
         }
@@ -89,7 +89,7 @@ class DeckUi(private val act: MainActivity) {
             gravity = Gravity.CENTER_VERTICAL
         }
         header.addView(TextView(act).apply {
-            text = act.t("Game Deck · NSUN5", "Game Deck · NSUN5")
+            text = act.t("Naruto Shippuden · Deck", "Naruto Shippuden · Deck")
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = act.font(700)
@@ -97,7 +97,7 @@ class DeckUi(private val act: MainActivity) {
 
         header.addView(TextView(act).apply {
             text = act.t("Main", "Play")
-            setTextColor(Color.BLACK)
+            setTextColor(0xFF0A0C12.toInt())
             textSize = 13f
             typeface = act.font(700)
             gravity = Gravity.CENTER
@@ -116,8 +116,12 @@ class DeckUi(private val act: MainActivity) {
         header.addView(ImageView(act).apply {
             setImageDrawable(Ic("close"))
             setColorFilter(Color.WHITE)
+            background = act.liquid(18, 2, Lq.T_ROW)
             setPadding(act.dp(8), act.dp(8), act.dp(8), act.dp(8))
-            setOnClickListener { close() }
+            setOnClickListener {
+                Sfx.back()
+                close()
+            }
         }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { leftMargin = act.dp(8) })
         card.addView(header)
 
@@ -185,7 +189,7 @@ class DeckUi(private val act: MainActivity) {
     private fun updateTabBar() {
         tabViews.forEachIndexed { idx, tv ->
             val sel = idx == activeTab
-            tv.setTextColor(if (sel) Color.BLACK else Color.argb(200, 255, 255, 255))
+            tv.setTextColor(if (sel) 0xFF0A0C12.toInt() else Color.argb(200, 255, 255, 255))
             tv.background = if (sel) {
                 GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
@@ -740,13 +744,13 @@ class DeckUi(private val act: MainActivity) {
         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(TextView(act).apply {
             text = if (active) act.t("Aktif", "Active") else act.t("Pakai", "Use")
-            setTextColor(if (active) Color.BLACK else Color.WHITE)
+            setTextColor(if (active) 0xFF0A0C12.toInt() else Color.WHITE)
             textSize = 12f
             typeface = act.font(700)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = act.dp(14).toFloat()
-                setColor(if (active) act.accent() else Color.argb(45, 255, 255, 255))
+                setColor(if (active) act.accent() else Color.argb(28, 255, 255, 255))
             }
             setPadding(act.dp(12), act.dp(6), act.dp(12), act.dp(6))
             setOnClickListener {
@@ -921,7 +925,7 @@ class DeckUi(private val act: MainActivity) {
         row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(TextView(act).apply {
             text = btnText
-            setTextColor(Color.BLACK)
+            setTextColor(0xFF0A0C12.toInt())
             textSize = 12f
             typeface = act.font(700)
             background = GradientDrawable().apply {
@@ -997,22 +1001,22 @@ class DeckUi(private val act: MainActivity) {
                 setOnClickListener {
                     pills.forEachIndexed { j, pv ->
                         val s = j == idx
-                        pv.setTextColor(if (s) Color.BLACK else Color.argb(205, 255, 255, 255))
+                        pv.setTextColor(if (s) 0xFF0A0C12.toInt() else Color.argb(205, 255, 255, 255))
                         pv.background = GradientDrawable().apply {
                             shape = GradientDrawable.RECTANGLE
                             cornerRadius = act.dp(12).toFloat()
-                            setColor(if (s) act.accent() else Color.argb(35, 255, 255, 255))
+                            setColor(if (s) act.accent() else Color.argb(24, 255, 255, 255))
                         }
                     }
                     onPick(idx)
                 }
             }
             val s = idx == selected
-            tv.setTextColor(if (s) Color.BLACK else Color.argb(205, 255, 255, 255))
+            tv.setTextColor(if (s) 0xFF0A0C12.toInt() else Color.argb(205, 255, 255, 255))
             tv.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = act.dp(12).toFloat()
-                setColor(if (s) act.accent() else Color.argb(35, 255, 255, 255))
+                setColor(if (s) act.accent() else Color.argb(24, 255, 255, 255))
             }
             pills.add(tv)
             bar.addView(tv, LinearLayout.LayoutParams(0, -2, 1f).apply {

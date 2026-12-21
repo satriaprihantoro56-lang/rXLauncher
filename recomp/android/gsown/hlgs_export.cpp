@@ -11,7 +11,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <future>
 #include <memory>
+#include <thread>
 #include <mutex>
 #include <string>
 #include <unistd.h>
@@ -156,13 +158,54 @@ namespace
             auto raster = CreateDiligentGSBackend("vulkan");
             if (raster)
             {
-                HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan)");
-                return makeRr(std::move(raster));
+                // Guard against DiligentCore Vulkan hanging forever inside Initialize() on some Mali drivers.
+                struct InitSlot {
+                    std::atomic<bool> abandoned{false};
+                    std::mutex mtx;
+                    std::unique_ptr<hlgs::Backend> backend;
+                };
+                auto sharedRes = std::make_shared<InitSlot>();
+                auto doneFlag = std::make_shared<std::promise<bool>>();
+                auto fut = doneFlag->get_future();
+                GSRasterBackend *rawPtr = raster.release();
+                std::thread([rawPtr, sharedRes, doneFlag]() {
+                    try {
+                        auto rr = makeRr(std::unique_ptr<GSRasterBackend>(rawPtr));
+                        std::lock_guard<std::mutex> lk(sharedRes->mtx);
+                        if (!sharedRes->abandoned.load(std::memory_order_acquire)) {
+                            sharedRes->backend = std::move(rr);
+                        }
+                        doneFlag->set_value(true);
+                    } catch (...) {
+                        try { doneFlag->set_value(false); } catch (...) {}
+                    }
+                }).detach();
+
+                if (fut.wait_for(std::chrono::milliseconds(5000)) == std::future_status::ready && fut.get())
+                {
+                    std::lock_guard<std::mutex> lk(sharedRes->mtx);
+                    if (sharedRes->backend) {
+                        HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan)");
+                        return std::move(sharedRes->backend);
+                    }
+                }
+                {
+                    std::lock_guard<std::mutex> lk(sharedRes->mtx);
+                    sharedRes->abandoned.store(true, std::memory_order_release);
+                }
+                HLGS_LOGW("rr-vulkan Initialize() timed out/failed (>5s, likely driver hang); falling back to soft CPU renderer");
+                // Fall straight through to SoftBackend (avoids stubbed GSCpuBackend paths & blank screen)
+                const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
+                const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 448);
+                HLGS_LOGI("backend active: soft CPU fallback (%dx%d)", softW, softH);
+                auto softOwned = std::make_unique<hlgs::SoftBackend>(softW, softH);
+                if (softOut) *softOut = softOwned.get();
+                return softOwned;
             }
             HLGS_LOGW("CreateDiligentGSBackend(\"vulkan\") failed, trying fallback");
         }
 #endif
-        if (mode == "rr-cpu" || mode == "rr-vulkan")
+        if (mode == "rr-cpu")
         {
             HLGS_LOGI("backend active: rr-cpu (GSCpuBackend)");
             return makeRr(std::make_unique<GSCpuBackend>());

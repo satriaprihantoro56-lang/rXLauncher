@@ -28,19 +28,20 @@ class GameMenuHost(
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).roundToInt()
 
-    private val accent = 0xFFFF9426.toInt()
+    private val accent = 0xFFFFFFFF.toInt()
+    private val onAccent = 0xFF0A0C12.toInt()
     private val panel: LinearLayout
     private val content: LinearLayout
 
     init {
-        setBackgroundColor(Color.argb(165, 6, 8, 12))
+        setBackgroundColor(Color.argb(190, 5, 6, 10))
         isClickable = true
         isFocusable = true
         visibility = GONE
 
         panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = Liquid(dp(24).toFloat(), density, 0, Lq.T_CARD)
+            background = Liquid(dp(28).toFloat(), density, 0, Lq.T_SHEET)
             val p = dp(18)
             setPadding(p, p, p, p)
         }
@@ -61,7 +62,7 @@ class GameMenuHost(
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(12), dp(6), dp(12), dp(6))
-            background = pillBg(Color.argb(45, 255, 255, 255), 14)
+            background = pillBg(Color.argb(28, 255, 255, 255), 14)
             setOnClickListener { actions.resume() }
         })
         panel.addView(header)
@@ -120,7 +121,7 @@ class GameMenuHost(
     private fun render() {
         content.removeAllViews()
 
-        content.addView(actionItem("Lanjutkan Game", accent, Color.BLACK) {
+        content.addView(actionItem("Lanjutkan Game", accent, onAccent) {
             actions.resume()
         })
 
@@ -208,10 +209,10 @@ class GameMenuHost(
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(TextView(context).apply {
                 text = if (on) "ON" else "OFF"
-                setTextColor(if (on) Color.BLACK else Color.WHITE)
+                setTextColor(if (on) onAccent else Color.WHITE)
                 textSize = 11f
                 typeface = Typeface.DEFAULT_BOLD
-                background = pillBg(if (on) accent else Color.argb(55, 255, 255, 255), 10)
+                background = pillBg(if (on) accent else Color.argb(32, 255, 255, 255), 10)
                 setPadding(dp(10), dp(4), dp(10), dp(4))
             })
             setOnClickListener { onClick() }

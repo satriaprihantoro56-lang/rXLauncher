@@ -28,17 +28,18 @@ class OnlineMenuHost(
 ) : FrameLayout(context) {
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).roundToInt()
-    private val accent = 0xFFFF9426.toInt()
+    private val accent = 0xFFFFFFFF.toInt()
+    private val onAccent = 0xFF0A0C12.toInt()
 
     init {
-        setBackgroundColor(Color.argb(180, 6, 8, 12))
+        setBackgroundColor(Color.argb(196, 5, 6, 10))
         isClickable = true
         isFocusable = true
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            background = Liquid(dp(24).toFloat(), density, 0, Lq.T_CARD)
+            background = Liquid(dp(28).toFloat(), density, 0, Lq.T_SHEET)
             val p = dp(22)
             setPadding(p, p, p, p)
         }
@@ -61,7 +62,7 @@ class OnlineMenuHost(
 
         card.addView(TextView(context).apply {
             text = "Kembali ke Game"
-            setTextColor(Color.BLACK)
+            setTextColor(onAccent)
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
