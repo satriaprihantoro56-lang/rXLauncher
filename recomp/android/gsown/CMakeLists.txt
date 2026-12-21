@@ -1,5 +1,6 @@
 # hlgs: GS mandiri do Hidden Leaf (terpadu: Etapa A/A2 + B0 Rumble Racing bridge + B1 standalone + B2 libhlgs.so).
 cmake_minimum_required(VERSION 3.21)
+project(hlgs LANGUAGES C CXX)
 
 set(HL_NATIVE_GFX "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/gfx")
 
