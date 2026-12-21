@@ -1146,12 +1146,18 @@ class MainActivity : Activity() {
             t("Simpan nsun5.log ke folder Download", "Save nsun5.log to Download folder"),
             t("Ekspor", "Export")
         ) {
-            runCatching {
-                val out = LogExport.export(this@MainActivity, paths)
-                toast(t("Log disimpan: ${out.name}", "Log saved: ${out.name}"))
-            }.onFailure {
-                toast(t("Gagal ekspor log: ${it.message}", "Failed to export log: ${it.message}"))
-            }
+            Thread {
+                runCatching {
+                    val (_, fname) = LogExport(this@MainActivity, paths).saveToDownloads()
+                    runOnUiThread {
+                        toast(t("Log disimpan: Download/$fname", "Log saved: Download/$fname"))
+                    }
+                }.onFailure {
+                    runOnUiThread {
+                        toast(t("Gagal ekspor log: ${it.message}", "Failed to export log: ${it.message}"))
+                    }
+                }
+            }.start()
         })
 
         scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
