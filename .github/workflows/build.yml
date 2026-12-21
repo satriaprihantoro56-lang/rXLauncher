@@ -1,0 +1,228 @@
+name: Build NSUN5 APK
+
+on:
+  push:
+    branches: [ main, master, full-native ]
+  workflow_dispatch:
+
+concurrency:
+  group: build-nsun5-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-all:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        run: |
+          source version.properties
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build python3 p7zip-full unzip git pkg-config make yasm nasm g++
+
+      - name: Locate or install Android NDK
+        run: |
+          NDK_DIR=$(find "$ANDROID_HOME/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$NDK_DIR" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" >/dev/null
+            NDK_DIR="$ANDROID_HOME/ndk/27.2.12479018"
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Download un5_code.zip from iso-private
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/disc "$RUNNER_TEMP/un5_code"
+          gh release download iso-private --repo "${{ github.repository }}" -p un5_code.zip -D "$RUNNER_TEMP/un5_code" --clobber
+          unzip -q -o "$RUNNER_TEMP/un5_code/un5_code.zip" -d build/disc
+          ls -lh build/disc/
+
+      - name: Cache static FFmpeg arm64-v8a
+        id: cache-ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-arm64
+          key: ffmpeg-7.1-android-arm64-v8a-v2
+
+      - name: Build minimal static FFmpeg (arm64-v8a)
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          API=29
+          PREFIX="$RUNNER_TEMP/ffmpeg-arm64"
+          git clone --depth 1 --branch n7.1 https://github.com/FFmpeg/FFmpeg.git "$RUNNER_TEMP/ffmpeg-src"
+          cd "$RUNNER_TEMP/ffmpeg-src"
+          ./configure \
+            --prefix="$PREFIX" \
+            --enable-cross-compile --target-os=android --arch=aarch64 \
+            --cc="$TC/bin/aarch64-linux-android${API}-clang" \
+            --cxx="$TC/bin/aarch64-linux-android${API}-clang++" \
+            --ar="$TC/bin/llvm-ar" --ranlib="$TC/bin/llvm-ranlib" \
+            --strip="$TC/bin/llvm-strip" --nm="$TC/bin/llvm-nm" \
+            --sysroot="$TC/sysroot" \
+            --enable-static --disable-shared --disable-asm \
+            --disable-programs --disable-doc --disable-network \
+            --disable-avdevice --disable-avfilter --disable-postproc \
+            --enable-pic --extra-cflags="-O2 -fPIC"
+          make -j"$(nproc)" && make install
+
+      - name: Clone ARMSX2 (SPU2 + fmt headers)
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/ARMSX2/ARMSX2.git "$RUNNER_TEMP/ARMSX2"
+          git -C "$RUNNER_TEMP/ARMSX2" sparse-checkout set pcsx2 common 3rdparty/fmt
+
+      - name: Cache rr-engine (PotatoRecomp DiligentCore Vulkan)
+        uses: actions/cache@v4
+        with:
+          path: build/rr-engine
+          key: rr-engine-${{ hashFiles('tools/rr_engine.sh') }}
+
+      - name: Prepare rr-engine (DiligentCore Vulkan)
+        run: bash tools/rr_engine.sh
+
+      - name: Generate C++ game code with PS2Recomp
+        run: |
+          here="$PWD"
+          B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
+          mkdir -p "$B_GEN"
+          python3 "$here/tools/un5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/un5_split.elf"
+          git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
+          git -C "$B/PS2Recomp" checkout -q -f e563698
+          for p in "$here"/recomp/patches/*.patch; do
+            name=$(basename "$p")
+            case "$name" in
+              0111-*.patch|0112-*.patch) continue ;;
+            esac
+            echo "patch: $name"
+            git -C "$B/PS2Recomp" apply "$p"
+          done
+          git -C "$B/PS2Recomp" checkout -q -- ps2xRuntime/src/lib/Kernel/EeScheduler.cpp ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
+          echo "patch: 0111 (Pad.cpp)"
+          git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
+          echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
+          git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0112-*.patch
+          cmake -S "$B/PS2Recomp" -B "$B/PS2Recomp/build-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
+          cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
+          cd "$B_GEN"
+          "$B/PS2Recomp/build-tools/ps2xAnalyzer/ps2_analyzer" un5_split.elf un5_config.toml > analyzer.log 2>&1
+          sed -i 's|^output = .*|output = "./output/"|' un5_config.toml
+          python3 "$here/tools/un5.py" stubfix un5_config.toml
+          rm -rf output
+          "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" un5_config.toml > recomp.log 2>&1
+          for bin in "$B_DISC"/PRG/*.BIN; do
+            head -c 4 "$bin" | grep -q MWo3 && python3 "$here/tools/un5.py" ovlelf "$bin" "ovl_$(basename "$bin" .BIN).elf" >/dev/null
+          done
+          python3 "$here/tools/un5.py" fnmap un5_split.elf output un5_map.csv --also ovl_*.elf
+          rm -f ovl_*.elf
+          sed -i 's|^ghidra_output = .*|ghidra_output = "un5_map.csv"|' un5_config.toml
+          rm -rf output
+          "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" un5_config.toml > recomp.log 2>&1
+          rm -rf "$B_GEN/ovl"; mkdir -p "$B_GEN/ovl/modules"; names=()
+          for bin in "$B_DISC"/PRG/*.BIN; do
+            n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
+            head -c 4 "$bin" | grep -q MWo3 || continue
+            mkdir -p "$B_GEN/ovl/$n"
+            python3 "$here/tools/un5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" >/dev/null
+          done
+          for bin in "$B_DISC"/PRG/*.BIN; do
+            n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
+            head -c 4 "$bin" | grep -q MWo3 || continue
+            others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$B_GEN/ovl/$n/$n.elf" ] || others+=("$e"); done
+            python3 "$here/tools/un5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" --from "$B_GEN/un5_split.elf" "${others[@]}" >/dev/null
+          done
+          for bin in "$B_DISC"/PRG/*.BIN; do
+            n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
+            head -c 4 "$bin" | grep -q MWo3 || continue
+            d="$B_GEN/ovl/$n"
+            (
+              cd "$d"
+              "$B/PS2Recomp/build-tools/ps2xAnalyzer/ps2_analyzer" "$n.elf" cfg.toml > analyzer.log 2>&1
+              sed -i 's|^output = .*|output = "./output/"|' cfg.toml
+              "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
+              others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$d/$n.elf" ] || others+=("$e"); done
+              python3 "$here/tools/un5.py" fnmap "$n.elf" output map.csv --also "$B_GEN/un5_split.elf" "${others[@]}" >/dev/null
+              sed -i 's|^ghidra_output = .*|ghidra_output = "map.csv"|' cfg.toml
+              rm -rf output
+              "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
+            )
+            python3 "$here/recomp/overlays.py" "$n" "$bin" "$d/output" "$B_GEN/ovl/modules" >/dev/null
+            names+=("$n")
+          done
+          python3 "$here/recomp/overlays.py" --list "$B_GEN/ovl/modules" "${names[@]}"
+          rt="$B/PS2Recomp/ps2xRuntime"
+          find "$rt/src/runner" \( -name '*.cpp' -o -name '*.h' -o -name '*.inc' \) ! -name 'main.cpp' -delete
+          cp "$B_GEN"/output/*.cpp "$rt/src/runner/"
+          cp "$B_GEN"/output/*.h "$rt/include/"
+          cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
+          cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
+
+      - name: Stub optional private Nominum-Render
+        run: |
+          mkdir -p "$RUNNER_TEMP/nominum_stub/core/vu1"
+          touch "$RUNNER_TEMP/nominum_stub/core/vif1.cpp" \
+                "$RUNNER_TEMP/nominum_stub/core/vu1/vu1_core.cpp" \
+                "$RUNNER_TEMP/nominum_stub/core/vu1/vu1_upper.cpp" \
+                "$RUNNER_TEMP/nominum_stub/core/vu1/vu1_lower.cpp" \
+                "$RUNNER_TEMP/nominum_stub/core/vu1/vu_fast.cpp" \
+                "$RUNNER_TEMP/nominum_stub/core/vu1/rec_none.cpp"
+          cat > recomp/android/host/hl_nominum_vu1.cpp << 'STUBEOF'
+          #include <cstdio>
+          namespace hl_nominum_vu1 { void setup() { std::fprintf(stderr, "[nvu1] stubbed (PS2Recomp VU1/VIF1)\n"); } }
+          STUBEOF
+
+      - name: Build unified libnsun5port.so (engine + DiligentCore Vulkan renderer)
+        run: |
+          export PS2R="$PWD/build/PS2Recomp"
+          export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
+          export ARMSX2="$RUNNER_TEMP/ARMSX2"
+          export HL_NOMINUM_DIR="$RUNNER_TEMP/nominum_stub"
+          bash recomp/android/build_nsun5port.sh
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Release APK (with embedded libnsun5port.so)
+        run: bash gradlew --no-daemon :app:assembleRelease
+
+      - name: Rename APK & verify libnsun5port.so inside
+        run: |
+          APK="NSUN5-v${{ steps.ver.outputs.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          echo "=== Libraries inside $APK ==="
+          unzip -l "$APK" | grep "lib/arm64-v8a/"
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libnsun5port.so"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NSUN5-v${{ steps.ver.outputs.name }}
+          path: |
+            NSUN5-v*.apk
+            app/src/main/jniLibs/arm64-v8a/libnsun5port.so
+          if-no-files-found: error
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.name }}
+          name: NSUN5 v${{ steps.ver.outputs.name }}
+          files: NSUN5-v*.apk

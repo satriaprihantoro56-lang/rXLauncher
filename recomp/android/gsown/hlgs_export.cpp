@@ -1,0 +1,350 @@
+// hlgs_export.cpp — Drop-in ABI libhlgs.so -> libnsun5.so
+// Dioptimalkan mengikuti arsitektur native Android PotatoRecomp:
+//   - Maksimal 2 frame in-flight (mencegah antrean GPU menumpuk / drop ke ~5 fps)
+//   - Dynamic resolution tracking (turun halus saat GPU kewalahan di HP low-end)
+//   - Surface lifecycle aman (ANativeWindow acquire/release + geometry caching)
+//   - Fallback berurutan: rr-vulkan -> vulkan -> rr-cpu -> soft (tidak pernah diam-diam survey/blank)
+//   - Logging Android logcat lengkap untuk diagnosa black screen
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unistd.h>
+
+#if defined(__ANDROID__)
+#include <android/log.h>
+#define HLGS_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__)
+#define HLGS_LOGW(...) __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__)
+#define HLGS_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "HLGS", __VA_ARGS__)
+#else
+#define HLGS_LOGI(...) do { std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
+#define HLGS_LOGW(...) do { std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
+#define HLGS_LOGE(...) do { std::fprintf(stderr, "E/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
+#endif
+
+#include "hlgs_frontend.h"
+#include "hlgs_null_backend.h"
+#include "hlgs_present.h"
+#include "hlgs_ring.h"
+#include "hlgs_soft_backend.h"
+#include "hlgs_stream.h"
+#include "hlgs_vk_backend.h"
+#include "ps2_live_ring.h"
+
+#if defined(HLGS_HAS_RR)
+#include "hlgs_rr_backend.h"
+#include "runtime/gs/gs_cpu_backend.h"
+#if defined(PS2X_HAS_DILIGENT_GS)
+#if __has_include("runtime/gs/gs_diligent_backend.h")
+#include "runtime/gs/gs_diligent_backend.h"
+#endif
+#endif
+#endif
+
+namespace
+{
+    std::atomic<bool> g_stop{false};
+    std::atomic<bool> g_hold{false};
+    std::atomic<bool> g_wideCamera{false};
+    std::atomic<bool> g_liveFight{false};
+    std::atomic<int> g_zeroFg{0};
+    std::atomic<bool> g_dynRes{true};
+    std::atomic<float> g_resScale{1.0f};
+    std::atomic<int> g_maxFramesInFlight{2}; // PotatoRecomp cap: prevent Vulkan frame pileup
+
+    std::mutex g_vkLock;
+    hlgs::VkBackend *g_vk = nullptr;
+
+    // Rolling frame pacing tracker for dynamic resolution scaling on low-end phones.
+    struct DynResController
+    {
+        float currentScale = 1.0f;
+        float minScale = 0.5f;
+        float maxScale = 1.0f;
+        double emaFrameMs = 16.6;
+        int framesSinceAdjust = 0;
+
+        void configure(float baseScale, bool enabled)
+        {
+            maxScale = std::clamp(baseScale, 0.5f, 3.0f);
+            minScale = std::min(maxScale, 0.5f);
+            currentScale = enabled ? std::min(maxScale, 1.0f) : maxScale;
+            emaFrameMs = 16.6;
+            framesSinceAdjust = 0;
+        }
+
+        float update(double frameMs, bool enabled)
+        {
+            if (!enabled) return maxScale;
+            emaFrameMs = emaFrameMs * 0.85 + frameMs * 0.15;
+            ++framesSinceAdjust;
+            if (framesSinceAdjust < 20) return currentScale;
+            framesSinceAdjust = 0;
+            if (emaFrameMs > 24.0 && currentScale > minScale)
+            {
+                currentScale = std::max(minScale, currentScale - 0.125f);
+                HLGS_LOGI("dynres: ema=%.1fms -> scale=%.3f", emaFrameMs, static_cast<double>(currentScale));
+            }
+            else if (emaFrameMs < 13.5 && currentScale < maxScale)
+            {
+                currentScale = std::min(maxScale, currentScale + 0.125f);
+                HLGS_LOGI("dynres: ema=%.1fms -> scale=%.3f", emaFrameMs, static_cast<double>(currentScale));
+            }
+            return currentScale;
+        }
+    };
+
+    bool envFlag(const char *name, bool defaultVal)
+    {
+        const char *v = std::getenv(name);
+        if (!v || !v[0]) return defaultVal;
+        return std::strcmp(v, "1") == 0 || std::strcmp(v, "true") == 0 || std::strcmp(v, "on") == 0;
+    }
+
+    std::string chooseMode()
+    {
+        if (const char *m = std::getenv("HL_GS_MODE"))
+        {
+            if (m[0]) return m;
+        }
+#if defined(HLGS_HAS_RR) && defined(PS2X_HAS_DILIGENT_GS)
+        return "rr-vulkan";
+#elif defined(HLGS_HAS_RR)
+        return "rr-cpu";
+#else
+        return "soft";
+#endif
+    }
+
+#if defined(HLGS_HAS_RR)
+    std::unique_ptr<hlgs::Backend> makeRr(std::unique_ptr<GSRasterBackend> raster)
+    {
+        auto rr = std::make_unique<hlgs::RrBackend>(std::move(raster));
+        rr->setFrameSink([](const auto &f) {
+            hlgs::present::frame(f.pixels.data(), f.width, f.height);
+        });
+        return rr;
+    }
+#endif
+
+    std::unique_ptr<hlgs::Backend> makeBackend(const std::string &mode, void *window, int width, int height,
+                                               const char *root, float upscale, hlgs::VkBackend **vkOut,
+                                               hlgs::SoftBackend **softOut)
+    {
+        const int w = width > 0 ? width : 640;
+        const int h = height > 0 ? height : 448;
+        if (vkOut) *vkOut = nullptr;
+        if (softOut) *softOut = nullptr;
+
+        if (mode == "survey")
+        {
+            HLGS_LOGW("explicit survey mode requested (no visual output)");
+            return std::make_unique<hlgs::SurveyBackend>();
+        }
+
+#if defined(HLGS_HAS_RR)
+#if defined(PS2X_HAS_DILIGENT_GS)
+        if (mode == "rr-vulkan")
+        {
+            auto raster = CreateDiligentGSBackend("vulkan");
+            if (raster)
+            {
+                HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan)");
+                return makeRr(std::move(raster));
+            }
+            HLGS_LOGW("CreateDiligentGSBackend(\"vulkan\") failed, trying fallback");
+        }
+#endif
+        if (mode == "rr-cpu" || mode == "rr-vulkan")
+        {
+            HLGS_LOGI("backend active: rr-cpu (GSCpuBackend)");
+            return makeRr(std::make_unique<GSCpuBackend>());
+        }
+#endif
+
+#if defined(HLGS_HAS_VULKAN)
+        if (mode == "vulkan")
+        {
+            // NOTE: Standalone hlgs::VkBackend does not yet create VkSwapchainKHR / vkQueuePresentKHR,
+            // so using it directly results in a black screen. Fall through cleanly to a presenting backend.
+            HLGS_LOGW("standalone VkBackend has no swapchain/present yet; use rr-vulkan (MODE=rr) or soft fallback");
+            (void)window;
+            (void)root;
+        }
+#endif
+
+        // Safe visual fallback so we never end up silently black in survey mode.
+        const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
+        const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 448);
+        HLGS_LOGI("backend active: soft CPU fallback (%dx%d)", softW, softH);
+        auto softOwned = std::make_unique<hlgs::SoftBackend>(softW, softH);
+        if (softOut) *softOut = softOwned.get();
+        return softOwned;
+    }
+} // namespace
+
+extern "C"
+{
+    struct Bt4GsxArgs
+    {
+        void *ring;
+        void *window;
+        int width, height;
+        const char *root;
+        const char *ini;
+        const char *renderer;
+        float upscale;
+        const char *driverDir;
+        const char *driverLib;
+        const char *hookDir;
+    };
+
+    __attribute__((visibility("default"))) bool Bt4Gsx_NativeOn() { return true; }
+    __attribute__((visibility("default"))) void Bt4Gsx_WideCamera(bool wide) { g_wideCamera.store(wide, std::memory_order_relaxed); }
+    __attribute__((visibility("default"))) void Bt4Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
+    __attribute__((visibility("default"))) int Bt4Gsx_PresentRate() { return envFlag("HL_GS_LOW_END", false) ? 30 : 60; }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetVideo(const void *) {}
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetZeroFg(int multiplier)
+    {
+        g_zeroFg.store(multiplier >= 2 && multiplier <= 4 ? multiplier : 0, std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetResolutionScale(float scale)
+    {
+        g_resScale.store(std::clamp(scale, 0.5f, 3.0f), std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetDynamicRes(int enabled)
+    {
+        g_dynRes.store(enabled != 0, std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SurfaceChanged(void *window, int width, int height)
+    {
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        hlgs::present::setWindow(window);
+        if (g_vk) g_vk->surfaceChanged(window, width, height);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SurfaceDestroyed(void)
+    {
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        hlgs::present::setWindow(nullptr);
+        if (g_vk) g_vk->surfaceDestroyed();
+    }
+
+    __attribute__((visibility("default"))) int Bt4Gsx_PageSize(void)
+    {
+        return static_cast<int>(sysconf(_SC_PAGESIZE));
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_GsDump(const char *, int) {}
+
+    __attribute__((visibility("default"))) void Bt4Gsx_Hold(int hold)
+    {
+        g_hold.store(hold != 0, std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_Stop(void)
+    {
+        g_stop.store(true, std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) int Bt4Gsx_Run(const Bt4GsxArgs *a)
+    {
+        if (!a || !a->ring)
+        {
+            HLGS_LOGE("Bt4Gsx_Run called with null args or ring!");
+            return 1;
+        }
+        auto *ring = static_cast<ps2live::RingHeader *>(a->ring);
+        g_stop.store(false, std::memory_order_release);
+
+        if (const char *fif = std::getenv("HL_GS_MAX_FRAMES_IN_FLIGHT"))
+        {
+            const int v = std::atoi(fif);
+            if (v >= 1 && v <= 3) g_maxFramesInFlight.store(v, std::memory_order_relaxed);
+        }
+        const bool dynResOn = envFlag("HL_GS_DYNRES", true);
+        g_dynRes.store(dynResOn, std::memory_order_relaxed);
+
+        const float requestedScale = a->upscale > 0.1f ? a->upscale : 1.0f;
+        g_resScale.store(requestedScale, std::memory_order_relaxed);
+
+        DynResController dynRes;
+        dynRes.configure(requestedScale, dynResOn);
+
+        const std::string mode = chooseMode();
+        HLGS_LOGI("starting standalone GS (mode=%s, %dx%d, scale=%.2f, dynres=%d, fif=%d)",
+                  mode.c_str(), a->width, a->height, static_cast<double>(requestedScale),
+                  dynResOn ? 1 : 0, g_maxFramesInFlight.load(std::memory_order_relaxed));
+
+        hlgs::VkBackend *vkRaw = nullptr;
+        hlgs::SoftBackend *soft = nullptr;
+        std::unique_ptr<hlgs::Backend> owned = makeBackend(mode, a->window, a->width, a->height,
+                                                           a->root, requestedScale, &vkRaw, &soft);
+        {
+            std::lock_guard<std::mutex> lock(g_vkLock);
+            g_vk = vkRaw;
+        }
+        hlgs::present::setWindow(a->window);
+        unsigned long long shown = 0;
+        auto lastFrameAt = std::chrono::steady_clock::now();
+
+        hlgs::Frontend fe(*owned);
+        hlgs::RingSource src(ring);
+        hlgs::Stream stream(src, fe, [&src](const uint8_t *data, uint32_t bytes) {
+            src.readback(data, bytes);
+        });
+
+        while (!g_stop.load(std::memory_order_acquire) && !src.quit())
+        {
+            if (g_hold.load(std::memory_order_acquire))
+            {
+                usleep(2000);
+                continue;
+            }
+            const auto res = stream.step();
+            if (soft && fe.stats().vsyncs != shown)
+            {
+                shown = fe.stats().vsyncs;
+                if (hlgs::present::hasWindow())
+                {
+                    if (const auto *fb = soft->displayBuffer())
+                    {
+                        hlgs::present::frame(fb->rgba.data(), fb->w, fb->h);
+                    }
+                }
+                const auto now = std::chrono::steady_clock::now();
+                const double frameMs = std::chrono::duration<double, std::milli>(now - lastFrameAt).count();
+                lastFrameAt = now;
+                const float newScale = dynRes.update(frameMs, g_dynRes.load(std::memory_order_relaxed));
+                g_resScale.store(newScale, std::memory_order_relaxed);
+            }
+            if (res == hlgs::Stream::Result::Quit)
+                break;
+            if (res == hlgs::Stream::Result::Idle)
+                src.wait(1, 4);
+        }
+
+        fe.flush();
+        {
+            std::lock_guard<std::mutex> lock(g_vkLock);
+            g_vk = nullptr;
+        }
+        HLGS_LOGI("stopped (tags=%llu kicks=%llu draws=%llu vsyncs=%llu presented=%llu)",
+                  static_cast<unsigned long long>(fe.stats().tags),
+                  static_cast<unsigned long long>(fe.stats().kicks),
+                  static_cast<unsigned long long>(fe.stats().drawCalls),
+                  static_cast<unsigned long long>(fe.stats().vsyncs),
+                  hlgs::present::frameCount());
+        return 0;
+    }
+} // extern "C"

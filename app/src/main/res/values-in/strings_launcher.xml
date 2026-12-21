@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's navigation and its pages (More, Cheats, Debug, the screen and renderer settings). -->
+<resources>
+    <string name="ln_nav_online">Online</string>
+    <string name="ln_nav_more">Lainnya</string>
+    <string name="ln_nav_cheats">Cheat</string>
+    <string name="ln_back">Kembali</string>
+
+    <string name="ln_more_sub">Tekstur, mod, driver, cheat, debug, dan tentang</string>
+    <string name="ln_more_textures">Paket tekstur dalam format PCSX2</string>
+    <string name="ln_more_mods">Mod dari ISO-nya, di atas game dasar</string>
+    <string name="ln_more_drivers">Driver Vulkan kustom untuk GPU Adreno (Turnip)</string>
+    <string name="ln_more_cheats">Lewati opening, buka semuanya</string>
+    <string name="ln_more_debug">Perangkat, performa, penghitung FPS, log, dan opsi eksperimental</string>
+    <string name="ln_more_about">Versi, pembaruan, changelog, dan folder game</string>
+
+    <string name="update_whats_new">Yang baru di v%1$s</string>
+    <string name="update_changelog_btn">Lihat changelog</string>
+    <string name="update_changelog_empty">Lihat changelog lengkap di GitHub.</string>
+    <string name="update_older_apk">APK ini lebih lama dari versi yang Anda pasang (%1$s).</string>
+    <string name="update_sig_mismatch">APK ini memiliki tanda tangan berbeda dan tidak dapat dipasang di atas aplikasi saat ini.</string>
+    <string name="about_version_build">NSUN5 %1$s (build %2$d)</string>
+
+    <string name="ln_cheat_opening">Opening</string>
+    <string name="ln_cheat_roster">Karakter</string>
+    <string name="ln_cheats_sub">Berlaku saat game dijalankan berikutnya</string>
+    <string name="ln_skip_intro_text">Logo dan tiga film pembuka dilewati: START ditekan untuk Anda sampai layar judul. Pilihan bahasa tetap menunggu Anda.</string>
+    <string name="ln_unlock_text">Selama ini aktif, setiap karakter dan link terbuka di Free Battle.</string>
+    <string name="ln_unlock_q_text">Jika Anda menyimpan di dalam game saat ini aktif, pembukaan ditulis ke memory card dan tetap ada walaupun dimatikan; aplikasi tidak dapat membatalkannya. Ekspor save Anda terlebih dahulu (Pengaturan, Memory card) jika ingin menyimpan progres saat ini.</string>
+    <string name="ln_cheats_how">Kedua opsi dibaca saat game dimulai: ubah sebelum menekan Main.\n\nCheat PCSX2 (.pnach) tidak berlaku: NSUN5 menjalankan kode game hasil kompilasi ulang, bukan di emulator.</string>
+
+    <string name="ln_debug_options">Opsi uji coba</string>
+    <string name="ln_meter">Penghitung FPS</string>
+    <string name="ln_meter_off">Mati</string>
+    <string name="ln_meter_time">FPS dan waktu</string>
+    <string name="ln_meter_full">Lengkap</string>
+    <string name="ln_meter_text">Di pojok kanan atas game. Waktu: waktu tiap gambar dan yang terburuk. Lengkap: juga waktu EE, VU1, GS, dan IOP.</string>
+
+    <string name="ln_screen">Layar</string>
+    <string name="ln_orientation_text">Cara game ditampilkan. Potret menjaga gambar 4:3 selebar layar; Otomatis mengikuti cara perangkat dipegang dan menghormati kunci rotasi Android. Beberapa konsol genggam menjaga layarnya tetap lanskap apa pun pilihannya.</string>
+    <string name="ln_renderer_text">Vulkan adalah bawaan dan yang diuji di setiap perangkat. OpenGL ES untuk GPU yang driver Vulkan-nya gagal; jika game tidak terbuka dengannya, kembali ke Vulkan.</string>
+
+    <string name="ln_online_soon">Permainan online segera hadir di halaman ini.</string>
+</resources>

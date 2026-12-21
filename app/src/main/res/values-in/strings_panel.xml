@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The game menu (engine/GamePanel.kt) -->
+<resources>
+    <string name="gp_tab_graphics">Grafis</string>
+    <string name="gp_tab_controls">Kontrol</string>
+    <string name="gp_tab_layout">Tata letak</string>
+    <string name="gp_resolution_hint">448 garis PS2 dikali faktornya: 8x melampaui 4K. Berlaku saat game dibuka berikutnya.</string>
+    <string name="gp_filter_hint">Bilinear tajam dan CAS membuat 2D lebih tajam; FXAA menghaluskan tepi 3D.</string>
+    <string name="gp_shape">Bentuk layar</string>
+    <string name="gp_fps">Frame per detik</string>
+    <string name="gp_fps_hint">50 adalah kecepatan asli game (25 gambar per detik, PAL). 60, 90, dan 120 digambar di antaranya, dalam pertarungan dan kampanye; menu tetap pada kecepatan game. Layar ini menampilkan hingga %1$.0f Hz: di atas itu gambar tambahan tidak terlihat, tetapi perangkat tetap menggambarnya (berguna untuk mengukur).</string>
+    <string name="gp_counter">Penghitung (debug)</string>
+    <string name="gp_fight">Pertarungan</string>
+    <string name="gp_tip_attack">Serang. Ketukan beruntun membuat kombo; dengan arah, jurus lain.</string>
+    <string name="gp_tip_jump">Lompat. Dua ketukan: lompat ganda.</string>
+    <string name="gp_tip_chakra">Chakra. Tahan untuk mengisi bar biru.</string>
+    <string name="gp_tip_item">Item: melempar item yang dipilih.</string>
+    <string name="gp_tip_guard">Tangkis: tahan untuk menahan serangan.</string>
+    <string name="gp_tip_items">Ganti item yang dipilih.</string>
+    <string name="gp_tip_awaken">Kebangkitan: saat nyawa rendah, beberapa karakter bertransformasi.</string>
+    <string name="gp_tip_jutsu">Jutsu: △ lalu ○, dalam satu ketukan (memakai chakra).</string>
+    <string name="gp_tip_ougi">Jutsu pamungkas (Ougi): △ △ ○ dalam satu ketukan, dari jarak dekat: serangan ○ harus kena agar film dimulai. Dalam filmnya, ketuk tombol yang diminta game.</string>
+    <string name="gp_assists">Bantuan sentuh</string>
+    <string name="gp_special_one_hint">Satu ketukan tombol spesial melakukan Jutsu atau Ougi sesuai chakra, dan menjawab tombol yang diminta game di layar.</string>
+    <string name="gp_mash">Benturan dan adegan tekan-berulang: setiap ketukan bernilai</string>
+    <string name="gp_mash_hint" formatted="false">Pada 200%, setiap ketukan dihitung sebagai dua tekanan.</string>
+    <string name="gp_campaign">Kampanye</string>
+    <string name="gp_tip_stick">Stick: letakkan jari Anda di mana saja pada separuh kiri.</string>
+    <string name="gp_tip_select">SELECT game, di bagian atas layar.</string>
+    <string name="gp_menus">Menu</string>
+    <string name="gp_tip_tap">Ketuk: ✕ (OK).</string>
+    <string name="gp_tip_slide">Geser: memindahkan kursor. Tahan di ujung untuk mengulang.</string>
+    <string name="gp_tip_hold">Tahan diam: ○.</string>
+    <string name="gp_tip_two">Ketuk dua jari: △ (kembali).</string>
+    <string name="gp_tip_two_slide">Dua jari menggeser ke samping: L1 / R1.</string>
+    <string name="gp_tip_two_hold">Dua jari ditahan: □.</string>
+    <string name="gp_tip_three">Tiga jari: START (START juga ada di atas).</string>
+    <string name="gp_controls_hint">Controller fisik berfungsi berdampingan: selama dipakai, tombol di layar tersembunyi sampai layar disentuh lagi.</string>
+    <string name="gp_touch_mode">Tombol di layar</string>
+    <string name="gp_touch_auto">Otomatis</string>
+    <string name="gp_touch_always">Selalu</string>
+    <string name="gp_touch_mode_hint">Otomatis: tombol dalam pertarungan, kampanye, dan menu; tersembunyi selama controller fisik dipakai.</string>
+    <string name="gp_style">Gaya</string>
+    <string name="gp_style_ink">Tinta</string>
+    <string name="gp_style_glass">Kaca</string>
+    <string name="gp_opacity">Opasitas</string>
+    <string name="gp_size">Ukuran</string>
+    <string name="gp_touch_more">Sentuh</string>
+    <string name="gp_float_stick">Stick mengambang</string>
+    <string name="gp_haptics">Getar</string>
+    <string name="gp_edit_layout">Pindah dan ubah ukuran tombol</string>
+    <string name="on">Aktif</string>
+    <string name="gp_tip_sp_up">↑ ↑ lalu ○ dalam satu sentuhan (tombol Spesial 1).</string>
+    <string name="gp_tip_sp_down">↓ ↓ lalu ○ dalam satu sentuhan (tombol Spesial 2).</string>
+    <string name="gp_tip_menu_pad">D-pad untuk bergerak, ✕ untuk konfirmasi, ○ untuk kembali, △ dan □ sesuai kata layar; START di atas.</string>
+</resources>
