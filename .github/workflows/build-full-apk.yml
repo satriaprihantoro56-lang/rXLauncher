@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ffmpeg-arm64
-          key: ffmpeg-7.1-android-arm64-v8a-v1
+          key: ffmpeg-7.1-android-arm64-v8a-v2
 
       - name: Build minimal static FFmpeg (arm64-v8a)
         if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
@@ -66,7 +66,7 @@ jobs:
             --ar="$TC/bin/llvm-ar" --ranlib="$TC/bin/llvm-ranlib" \
             --strip="$TC/bin/llvm-strip" --nm="$TC/bin/llvm-nm" \
             --sysroot="$TC/sysroot" \
-            --enable-static --disable-shared \
+            --enable-static --disable-shared --disable-asm \
             --disable-programs --disable-doc --disable-network \
             --disable-avdevice --disable-avfilter --disable-postproc \
             --enable-pic --extra-cflags="-O2 -fPIC"
