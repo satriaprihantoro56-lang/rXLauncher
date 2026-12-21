@@ -1,6 +1,14 @@
 #include "hlgs_rr_backend.h"
 #include "hlgs_regs.h"
 #include <algorithm>
+#include <chrono>
+#if defined(__ANDROID__)
+#include <android/log.h>
+#define RR_LOGI(...) __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__)
+#else
+#include <cstdio>
+#define RR_LOGI(...) do { std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
+#endif
 
 namespace hlgs
 {
@@ -142,8 +150,16 @@ namespace hlgs
     RrBackend::RrBackend(std::unique_ptr<GSRasterBackend> raster)
         : m_raster(std::move(raster)), m_vram(kVramBytes, 0)
     {
+        auto t0 = std::chrono::steady_clock::now();
+        RR_LOGI("rr: calling Initialize(%u bytes)...", kVramBytes);
         m_raster->Initialize(m_vram.data(), kVramBytes);
+        auto t1 = std::chrono::steady_clock::now();
+        RR_LOGI("rr: Initialize done in %.1f ms; calling Reset()...",
+                std::chrono::duration<double, std::milli>(t1 - t0).count());
         m_raster->Reset();
+        auto t2 = std::chrono::steady_clock::now();
+        RR_LOGI("rr: Reset done in %.1f ms",
+                std::chrono::duration<double, std::milli>(t2 - t1).count());
     }
 
     RrBackend::~RrBackend()
@@ -195,6 +211,15 @@ namespace hlgs
         rq.contextFrames[0] = m_lastFrames[0];
         rq.contextFrames[1] = m_lastFrames[1];
         PresentationFrame f = m_raster->Present(rq);
+        if (m_vsyncTick <= 5 || m_vsyncTick % 60 == 0)
+        {
+            RR_LOGI("rr: vsync #%llu prims=%llu pending=%d valid=%d %dx%d",
+                    static_cast<unsigned long long>(m_vsyncTick),
+                    static_cast<unsigned long long>(m_prims),
+                    f.pending ? 1 : 0,
+                    static_cast<bool>(f) ? 1 : 0,
+                    f.width, f.height);
+        }
         if (f.pending) return;                       // ainda sem imagem nova: a tela mantém a anterior
         if (m_sink && static_cast<bool>(f)) m_sink(f);
         m_last = std::move(f);

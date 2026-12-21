@@ -288,6 +288,7 @@ extern "C"
                   mode.c_str(), a->width, a->height, static_cast<double>(requestedScale),
                   dynResOn ? 1 : 0, g_maxFramesInFlight.load(std::memory_order_relaxed));
 
+        hlgs::present::setWindow(a->window);
         hlgs::VkBackend *vkRaw = nullptr;
         hlgs::SoftBackend *soft = nullptr;
         std::unique_ptr<hlgs::Backend> owned = makeBackend(mode, a->window, a->width, a->height,
@@ -296,7 +297,7 @@ extern "C"
             std::lock_guard<std::mutex> lock(g_vkLock);
             g_vk = vkRaw;
         }
-        hlgs::present::setWindow(a->window);
+        HLGS_LOGI("entering GS ring stream loop");
         unsigned long long shown = 0;
         auto lastFrameAt = std::chrono::steady_clock::now();
 
