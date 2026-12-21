@@ -1091,16 +1091,6 @@ internal object GameHubDialog {
             }.start()
         }
 
-        fun bloatSection(list: LinearLayout) {
-            val g1 = cardPad()
-            toggleBlock(g1, act.t("RAM Boost Otomatis", "Auto RAM Boost"),
-                act.t("Saat masuk game, hentikan app yang memakan RAM di belakang layar.",
-                    "On launch, stop apps eating RAM in the background."),
-                pref.getBoolean(GameCfg.key(pkg, "ram"), false), false
-            ) { pref.edit().putBoolean(GameCfg.key(pkg, "ram"), it).apply() }
-            list.addView(g1)
-        }
-
         fun gapLp(b: Float): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(b) }
 
         fun panelHead(title: String, sub: String?): LinearLayout = LinearLayout(act).apply {
@@ -1140,6 +1130,16 @@ internal object GameHubDialog {
             }
             Fx.pressFlat(box)
             grp.addView(box, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        fun bloatSection(list: LinearLayout) {
+            val g1 = cardPad()
+            toggleBlock(g1, act.t("RAM Boost Otomatis", "Auto RAM Boost"),
+                act.t("Saat masuk game, hentikan app yang memakan RAM di belakang layar.",
+                    "On launch, stop apps eating RAM in the background."),
+                pref.getBoolean(GameCfg.key(pkg, "ram"), false), false
+            ) { pref.edit().putBoolean(GameCfg.key(pkg, "ram"), it).apply() }
+            list.addView(g1)
         }
 
         fun tabSettings(rerender: () -> Unit): View {
