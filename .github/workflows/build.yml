@@ -52,7 +52,7 @@ jobs:
 
       - name: Cache static FFmpeg arm64-v8a
         id: cache-ffmpeg
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/ffmpeg-arm64
           key: ffmpeg-7.1-android-arm64-v8a-v2
@@ -79,19 +79,33 @@ jobs:
             --enable-pic --extra-cflags="-O2 -fPIC"
           make -j"$(nproc)" && make install
 
+      - name: Save FFmpeg cache
+        if: steps.cache-ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-arm64
+          key: ffmpeg-7.1-android-arm64-v8a-v2
+
       - name: Clone ARMSX2 (SPU2 + fmt headers)
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/ARMSX2/ARMSX2.git "$RUNNER_TEMP/ARMSX2"
           git -C "$RUNNER_TEMP/ARMSX2" sparse-checkout set pcsx2 common 3rdparty/fmt
 
       - name: Cache rr-engine (PotatoRecomp DiligentCore Vulkan)
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: build/rr-engine
           key: rr-engine-${{ hashFiles('tools/rr_engine.sh') }}
 
       - name: Prepare rr-engine (DiligentCore Vulkan)
         run: bash tools/rr_engine.sh
+
+      - name: Save rr-engine cache
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: build/rr-engine
+          key: rr-engine-${{ hashFiles('tools/rr_engine.sh') }}
 
       - name: Generate C++ game code with PS2Recomp
         run: |
@@ -184,7 +198,23 @@ jobs:
           namespace hl_nominum_vu1 { void setup() { std::fprintf(stderr, "[nvu1] stubbed (PS2Recomp VU1/VIF1)\n"); } }
           STUBEOF
 
+      - name: Install ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+
+      - name: Restore compile cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-nsun5-${{ github.run_id }}
+          restore-keys: ccache-nsun5-
+
       - name: Build unified libnsun5port.so (engine + DiligentCore Vulkan renderer)
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_MAXSIZE: 3G
+          CCACHE_COMPILERCHECK: content
         run: |
           export PS2R="$PWD/build/PS2Recomp"
           export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
@@ -192,6 +222,13 @@ jobs:
           export HL_NOMINUM_DIR="$RUNNER_TEMP/nominum_stub"
           bash recomp/android/build_nsun5port.sh
           ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - name: Save compile cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-nsun5-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-java@v4
         with:

@@ -43,6 +43,8 @@
 #if __has_include("runtime/gs/gs_diligent_backend.h")
 #include "runtime/gs/gs_diligent_backend.h"
 #endif
+// Deklarasi ada di gs_backend.h milik rr-engine, tetapi target un5 memakai gs_backend.h PS2Recomp lebih dulu.
+std::unique_ptr<GSRasterBackend> CreateDiligentGSBackend(const char *api);
 #endif
 #endif
 
