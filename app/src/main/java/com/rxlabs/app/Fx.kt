@@ -24,15 +24,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Animasi bergaya iOS ProMotion 120Hz.
- * - Interpolator pegas analitik (critically damped / underdamped) menggantikan kurva bezier.
- * - Sentuhan: skala pegas fisika yang tetap tertekan selama ditahan, glow radial yang tumbuh dari
- *   titik sentuh dan mengikuti jari, serta kemiringan 3D halus. Dilepas -> memantul balik.
- */
 internal object Fx {
 
-    /** Pegas analitik untuk t di 0..1. zeta=1 tanpa overshoot, zeta<1 memantul sedikit. */
     class Spring(private val zeta: Float, private val settle: Float = 8f) : Interpolator {
         private val wn: Float = if (zeta >= 1f) settle else settle / zeta
         private val wd: Float = if (zeta >= 1f) 0f else wn * sqrt(1f - zeta * zeta)
@@ -53,10 +46,6 @@ internal object Fx {
     @JvmField val IOS_MODAL: Interpolator = Spring(1f, 7f)
     @JvmField val IOS_EXIT: Interpolator = PathInterpolator(0.36f, 0f, 0.8f, 0.2f)
     @JvmField val IOS_BOUNCE: Interpolator = Spring(0.62f, 7.5f)
-
-    // ---------------------------------------------------------------------------------------
-    //  Refresh rate: kunci mode tertinggi di resolusi yang sama (120Hz+)
-    // ---------------------------------------------------------------------------------------
 
     @JvmStatic
     fun boostRefreshRate(w: Window?) {
@@ -90,7 +79,7 @@ internal object Fx {
                 if (best != null) {
                     lp.preferredDisplayModeId = best.modeId
                     lp.preferredRefreshRate = best.refreshRate
-                    // Cegah panel LTPO turun ke 60/90Hz saat animasi berjalan
+
                     try { lp.javaClass.getField("preferredMinDisplayRefreshRate").setFloat(lp, best.refreshRate) } catch (_: Throwable) {}
                 }
             }
@@ -98,10 +87,6 @@ internal object Fx {
         } catch (_: Throwable) {
         }
     }
-
-    // ---------------------------------------------------------------------------------------
-    //  Animasi masuk / keluar
-    // ---------------------------------------------------------------------------------------
 
     @JvmStatic
     fun `in`(v: View?, delay: Int) {
@@ -139,8 +124,6 @@ internal object Fx {
         v.animate().alpha(to).scaleX(1f).scaleY(1f).setStartDelay(delay.toLong()).setDuration(420)
             .setInterpolator(IOS_BOUNCE).withLayer().start()
     }
-
-
 
     @JvmStatic
     fun sheetIn(v: View?) {
@@ -201,11 +184,6 @@ internal object Fx {
         vg.layoutTransition = lt
     }
 
-    // ---------------------------------------------------------------------------------------
-    //  Sentuhan: pegas fisika + glow area sentuh + tahan (hold)
-    // ---------------------------------------------------------------------------------------
-
-    /** Satu pegas skalar dengan sisa kecepatan (retarget tidak patah). */
     internal class Spr(var x: Float, var target: Float, private var k: Float, private var zeta: Float) {
         var v = 0f
         fun tune(newK: Float, newZeta: Float) {
@@ -232,18 +210,25 @@ internal object Fx {
         }
     }
 
-    /** Cahaya radial yang tumbuh dari titik sentuh, terpotong ke bentuk tombol. */
     private class TouchGlow : Drawable() {
         var gx = 0f
         var gy = 0f
-        var prog = 0f   // 0..1 jari-jari tumbuh
-        var amp = 0f    // 0..1+ kekuatan cahaya
+        var prog = 0f
+        var amp = 0f
         var corner = 0f
+        var resDensity = 1f
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val base = Paint(Paint.ANTI_ALIAS_FLAG)
         private val m = Matrix()
         private val clip = Path()
         private val rf = RectF()
+        private val rimP = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val rimShader = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0x88FFFFFF.toInt(), 0x00FFFFFF),
+            floatArrayOf(0f, 0.4f, 1f),
+            Shader.TileMode.CLAMP
+        )
         private val shader = RadialGradient(
             0f, 0f, 1f,
             intArrayOf(0x66FFFFFF, 0x30FFFFFF, 0x0FFFFFFF, 0x00FFFFFF),
@@ -275,6 +260,18 @@ internal object Fx {
             p.alpha = (min(1f, amp) * 255f).toInt()
             c.drawRect(rf, p)
             c.restore()
+            val sw = max(1.5f, resDensity * 1.6f)
+            val inset = sw / 2f
+            rimP.strokeWidth = sw
+            m.reset()
+            m.setScale(rad * 0.9f, rad * 0.9f)
+            m.postTranslate(gx, gy)
+            rimShader.setLocalMatrix(m)
+            rimP.shader = rimShader
+            rimP.alpha = (min(1f, amp) * 235f).toInt()
+            rf.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
+            val cr = max(0f, corner - inset)
+            c.drawRoundRect(rf, cr, cr, rimP)
         }
 
         override fun setAlpha(a: Int) {}
@@ -309,8 +306,8 @@ internal object Fx {
             if (down) {
                 held = true
                 if (!flat) {
-                    sc.target = 0.93f
-                    sc.tune(520f, 0.9f)
+                    sc.target = 0.925f
+                    sc.tune(460f, 0.72f)
                 }
                 glowA.target = 1.35f
                 try {
@@ -345,6 +342,7 @@ internal object Fx {
             }
             glow.setBounds(0, 0, v.width, v.height)
             glow.corner = corner()
+            glow.resDensity = d
         }
 
         private fun kick() {
@@ -435,7 +433,7 @@ internal object Fx {
                     v.removeCallbacks(holdRun)
                     if (e.actionMasked == MotionEvent.ACTION_UP && inside(x, e)) Sfx.click()
                     down = false
-                    sc.tune(430f, 0.52f) // pantulan balik halus ala iOS
+                    sc.tune(430f, 0.52f)
                     sc.target = rest()
                     glowA.target = 0f
                     tx.target = 0f
@@ -452,7 +450,6 @@ internal object Fx {
         v.setOnTouchListener(Press(v, 1f, false))
     }
 
-    /** Hanya glow area sentuh (tanpa skala/miring): untuk baris dalam kartu. */
     @JvmStatic
     fun pressFlat(v: View) {
         v.setOnTouchListener(Press(v, 1f, false, true))

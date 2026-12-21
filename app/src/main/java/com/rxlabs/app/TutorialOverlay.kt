@@ -17,13 +17,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * Tutorial spotlight interaktif step-by-step:
- * - Seluruh layar selain target diredupkan abu-abu gelap.
- * - Target yang sedang diajarkan menyala terang (cutout) dengan cincin berdenyut halus.
- * - Kartu panduan memiliki panah penunjuk yang tepat mengarah ke tombol target.
- * - Pengguna bisa mengetuk tombol yang disorot langsung ATAU menekan tombol Lanjut.
- */
 internal object TutorialOverlay {
 
     data class Step(
@@ -74,9 +67,6 @@ internal object TutorialOverlay {
         val spot = SpotlightView(act, host, dens)
         layer.addView(spot, FrameLayout.LayoutParams(-1, -1))
 
-
-
-        // Panah segitiga kecil yang mengarah langsung ke tombol yang disorot
         val arrowView = ArrowView(act, dens)
         layer.addView(arrowView, FrameLayout.LayoutParams(dp * 18, dp * 10, Gravity.TOP or Gravity.START))
 
@@ -169,7 +159,6 @@ internal object TutorialOverlay {
                 card.translationX = clampedTx
             }
 
-            // Letakkan panah segitiga tepat menghadap tengah target
             val alp = arrowView.layoutParams as FrameLayout.LayoutParams
             alp.leftMargin = (r.centerX() - dp * 9).roundToInt().coerceIn(dp * 16, hostW - dp * 34)
             alp.topMargin = if (below) cardTop - dp * 9 else cardTop + card.height - dp * 1
@@ -231,7 +220,6 @@ internal object TutorialOverlay {
             }
         }
 
-        // Ketuk langsung di area tombol yang menyala juga memajukan tutorial
         spot.onHoleTap = { advance() }
         ok.setOnClickListener { advance() }
         Fx.press(ok, 0.95f)
@@ -359,7 +347,6 @@ internal object TutorialOverlay {
             c.drawRoundRect(hole, rad, rad, clear)
             c.drawRoundRect(hole, rad, rad, ring)
 
-            // Cincin denyut lembut di sekeliling tombol yang menyala
             val t = (System.nanoTime() / 1_000_000_000.0)
             pulsePhase = ((sin(t * 3.2) + 1.0) * 0.5).toFloat()
             val expand = dens * (3f + pulsePhase * 8f)

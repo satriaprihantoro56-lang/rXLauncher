@@ -2,6 +2,7 @@ package com.rxlabs.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Environment
 import android.util.Log
 import top.niunaijun.blackbox.BlackBoxCore
@@ -9,6 +10,7 @@ import top.niunaijun.blackbox.app.configuration.ClientConfiguration
 import top.niunaijun.blackbox.core.env.BEnvironment
 import top.niunaijun.blackbox.fake.frameworks.BActivityManager
 import top.niunaijun.blackbox.fake.frameworks.BPackageManager
+import top.niunaijun.blackbox.fake.frameworks.BUserManager
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -76,6 +78,9 @@ internal object VBox {
     fun isAvailable(): Boolean = attached
 
     @JvmStatic
+    fun isHostTested(): Boolean = Build.VERSION.SDK_INT <= 34
+
+    @JvmStatic
     @Synchronized
     fun attach(base: Context?) {
         if (base != null) appCtx = base.applicationContext
@@ -96,13 +101,15 @@ internal object VBox {
             }
             attached = true
             log("attach OK (host=${base.packageName}, root=${virtualRoot().absolutePath})")
+            if (!isHostTested()) {
+                log("WARNING: Android API ${Build.VERSION.SDK_INT} belum teruji untuk engine virtual; jika game crash, matikan mode virtual untuk game itu")
+            }
         } catch (t: Throwable) {
             attached = false
             log("attach FAILED", t)
         }
     }
 
-    /** "sdcard" virtual game = /sdcard/rXLauncher, jadi data game ada di rXLauncher/Android/data/<pkg game>/. */
     private fun safeStorageRoot(): File = try {
         Environment.getExternalStorageDirectory()
     } catch (_: Throwable) {
@@ -122,7 +129,6 @@ internal object VBox {
     private fun legacyVirtualRoot(base: Context): File =
         File(safeStorageRoot(), "Android/data/${base.packageName}/blackbox")
 
-    /** Arahkan root eksternal BlackBox ke virtualRoot() (default bawaan: Android/data/<paket>/blackbox). */
     private fun relocateVirtualRoot() {
         try {
             val neu = virtualRoot()
@@ -315,6 +321,18 @@ internal object VBox {
         }
     }
 
+    private fun hostVersion(pkg: String): Long = try {
+        appCtx?.packageManager?.getPackageInfo(pkg, 0)?.longVersionCode ?: -1L
+    } catch (_: Throwable) {
+        -1L
+    }
+
+    private fun virtualVersion(pkg: String): Long = try {
+        BPackageManager.get().getPackageInfo(pkg, 0, 0)?.longVersionCode ?: -1L
+    } catch (_: Throwable) {
+        -1L
+    }
+
     @JvmStatic
     fun ensureInstalled(pkg: String): Boolean {
         if (!isAvailable()) {
@@ -324,11 +342,16 @@ internal object VBox {
         return try {
             ensureServices()
             val core = BlackBoxCore.get()
-            if (!core.isInstalled(pkg, 0)) {
+            val installed = core.isInstalled(pkg, 0)
+            val hostVer = hostVersion(pkg)
+            val virtVer = if (installed) virtualVersion(pkg) else -1L
+            val stale = installed && hostVer > 0 && virtVer > 0 && hostVer > virtVer
+            if (stale) log("ensureInstalled($pkg): salinan virtual usang ($virtVer < $hostVer), perbarui")
+            if (!installed || stale) {
                 val res = core.installPackageAsUser(pkg, 0)
                 val ok = res != null && res.success
                 log("installPackageAsUser($pkg): ok=$ok msg=${res?.msg}")
-                ok
+                ok || (stale && core.isInstalled(pkg, 0))
             } else {
                 true
             }
@@ -357,7 +380,6 @@ internal object VBox {
         cb?.onProgress(msg, Math.max(0f, Math.min(1f, pct)))
     }
 
-    /** Siapkan APK di BlackBox & ekstrak Split lib (.so). Data & OBB langsung dibaca dari virtualRoot()/Android/ tanpa duplikasi. */
     @JvmStatic
     fun prepare(ctx: Context?, pkg: String, cb: ProgressCb?): Boolean {
         lastMissingAssets = false
@@ -386,45 +408,51 @@ internal object VBox {
         return true
     }
 
+    private fun obbFilesIn(dir: File): Array<File>? = try {
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
+    } catch (_: Throwable) {
+        null
+    }
 
     private fun syncObb(pkg: String, cb: ProgressCb?) {
         val dstDir = BEnvironment.getExternalObbDir(pkg, 0) ?: File(virtualRoot(), "Android/obb/$pkg")
-        val existingObbs = dstDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) }
-        if (existingObbs != null && existingObbs.isNotEmpty()) {
-            log("syncObb($pkg): already present (${existingObbs.size} files) in ${dstDir.absolutePath}")
-            return
-        }
         val rootDir = safeStorageRoot()
         val candidates = listOf(
             File(rootDir, "rXLauncher/Android/obb/$pkg"),
             File(rootDir, "Android/obb/$pkg")
         )
         var srcDir: File? = null
+        var obbFiles: Array<File>? = null
         for (c in candidates) {
-            val files = try { c.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) } } catch (_: Throwable) { null }
+            val files = obbFilesIn(c)
             if (files != null && files.isNotEmpty()) {
                 srcDir = c
+                obbFiles = files
                 break
             }
         }
-        if (srcDir == null) {
+        if (srcDir == null || obbFiles == null) {
             log("syncObb($pkg): no external OBB found (checked rXLauncher & Android/obb)")
             return
         }
         dstDir.mkdirs()
-        val obbFiles = srcDir.listFiles { f -> f.isFile && f.name.endsWith(".obb", ignoreCase = true) } ?: return
+
+        dstDir.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
         var copied = 0
         for ((idx, obb) in obbFiles.withIndex()) {
             val dst = File(dstDir, obb.name)
             if (dst.isFile && dst.length() == obb.length()) continue
             report(cb, "Menyalin OBB (${idx + 1}/${obbFiles.size})...", 0.80f + 0.14f * idx / Math.max(1, obbFiles.size))
+            val tmp = File(dstDir, obb.name + ".part")
             BufferedInputStream(FileInputStream(obb)).use { inp ->
-                BufferedOutputStream(FileOutputStream(dst)).use { out ->
+                BufferedOutputStream(FileOutputStream(tmp)).use { out ->
                     val buf = ByteArray(1024 * 256)
                     var n: Int
-                    while (inp.read(buf).also { n = it } > 0) out.write(buf, 0, n)
+                    while (inp.read(buf).also { n = it } != -1) out.write(buf, 0, n)
                 }
             }
+            if (dst.exists()) dst.delete()
+            if (!tmp.renameTo(dst)) throw java.io.IOException("rename OBB gagal: ${dst.name}")
             copied++
         }
         log("syncObb($pkg): copied=$copied OBB files from ${srcDir.absolutePath} -> ${dstDir.absolutePath}")
@@ -496,10 +524,178 @@ internal object VBox {
                 ok = core.launchApk(pkg, 0)
                 log("launch($pkg) attempt 2: ok=$ok")
             }
+            if (!ok && !isHostTested()) {
+                lastError = "Android API ${Build.VERSION.SDK_INT}: engine virtual belum teruji"
+            }
             ok
         } catch (t: Throwable) {
             log("launch($pkg) FAILED", t)
             false
         }
+    }
+
+    data class Instance(val pkg: String, val userId: Int)
+
+    private val HIDDEN_PKGS = setOf(
+        "com.google.android.gms", "com.google.android.gsf", "com.android.vending",
+        "com.google.android.gms.policy_sidecar_aps"
+    )
+
+    @JvmStatic
+    fun userIds(): List<Int> {
+        if (!isAvailable()) return emptyList()
+        return try {
+            ensureServices()
+            val ids = BlackBoxCore.get().getUsers().map { it.id }.toMutableSet()
+            ids.add(0)
+            ids.sorted()
+        } catch (t: Throwable) {
+            log("userIds FAILED", t)
+            listOf(0)
+        }
+    }
+
+    @JvmStatic
+    fun createSpace(): Int {
+        if (!isAvailable()) return -1
+        return try {
+            ensureServices()
+            val core = BlackBoxCore.get()
+            val used = userIds().toSet()
+            var id = 1
+            while (id in used) id++
+            val u = core.createUser(id)
+            log("createSpace -> $id (${u?.id})")
+            u?.id ?: id
+        } catch (t: Throwable) {
+            log("createSpace FAILED", t)
+            -1
+        }
+    }
+
+    @JvmStatic
+    fun deleteSpace(userId: Int): Boolean {
+        if (!isAvailable() || userId <= 0) return false
+        return try {
+            ensureServices()
+            for (i in instances().filter { it.userId == userId }) removeFrom(i.pkg, userId)
+            BUserManager.get().deleteUser(userId)
+            log("deleteSpace($userId) ok")
+            true
+        } catch (t: Throwable) {
+            log("deleteSpace($userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun instances(): List<Instance> {
+        if (!isAvailable()) return emptyList()
+        val out = ArrayList<Instance>()
+        try {
+            ensureServices()
+            val core = BlackBoxCore.get()
+            val self = appCtx?.packageName
+            for (uid in userIds()) {
+                val list = core.getInstalledPackages(0, uid) ?: continue
+                for (pi in list) {
+                    val n = pi?.packageName ?: continue
+                    if (n == self || n in HIDDEN_PKGS) continue
+                    out.add(Instance(n, uid))
+                }
+            }
+        } catch (t: Throwable) {
+            log("instances FAILED", t)
+        }
+        return out
+    }
+
+    @JvmStatic
+    fun installIn(pkg: String, userId: Int): Boolean {
+        if (!isAvailable()) return false
+        return try {
+            ensureServices()
+            val core = BlackBoxCore.get()
+            if (core.isInstalled(pkg, userId)) return true
+            val res = core.installPackageAsUser(pkg, userId)
+            val ok = res != null && res.success
+            log("installIn($pkg, $userId): ok=$ok msg=${res?.msg}")
+            if (!ok) lastError = res?.msg
+            ok
+        } catch (t: Throwable) {
+            log("installIn($pkg, $userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun launchIn(pkg: String, userId: Int): Boolean {
+        if (!isAvailable()) return false
+        return try {
+            if (!installIn(pkg, userId)) return false
+            val core = BlackBoxCore.get()
+            var ok = core.launchApk(pkg, userId)
+            if (!ok) {
+                ensureServices()
+                ok = core.launchApk(pkg, userId)
+            }
+            log("launchIn($pkg, $userId): ok=$ok")
+            ok
+        } catch (t: Throwable) {
+            log("launchIn($pkg, $userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun stopIn(pkg: String, userId: Int) {
+        try { if (isAvailable()) BlackBoxCore.get().stopPackage(pkg, userId) } catch (t: Throwable) { log("stopIn FAILED", t) }
+    }
+
+    @JvmStatic
+    fun clearDataIn(pkg: String, userId: Int) {
+        try {
+            if (!isAvailable()) return
+            BlackBoxCore.get().stopPackage(pkg, userId)
+            BlackBoxCore.get().clearPackage(pkg, userId)
+        } catch (t: Throwable) { log("clearDataIn FAILED", t) }
+    }
+
+    @JvmStatic
+    fun removeFrom(pkg: String, userId: Int) {
+        try { if (isAvailable()) BlackBoxCore.get().uninstallPackageAsUser(pkg, userId) } catch (t: Throwable) { log("removeFrom FAILED", t) }
+    }
+
+        @JvmStatic
+    fun isGmsInstalledIn(userId: Int): Boolean = try {
+        isAvailable() && BlackBoxCore.get().isInstallGms(userId)
+    } catch (_: Throwable) {
+        false
+    }
+
+    @JvmStatic
+    fun installGmsIn(userId: Int): Boolean {
+        if (!isAvailable()) return false
+        return try {
+            ensureServices()
+            if (!isGmsSupported()) return false
+            if (isGmsInstalledIn(userId)) return true
+            val res = BlackBoxCore.get().installGms(userId)
+            val ok = res != null && res.success
+            log("installGmsIn($userId): ok=$ok msg=${res?.msg}")
+            if (!ok) lastError = res?.msg
+            ok
+        } catch (t: Throwable) {
+            log("installGmsIn($userId) FAILED", t)
+            false
+        }
+    }
+
+    @JvmStatic
+    fun uninstallGmsIn(userId: Int): Boolean = try {
+        isAvailable() && BlackBoxCore.get().uninstallGms(userId)
+    } catch (t: Throwable) {
+        log("uninstallGmsIn($userId) FAILED", t)
+        false
     }
 }

@@ -6,7 +6,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Ikon garis digambar sendiri. */
 internal class Ic(private val k: String) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -38,6 +37,41 @@ internal class Ic(private val k: String) : Drawable() {
                 p.style = Paint.Style.STROKE
             }
             "chev" -> { line(c, 9f, 6f, 15f, 12f); line(c, 15f, 12f, 9f, 18f) }
+            "chip" -> {
+                c.drawRoundRect(RectF(6f, 6f, 18f, 18f), 2.5f, 2.5f, p)
+                c.drawRoundRect(RectF(9.5f, 9.5f, 14.5f, 14.5f), 1f, 1f, p)
+                for (v in floatArrayOf(9f, 12f, 15f)) {
+                    line(c, v, 2.5f, v, 6f); line(c, v, 18f, v, 21.5f)
+                    line(c, 2.5f, v, 6f, v); line(c, 18f, v, 21.5f, v)
+                }
+            }
+            "wifi" -> {
+                for (r in floatArrayOf(4f, 7.5f, 11f)) {
+                    c.drawArc(RectF(12f - r, 19f - r, 12f + r, 19f + r), 225f, 90f, false, p)
+                }
+                p.style = Paint.Style.FILL
+                c.drawCircle(12f, 19f, 1.4f, p)
+                p.style = Paint.Style.STROKE
+            }
+            "volume" -> {
+                val q = Path()
+                q.moveTo(4f, 9.5f); q.lineTo(8f, 9.5f); q.lineTo(13f, 5f); q.lineTo(13f, 19f); q.lineTo(8f, 14.5f); q.lineTo(4f, 14.5f); q.close()
+                c.drawPath(q, p)
+                c.drawArc(RectF(8f, 7f, 18f, 17f), -45f, 90f, false, p)
+                c.drawArc(RectF(4f, 3f, 22f, 21f), -45f, 90f, false, p)
+            }
+            "target" -> {
+                c.drawCircle(12f, 12f, 7.5f, p)
+                p.style = Paint.Style.FILL
+                c.drawCircle(12f, 12f, 1.8f, p)
+                p.style = Paint.Style.STROKE
+                line(c, 12f, 2f, 12f, 6f); line(c, 12f, 18f, 12f, 22f)
+                line(c, 2f, 12f, 6f, 12f); line(c, 18f, 12f, 22f, 12f)
+            }
+            "refresh" -> {
+                c.drawArc(RectF(5f, 5f, 19f, 19f), 30f, 300f, false, p)
+                line(c, 18f, 8.5f, 18f, 4.5f); line(c, 18f, 8.5f, 13.5f, 8.5f)
+            }
             "back" -> { line(c, 15f, 5f, 8f, 12f); line(c, 8f, 12f, 15f, 19f) }
             "search" -> { c.drawCircle(10f, 10f, 6.5f, p); line(c, 15f, 15f, 21f, 21f) }
             "plus" -> { line(c, 12f, 4f, 12f, 20f); line(c, 4f, 12f, 20f, 12f) }
@@ -58,6 +92,28 @@ internal class Ic(private val k: String) : Drawable() {
                 c.drawPath(q, p)
             }
             "clock" -> { c.drawCircle(12f, 12f, 9f, p); line(c, 12f, 7f, 12f, 12f); line(c, 12f, 12f, 16f, 14f) }
+            "gauge" -> {
+                c.drawArc(RectF(3f, 4f, 21f, 22f), 150f, 240f, false, p)
+                line(c, 12f, 13f, 16.5f, 8.5f)
+                c.drawCircle(12f, 13f, 1.4f, p)
+            }
+            "battery" -> {
+                c.drawRoundRect(7f, 4f, 17f, 21f, 2.5f, 2.5f, p)
+                line(c, 10.5f, 2.2f, 13.5f, 2.2f)
+                val q = Path()
+                q.moveTo(12.6f, 8f); q.lineTo(9.8f, 13f); q.lineTo(12f, 13f); q.lineTo(11.4f, 18f); q.lineTo(14.4f, 12f); q.lineTo(12.2f, 12f); q.close()
+                c.drawPath(q, p)
+            }
+            "hash" -> {
+                line(c, 9f, 4f, 7f, 20f); line(c, 17f, 4f, 15f, 20f)
+                line(c, 4.5f, 9f, 20f, 9f); line(c, 4f, 15f, 19.5f, 15f)
+            }
+            "plug" -> {
+                line(c, 9f, 3f, 9f, 8f); line(c, 15f, 3f, 15f, 8f)
+                c.drawRoundRect(6f, 8f, 18f, 14f, 2f, 2f, p)
+                c.drawArc(RectF(8f, 8f, 16f, 20f), 0f, 180f, false, p)
+                line(c, 12f, 20f, 12f, 22f)
+            }
             "bolt" -> {
                 val q = Path()
                 q.moveTo(13f, 2f); q.lineTo(5f, 13f); q.lineTo(11f, 13f); q.lineTo(10f, 22f); q.lineTo(19f, 10f); q.lineTo(13f, 10f); q.close()

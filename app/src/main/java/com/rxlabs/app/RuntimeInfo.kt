@@ -27,10 +27,6 @@ import java.util.Locale
 import java.util.zip.ZipFile
 import kotlin.math.roundToInt
 
-/**
- * Halaman info "Runtime" sebuah game: ukuran, versi, file, SDK, OpenGL ES, arsitektur,
- * OBB, mod AML dan daftar library native. Gaya liquid glass rXL.
- */
 internal object RuntimeInfo {
     private const val BG_BASE = 0xFF07090E.toInt()
     private const val TEXT_PRIMARY = 0xFFF5F8FF.toInt()
@@ -127,7 +123,7 @@ internal object RuntimeInfo {
         shell.setPadding(dp(20f), dp(14f), dp(20f), dp(14f))
         rootV.setOnApplyWindowInsetsListener { _, ins ->
             val b = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            shell.setPadding(b.left + dp(20f), b.top + dp(14f), b.right + dp(20f), b.bottom + dp(14f))
+            shell.setPadding(b.left + dp(20f), ins.safeTop(rootV) + dp(14f), b.right + dp(20f), b.bottom + dp(14f))
             ins
         }
 
@@ -148,7 +144,6 @@ internal object RuntimeInfo {
                 .withEndAction { dlg.dismiss() }.start()
         }
 
-        // ===== header =====
         val head = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -184,7 +179,6 @@ internal object RuntimeInfo {
         head.addView(ttl, LinearLayout.LayoutParams(0, -2, 1f))
         shell.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14f) })
 
-        // ===== isi =====
         val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
 
         fun card(): LinearLayout = LinearLayout(act).apply {

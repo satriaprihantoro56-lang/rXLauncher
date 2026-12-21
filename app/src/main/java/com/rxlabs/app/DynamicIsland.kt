@@ -41,15 +41,6 @@ import android.widget.TextView
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
 
-/**
- * Dynamic Island bergaya iOS Liquid Glass:
- * - Mode compact: kapsul tipis kaca gelap dengan tint warna cover, lirik live, dan gelombang suara.
- * - Geser kiri/kanan pada kapsul untuk next/prev lagu.
- * - Geser atas atau tekan lama pada kapsul untuk menyembunyikan ke edge strip tipis; tap untuk memunculkan lagi.
- * - Mode expanded: kartu kaca cair dengan cover, judul/artis, waveform, SeekBar interaktif,
- *   kontrol prev/play-pause/next, dan slider volume asli.
- * - Klik area kosong di luar kartu untuk mengecilkan kembali ke kapsul tipis.
- */
 internal object DynamicIsland {
     private val EXEC = Executors.newSingleThreadExecutor()
     private val TICK = Handler(Looper.getMainLooper())
@@ -71,21 +62,7 @@ internal object DynamicIsland {
     private var overlayTicker: Runnable? = null
     private var gameOverlayActive = false
 
-    @JvmStatic
-    fun clearLyricCache() {
-        TICK.post {
-            lyricTrackKey = ""
-            cachedLyrics = ArrayList()
-            lyricFetching = false
-            lyricLastTryMs = 0L
-            lyricRetries = 0
-            TINT_CACHE.clear()
-            appliedTintKey = ""
-            currentTintColor = 0x12141B
-        }
-    }
-
-    private fun dp(c: Context, v: Int): Int = Math.round(v * c.resources.displayMetrics.density)
+        private fun dp(c: Context, v: Int): Int = Math.round(v * c.resources.displayMetrics.density)
 
     private fun fmtTime(msRaw: Int): String {
         val ms = if (msRaw < 0) 0 else msRaw
@@ -115,7 +92,7 @@ internal object DynamicIsland {
             if (n == 0L) return 0x12141B
             val hsv = FloatArray(3)
             Color.RGBToHSV((r / n).toInt(), (g / n).toInt(), (b / n).toInt(), hsv)
-            // Redam saturasi & kecerahan agar tetap elegan di atas obsidian
+
             hsv[1] = Math.min(hsv[1], 0.48f)
             hsv[2] = Math.min(hsv[2], 0.34f)
             val muted = Color.HSVToColor(hsv)
@@ -139,7 +116,6 @@ internal object DynamicIsland {
         exp.background = glassSurface(ctx, 28, 0xD6000000.toInt() or (expRgb and 0x00FFFFFF), 0x48FFFFFF)
     }
 
-    /** Aktifkan / matikan Dynamic Island melayang di atas game atau aplikasi lain. */
     @JvmStatic
     fun setGameOverlay(ctx: Context, active: Boolean) {
         gameOverlayActive = active
@@ -324,7 +300,7 @@ internal object DynamicIsland {
         }
 
         attachPillGestures(ctx, pill, edge, exp, expand)
-        exp.setOnClickListener { /* konsumsi klik dalam kartu supaya tidak mengecil */ }
+        exp.setOnClickListener {  }
 
         val sync = Runnable {
             val cur = MusicService.currentTrack()
@@ -361,7 +337,7 @@ internal object DynamicIsland {
 
     @JvmStatic
     fun attach(act: MainActivity, root: FrameLayout) {
-        // Area kosong transparan untuk menangkap klik di luar kartu expanded
+
         val backdrop = View(act).apply {
             visibility = View.GONE
             setBackgroundColor(0x00000000)
@@ -378,7 +354,7 @@ internal object DynamicIsland {
         val exp = buildExpandedCard(act, true)
         val edge = buildEdgeStrip(act)
         exp.visibility = View.GONE
-        exp.setOnClickListener { /* klik di dalam kartu tidak mengecil */ }
+        exp.setOnClickListener {  }
 
         val collapse = Runnable { collapseViews(pill, exp, backdrop) }
         val expand = Runnable { expandViews(pill, exp, backdrop) }
@@ -451,7 +427,6 @@ internal object DynamicIsland {
             }.start()
     }
 
-    // ---------- MODE COMPACT: kapsul tipis + cover bulat + lirik live + wave ----------
     private fun buildCompactPill(ctx: Context): LinearLayout {
         val pill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -504,7 +479,6 @@ internal object DynamicIsland {
         return pill
     }
 
-    // ---------- MODE EXPANDED: kartu kaca cair + SeekBar interaktif + slider volume ----------
     private fun buildExpandedCard(ctx: Context, showOpenBtn: Boolean): LinearLayout {
         val exp = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -513,7 +487,6 @@ internal object DynamicIsland {
             elevation = dp(ctx, 18).toFloat()
         }
 
-        // Baris 1: Cover bulat + Judul & Artis + Waveform kanan
         val top = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -556,7 +529,6 @@ internal object DynamicIsland {
         top.addView(eWave, LinearLayout.LayoutParams(dp(ctx, 26), dp(ctx, 18)))
         exp.addView(top)
 
-        // Baris 2: Waktu berjalan + SeekBar interaktif + Sisa waktu
         val progRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -620,7 +592,6 @@ internal object DynamicIsland {
         progRow.addView(tRem)
         exp.addView(progRow, prp)
 
-        // Baris 3: Kontrol Prev / Play-Pause / Next (+ ikon buka pemutar di kanan)
         val ctrlRow = FrameLayout(ctx)
         val centerCtrl = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -698,7 +669,6 @@ internal object DynamicIsland {
         }
         exp.addView(ctrlRow, LinearLayout.LayoutParams(-1, -2))
 
-        // Baris 4: Slider Volume asli (STREAM_MUSIC)
         val volRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -927,7 +897,6 @@ internal object DynamicIsland {
             (fill and 0x00FFFFFF) or 0xEE000000.toInt()
         )
 
-    /** Trek dan isi bilah progres (indikator, bukan permukaan). */
     private fun solid(ctx: Context, fill: Int, radDp: Int): GradientDrawable = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = dp(ctx, radDp).toFloat()
@@ -942,7 +911,6 @@ internal object DynamicIsland {
         }
     }
 
-    /** Animasi gelombang suara (equalizer) putih halus di sisi kanan Dynamic Island. */
     private class WaveView(ctx: Context, private val bars: Int) : View(ctx) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEEFFFFFF.toInt() }
         private val rf = RectF()
@@ -992,7 +960,6 @@ internal object DynamicIsland {
         }
     }
 
-    /** Ticker lirik 120fps tersinkron real-time: masuk tepat saat vokal, transisi silang halus, dan scroll mulus untuk baris panjang. */
     private class LyricTickerView(ctx: Context) : View(ctx) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val outPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1005,7 +972,7 @@ internal object DynamicIsland {
         private var prevWidth = 0f
         private var curScrollX = 0f
         private var prevScrollX = 0f
-        private var transition = 1f // 0 -> 1
+        private var transition = 1f
         private var lastFrameMs = 0L
         private var lineStartMs = 0L
         private var playing = true
@@ -1082,7 +1049,6 @@ internal object DynamicIsland {
             }
             val ease = 1f - Math.pow((1f - transition).toDouble(), 3.0).toFloat()
 
-            // Jika baris lebih lebar dari kotak, gulir halus ke kiri mulai 250ms setelah muncul
             val overflow = curWidth - (w - 6f * density)
             if (playing && overflow > 2f && (now - lineStartMs > 250L)) {
                 val speed = Math.max(28f * density, Math.min(68f * density, overflow / 3.0f))
@@ -1096,14 +1062,12 @@ internal object DynamicIsland {
             val fm = paint.fontMetrics
             val baseY = (h - fm.ascent - fm.descent) / 2f
 
-            // Baris lama keluar lembut ke kiri sambil memudar
             if (prevLine.isNotEmpty() && transition < 1f) {
                 outPaint.alpha = Math.round(226 * (1f - ease))
                 val px = -prevScrollX - (14f * density * ease)
                 c.drawText(prevLine, px, baseY, outPaint)
             }
 
-            // Baris baru masuk tepat pada ketukan vokal dari kanan dekat tepi kiri
             if (curLine.isNotEmpty()) {
                 paint.alpha = Math.round(226 * ease)
                 val enterOffset = (16f * density) * (1f - ease)
@@ -1111,7 +1075,6 @@ internal object DynamicIsland {
                 c.drawText(curLine, cx, baseY, paint)
             }
 
-            // Fade halus hanya di tepi kanan (dan tipis di kiri) agar tetap terbaca instan
             var fp = fadePaint
             if (fp == null || lastW != w) {
                 lastW = w

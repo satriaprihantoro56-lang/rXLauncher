@@ -21,14 +21,8 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.util.Locale
 
-/**
- * WebUI modul: halaman HTML milik modul (webroot/index.html) tampil layar penuh.
- * Halaman dilayani dari https://rx.mod/ (hanya dari folder modul); jaringan lain diblokir.
- * Objek `rx` (assets/rxweb/rx.js) menjadi jembatan ke launcher: setelan per modul & per game, dan jalankan skrip modul.
- */
 internal class ModWebUi private constructor(
     private val a: MainActivity,
     private val m: Mods.Mod,
@@ -113,7 +107,7 @@ internal class ModWebUi private constructor(
         holder.addView(col, FrameLayout.LayoutParams(-1, -1))
         holder.setOnApplyWindowInsetsListener { v, ins ->
             val c = ins.getInsets(WindowInsets.Type.displayCutout() or WindowInsets.Type.systemBars())
-            v.setPadding(c.left, c.top, c.right, c.bottom)
+            v.setPadding(c.left, ins.safeTop(v), c.right, c.bottom)
             ins
         }
         dlg.setContentView(holder)
@@ -155,8 +149,6 @@ internal class ModWebUi private constructor(
         }
         dialog = null
     }
-
-    // ---------- pelayan file ----------
 
     private fun resp(mime: String, code: Int, reason: String, data: ByteArray, html: Boolean): WebResourceResponse {
         val h = HashMap<String, String>()
@@ -222,7 +214,6 @@ internal class ModWebUi private constructor(
         return resp(mimeOf(name), 200, "OK", data, false)
     }
 
-    /** Sisipkan viewport, gaya dasar, dan jembatan rx.js ke <head>. */
     private fun inject(html: String): String {
         val tag = "<meta name=\"color-scheme\" content=\"dark\">" +
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">" +
@@ -240,8 +231,6 @@ internal class ModWebUi private constructor(
         }
         return "<head>$tag</head>$html"
     }
-
-    // ---------- jembatan JS ----------
 
     private inner class Bridge {
         @JavascriptInterface

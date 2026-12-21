@@ -136,7 +136,7 @@ class MainActivity : Activity() {
     }
 
     lateinit var root: File
-    lateinit var dump: File // internal (getFilesDir/.dump): daftar game ikut hilang saat launcher di-uninstall
+    lateinit var dump: File
     lateinit var apkDir: File
     fun bgFile(): File = File(dump, "background.img")
 
@@ -161,9 +161,9 @@ class MainActivity : Activity() {
 
     fun themeBgColor(): Int {
         val m = num("theme_bg")
-        if (m == 1) return 0xFF0E1B36.toInt() // Midnight Blue (deep navy)
-        if (m == 2) return 0xFF20242C.toInt() // Graphite (elevated slate gray)
-        return 0xFF07080B.toInt() // Obsidian (deep OLED black)
+        if (m == 1) return 0xFF0E1B36.toInt()
+        if (m == 2) return 0xFF20242C.toInt()
+        return 0xFF07080B.toInt()
     }
 
     var page: LinearLayout? = null
@@ -188,7 +188,6 @@ class MainActivity : Activity() {
         return f!!
     }
 
-    // cache supaya pindah fokus tidak membaca ulang APK (penyebab patah-patah)
     val pkgs: MutableMap<String, PackageInfo> = HashMap()
     val icons: MutableMap<String, Drawable> = HashMap()
     var chips: LinearLayout? = null
@@ -207,7 +206,6 @@ class MainActivity : Activity() {
     var lastOri = 0
     fun isOriginal(): Boolean = num("theme") == 1
 
-    /** Ikon asli resolusi tertinggi, utuh tanpa diperbesar. */
     fun appIcon(p: PackageInfo): Drawable {
         val ai = p.applicationInfo
         val srcDir = ai?.sourceDir ?: ""
@@ -223,7 +221,7 @@ class MainActivity : Activity() {
         if (d == null && ai != null) {
             d = ai.loadIcon(packageManager)
         }
-        if (d is AdaptiveIconDrawable) { // gambar dua lapisan sendiri, tanpa mask sistem
+        if (d is AdaptiveIconDrawable) {
             val n = 432
             val o = n / 4
             val bm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
@@ -262,7 +260,7 @@ class MainActivity : Activity() {
         wp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         window.attributes = wp
         window.setDecorFitsSystemWindows(false)
-        // Alur masuk app: loading simpel tanpa tulisan (hanya background & efek natural halus)
+
         showIntroSplash {
             if (on("onboardDone", false) && on("loggedIn", false) && Onboarding.allGranted(this, pref)) {
                 enter()
@@ -287,7 +285,7 @@ class MainActivity : Activity() {
     fun isPort(): Boolean = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     fun applyOrientation() {
-        val o = num("orient") // 0 = Portrait (default awal), 1 = Landscape (Desktop PC), 2 = Auto
+        val o = num("orient")
         requestedOrientation = when (o) {
             0 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -331,7 +329,7 @@ class MainActivity : Activity() {
     private fun autoRequestShizukuSilently() {
         if (Shiz.state() == Shiz.DENIED) {
             try {
-                Shiz.request { /* otomatis tanpa pop-up tema */ }
+                Shiz.request {  }
             } catch (_: Throwable) {
             }
         }
@@ -349,6 +347,7 @@ class MainActivity : Activity() {
         onResume()
         onNewIntent(intent)
         welcome()
+        Updater.check(this, true)
     }
 
     private fun showShizukuGate() {
@@ -435,13 +434,12 @@ class MainActivity : Activity() {
             .setDuration(280).setInterpolator(Fx.IOS_SPRING).withLayer().start()
     }
 
-    /** Layar loading. icon == null: masuk launcher, hanya latar. Selain itu: ikon dan nama game di atas latar blur, dengan bilah progres. */
     fun loadingView(icon: Drawable?, name: String, steps: Array<String>?, ms: Long): FrameLayout {
         val rx = 0xFFDCE6F7.toInt()
         val rx2 = 0xFFFFFFFF.toInt()
         val r = FrameLayout(this)
         r.setBackgroundColor(themeBgColor())
-        r.isClickable = true // tahan sentuhan ke layar di belakang
+        r.isClickable = true
         if (icon == null) {
             r.addView(Ambient(this), FrameLayout.LayoutParams(-1, -1))
             return r
@@ -537,7 +535,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Layar loading sebelum game dibuka, termasuk auto-copy Split APK/OBB/Data saat Mode Virtual. Tombol kembali membatalkan. */
     fun launch(i: Intent, p: PackageInfo) {
         if (loading != null) return
         Sfx.game()
@@ -595,7 +592,7 @@ class MainActivity : Activity() {
                         ) else err
                     )
                 }
-                pref.edit().putString("mods:pkg", p.packageName).apply() // restore.sh dijalankan saat kembali ke launcher
+                pref.edit().putString("mods:pkg", p.packageName).apply()
                 try {
                     if (MusicService.currentTrack() != null && !Settings.canDrawOverlays(this)) {
                         toast(
@@ -799,7 +796,7 @@ class MainActivity : Activity() {
         searchPeers.clear()
         val pt = isPort()
         val padH = if (pt) 16 else 40
-        val padT = if (pt) 12 else 14
+        val padT = if (pt) 26 else 14
         val p = box(LinearLayout.VERTICAL)
         page = p
         p.setPadding(dp(padH), dp(padT), dp(padH), dp(20))
@@ -810,7 +807,7 @@ class MainActivity : Activity() {
             val bars: Insets = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             p.setPadding(
                 Math.max(dp(padH), bars.left),
-                Math.max(dp(padT), bars.top),
+                if (pt) Math.max(dp(26), ins.safeTop(frame) + dp(14)) else Math.max(dp(padT), bars.top),
                 Math.max(dp(padH), bars.right),
                 Math.max(dp(20), bars.bottom)
             )
@@ -932,7 +929,6 @@ class MainActivity : Activity() {
         Fx.boostRefreshRate(window)
     }
 
-    /** Kapsul kaca Game / Perpustakaan: thumb kaca meluncur dengan pegas dan melar saat berpindah. */
     fun tabPill(): View {
         val thumb = View(this)
         val tabsRef = ArrayList<TextView>()
@@ -1154,9 +1150,8 @@ class MainActivity : Activity() {
         return a
     }
 
-    /** Tombol kanan atas yang diperkecil: tambah, musik, pengaturan. */
     fun toggleOrient() {
-        val next = if (isPort()) 1 else 0 // 0 = Portrait, 1 = Landscape (PC)
+        val next = if (isPort()) 1 else 0
         pref.edit().putInt("orient", next).apply()
         val swap = Runnable {
             applyOrientation()
@@ -1314,12 +1309,10 @@ class MainActivity : Activity() {
         return d
     }
 
-    /** Kaca cair untuk kartu/tombol. Tema Original tetap datar. */
     fun liquid(radDp: Int, kind: Int = 0, tintCol: Int = 0): Drawable =
         if (isOriginal()) solidCard(0xFF14161D.toInt(), 0xFF282C38.toInt(), dp(radDp))
         else Lq.glass(dp(radDp).toFloat(), resources.displayMetrics.density, kind, tintCol)
 
-    /** Latar layar penuh: aurora + sampul diburamkan. Tema Original: warna datar. */
     fun lqBackdrop(): View =
         if (isOriginal()) View(this).apply { setBackgroundColor(themeBgColor()) }
         else LiquidBackdrop(this, tint())
@@ -1337,7 +1330,6 @@ class MainActivity : Activity() {
         body.setPadding(dp(ph), dp(16), dp(ph), 0)
         body.clipChildren = false
 
-        // Desktop Game Launcher header: Back button inline beside Settings title
         val topBar = box(LinearLayout.HORIZONTAL)
         topBar.gravity = Gravity.CENTER_VERTICAL
         topBar.setPadding(0, dp(2), 0, dp(14))
@@ -1365,7 +1357,6 @@ class MainActivity : Activity() {
         topBar.addView(titleWrap, LinearLayout.LayoutParams(0, -2, 1f))
         body.addView(topBar)
 
-        // Search pill bar (style Foto 1)
         val searchPill = box(LinearLayout.HORIZONTAL)
         searchPill.gravity = Gravity.CENTER_VERTICAL
         searchPill.background = liquid(21, 2, Lq.T_ROW)
@@ -1396,6 +1387,7 @@ class MainActivity : Activity() {
         sv.addView(secBox)
         body.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
         panelRoot.addView(body)
+        fitBars(panelRoot, body)
 
         val qHolder = arrayOf("")
         buildSettingsFiltered(true, "")
@@ -1434,7 +1426,6 @@ class MainActivity : Activity() {
         if (!dlg.isShowing) return
         Fx.sheetOut(panelRoot) { dlg.dismiss() }
     }
-
 
     private fun settingsIconBadge(iconName: String, bgColor: Int, fgColor: Int): View {
         val b = FrameLayout(this)
@@ -1520,7 +1511,6 @@ class MainActivity : Activity() {
             (b != null && b.lowercase(Locale.ROOT).contains(q))
     }
 
-
     fun buildSettingsFiltered(animate: Boolean, q: String) {
         secBox.removeAllViews()
         val langName = if (pref.getInt("lang", 1) == 1) "English" else "Indonesia"
@@ -1582,7 +1572,7 @@ class MainActivity : Activity() {
                 "rXL info",
                 t("Game Space & Virtual Engine", "Game Space & Virtual Engine")
             ) {
-                message("rXL", t("Versi 1.0\nGame Space & Virtual Engine\nFolder: ", "Version 1.0\nGame Space & Virtual Engine\nFolder: ") + root.path)
+                message("rXL", t("Versi ", "Version ") + BuildInfo.name(this) + "\nGame Space & Virtual Engine\n" + t("Folder: ", "Folder: ") + root.path)
             }
             val lp = LinearLayout.LayoutParams(if (isPort()) -1 else 0, -2, if (isPort()) 0f else 1f)
             grid.addView(cInfo, lp)
@@ -1598,25 +1588,13 @@ class MainActivity : Activity() {
             settingsBadgeRow(
                 envGrp,
                 "bolt",
-                t("Environment", "Environment"),
+                "Environment",
                 if (envOk) t("Aktif · dipakai untuk pengaturan game & Pixel Labs", "Active · used for game settings & Pixel Labs")
                 else t("Belum aktif · jalankan $envName lalu coba lagi", "Not active · start $envName and try again"),
                 envName,
                 false
             ) {
-                ios(t("Environment", "Environment"), t("Pilih cara rXL menjalankan perintah sistem.", "Choose how rXL runs system commands."),
-                    arrayOf("Shizuku", "Root", "ADB (Coming soon)")) { idx ->
-                    when (idx) {
-                        0 -> pref.edit().putString("env", "shizuku").apply()
-                        1 -> pref.edit().putString("env", "root").apply()
-                        else -> toast(t("ADB: Segera hadir", "ADB: Coming soon"))
-                    }
-                    GameCfg.loadEnv(pref)
-                    if (idx == 0 && Shiz.state() == Shiz.DENIED) {
-                        try { Shiz.request { runOnUiThread { buildSettingsFiltered(false, q) } } } catch (_: Throwable) {}
-                    }
-                    buildSettingsFiltered(false, q)
-                }
+                EnvCenter.show(this) { runOnUiThread { buildSettingsFiltered(false, q) } }
             }
         }
 
@@ -1639,16 +1617,22 @@ class MainActivity : Activity() {
             }
         }
 
+        if (matchSetting(q, t("Pembaruan", "Updates"), "update versi version pembaruan")) {
+            val upGrp = settingsGroupCard(t("PEMBARUAN", "UPDATES"))
+            settingsBadgeRow(
+                upGrp,
+                "refresh",
+                t("Periksa Pembaruan", "Check for Updates"),
+                t("Versi saat ini ", "Current version ") + BuildInfo.name(this),
+                null,
+                false
+            ) { Updater.check(this, false) }
+        }
+
         if (animate) {
             for (k in 0 until secBox.childCount) Fx.`in`(secBox.getChildAt(k), 25 * Math.min(k, 8))
         }
     }
-
-
-
-
-
-
 
     @Throws(IOException::class)
     fun copyDirCount(src: File, dst: File): Int {
@@ -1678,9 +1662,6 @@ class MainActivity : Activity() {
         if (ch != null) for (c in ch) s += dirSizeBytes(c)
         return s
     }
-
-
-
 
     fun applyAmbientGlow(art: Drawable?) {
         if (card == null || art == null) return
@@ -1722,8 +1703,6 @@ class MainActivity : Activity() {
         }
     }
 
-
-
     fun deleteTreeSimple(f: File?) {
         if (f == null || !f.exists()) return
         if (f.isDirectory) {
@@ -1732,7 +1711,6 @@ class MainActivity : Activity() {
         }
         f.delete()
     }
-
 
     fun group(name: String): LinearLayout {
         val h = text(name, 12, 0xFF8A90A2.toInt())
@@ -1860,7 +1838,6 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    /** Pindahkan isi folder lama (rXLauncher/apk, covers, background.img) ke rXLauncher/.dump. */
     fun migrate() {
         try {
             dump.mkdirs()
@@ -1909,7 +1886,7 @@ class MainActivity : Activity() {
             card?.visibility = View.INVISIBLE
             info.text = ""
         }
-        Sfx.mute(400) // fokus otomatis setelah memuat ulang daftar tidak berbunyi
+        Sfx.mute(400)
         val last = selected?.name ?: ""
         if (background() == null) setBackdrop(null, false)
         selected = null
@@ -1920,7 +1897,7 @@ class MainActivity : Activity() {
             actionTiles()
             return
         }
-        // game terpasang (file penanda 0 byte) yang sudah dihapus dari HP ikut dihapus dari daftar
+
         val alive = ArrayList<File>()
         for (f in rawFiles) {
             if (f.length() == 0L && parse(f) == null) dropFiles(f)
@@ -1938,7 +1915,7 @@ class MainActivity : Activity() {
             }
             3 -> Arrays.sort(files) { x, y -> java.lang.Long.compare(apkOf(y).length(), apkOf(x).length()) }
         }
-        Arrays.sort(files) { x, y -> java.lang.Boolean.compare(fav(y), fav(x)) } // favorit di depan, urutan lain tetap
+        Arrays.sort(files) { x, y -> java.lang.Boolean.compare(fav(y), fav(x)) }
         var first: File? = null
         shown.clear()
         var idx = 0
@@ -2002,7 +1979,7 @@ class MainActivity : Activity() {
                 sl.setMargins(0, dp(8), dp(8), 0)
                 tile.addView(star, sl)
             }
-            val ring = GradientDrawable() // cincin putih penanda fokus
+            val ring = GradientDrawable()
             ring.cornerRadius = crad.toFloat()
             ring.setStroke(dp(3), 0xFFFFFFFF.toInt())
             ring.alpha = 0
@@ -2080,7 +2057,6 @@ class MainActivity : Activity() {
         return if (bm == null) null else BitmapDrawable(resources, bm)
     }
 
-    /** Galeri: pemilih foto sistem (Android 13+), atau galeri HP di versi lama. */
     fun pickImage(req: Int) {
         val i = if (Build.VERSION.SDK_INT >= 33) {
             Intent(MediaStore.ACTION_PICK_IMAGES)
@@ -2097,7 +2073,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Satu tombol: ubah atau kembalikan cover game terpilih, ubah atau kembalikan background semua game. */
     fun imageMenu() {
         val sel = selected ?: return
         val names = ArrayList<String>()
@@ -2144,7 +2119,6 @@ class MainActivity : Activity() {
     var bgBmp: Bitmap? = null
     var bgMod = -1L
 
-    /** Background pilihan pengguna (rXLauncher/.dump/background.img) untuk semua game, atau null. */
     fun background(): Drawable? {
         val f = bgFile()
         if (!f.isFile) {
@@ -2193,7 +2167,6 @@ class MainActivity : Activity() {
         addInstalled()
     }
 
-    /** Pemilih layar penuh: centang banyak aplikasi terpasang lalu Lanjut. */
     fun addInstalled() {
         if (!Environment.isExternalStorageManager()) {
             pick()
@@ -2312,7 +2285,7 @@ class MainActivity : Activity() {
                 apkDir.mkdirs()
                 for (a in chosen) {
                     try {
-                        // game terpasang: cukup penanda kosong <package>.apk, tanpa salin
+
                         FileOutputStream(File(apkDir, "${a.packageName}.apk")).close()
                         wipe(splits(a.packageName))
                     } catch (_: IOException) {
@@ -2330,6 +2303,10 @@ class MainActivity : Activity() {
         pickHolder.setBackgroundColor(themeBgColor())
         pickHolder.addView(lqBackdrop(), FrameLayout.LayoutParams(-1, -1))
         pickHolder.addView(r, FrameLayout.LayoutParams(-1, -1))
+        pickHolder.setOnApplyWindowInsetsListener { v, ins ->
+            r.setPadding(r.paddingLeft, ins.safeTop(v) + dp(14), r.paddingRight, r.paddingBottom)
+            ins
+        }
         d.setContentView(pickHolder)
         d.setOnKeyListener { _, k, e ->
             if ((k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) && e.action == KeyEvent.ACTION_UP) {
@@ -2371,20 +2348,17 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    /** Pop-up game: baris ikon (favorit, cover & background, konfigurasi, hapus). */
     fun gameMenu() {
         val target = selected ?: return
         val p = parse(target)
         val fv = fav(target)
         val d = arrayOfNulls<Dialog>(1)
 
-        // True iOS frosted glass card (dead-center)
         val c = box(LinearLayout.VERTICAL)
         c.background = liquid(28, 0, Lq.T_SHEET)
         c.elevation = dp(24).toFloat()
         c.setPadding(dp(22), dp(18), dp(22), dp(20))
 
-        // Header: ikon game bulat + nama game bold
         val head = box(LinearLayout.HORIZONTAL)
         head.gravity = Gravity.CENTER_VERTICAL
         head.setPadding(0, 0, 0, dp(18))
@@ -2410,7 +2384,6 @@ class MainActivity : Activity() {
         head.addView(gt, LinearLayout.LayoutParams(0, -2, 1f))
         c.addView(head)
 
-        // Baris 4 tombol ikon bulat gaya iOS glass
         val acts = arrayOf(
             Runnable { toggleFav() },
             Runnable { imageMenu() },
@@ -2456,9 +2429,6 @@ class MainActivity : Activity() {
         wrap.clipToPadding = false
         wrap.addView(c, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
 
-        // Tombol inject telah dihapus sesuai permintaan
-
-        // Staggered iOS spring entrance 120fps
         for (k in animBtns.indices) {
             val bv = animBtns[k] ?: continue
             bv.scaleX = 0.65f
@@ -2472,12 +2442,8 @@ class MainActivity : Activity() {
                 .start()
         }
 
-
         d[0] = showSheet(wrap, 460, false)
     }
-
-
-    // ---------- konfigurasi game: modul ZIP bergaya AXManager ----------
 
     fun shizukuReady(): Boolean {
         val st = Shiz.state()
@@ -2497,7 +2463,6 @@ class MainActivity : Activity() {
         return false
     }
 
-    /** Jalankan script (service.sh / restore.sh) semua modul yang aktif untuk game ini. Panggil dari thread latar. */
     fun runMods(pkg: String, script: String) {
         val active = ArrayList<Mods.Mod>()
         for (m in Mods.list(dump, pkg)) {
@@ -2527,7 +2492,7 @@ class MainActivity : Activity() {
         rootF.addView(lqBackdrop(), FrameLayout.LayoutParams(-1, -1))
         rootF.isClickable = true
         val body = box(LinearLayout.VERTICAL)
-        body.setPadding(dp(if (isPort()) 16 else 40), dp(18), dp(if (isPort()) 16 else 40), dp(18))
+        body.setPadding(dp(if (isPort()) 16 else 40), dp(14), dp(if (isPort()) 16 else 40), dp(18))
         val head = box(LinearLayout.HORIZONTAL)
         head.gravity = Gravity.CENTER_VERTICAL
         head.setPadding(0, 0, 0, dp(10))
@@ -2549,6 +2514,7 @@ class MainActivity : Activity() {
         sv.addView(secBox)
         body.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
         rootF.addView(body)
+        fitBars(rootF, body)
         val draw = arrayOfNulls<Runnable>(1)
         draw[0] = Runnable { buildConfig(pkg, draw[0]!!) }
         draw[0]?.run()
@@ -2592,6 +2558,7 @@ class MainActivity : Activity() {
             vsw.set(n, true)
             Sfx.click()
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (n) ensureGms()
         }
         vr.addView(vcell)
         rowFocus(vr)
@@ -2619,6 +2586,20 @@ class MainActivity : Activity() {
             }
         }
         for (i in 0 until secBox.childCount) Fx.`in`(secBox.getChildAt(i), 30 * i)
+    }
+
+    fun ensureGms() {
+        if (!VBox.isGmsSupported() || VBox.isGmsInstalled()) return
+        val ov = Overlay(this, t("Menyiapkan Google Services", "Preparing Google Services"))
+        ov.show()
+        ov.update(t("Mengunduh dan memasang GMS…", "Downloading and installing GMS…"), -1f)
+        Thread {
+            val ok = VBox.installGms { msg, f -> ov.update(msg, f) }
+            ov.close()
+            runOnUiThread {
+                toast(if (ok) t("Google Services siap", "Google Services ready") else t("GMS gagal dipasang", "GMS install failed"))
+            }
+        }.start()
     }
 
     fun moduleRow(g: LinearLayout, m: Mods.Mod, pkg: String, redraw: Runnable) {
@@ -2691,8 +2672,6 @@ class MainActivity : Activity() {
         }
     }
 
-
-
     fun importAnyMods(pkg: String, files: List<File>?, done: Runnable?) {
         if (files.isNullOrEmpty()) return
         toast(t("Memindahkan mods...", "Moving mods..."))
@@ -2743,7 +2722,6 @@ class MainActivity : Activity() {
         }.start()
     }
 
-
     fun openModule(m: Mods.Mod, pkg: String) {
         if (!m.has("action.sh")) {
             val sb = StringBuilder("ID: ${m.id}")
@@ -2779,7 +2757,6 @@ class MainActivity : Activity() {
         }
     }
 
-
     override fun onWindowFocusChanged(has: Boolean) {
         super.onWindowFocusChanged(has)
         if (has) immerse(window)
@@ -2799,6 +2776,7 @@ class MainActivity : Activity() {
         val c = w.insetsController ?: return
         c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         c.hide(WindowInsets.Type.systemBars())
+        w.decorView.post { w.decorView.requestApplyInsets() }
     }
 
     fun blurBehind(w: Window) {
@@ -2810,7 +2788,6 @@ class MainActivity : Activity() {
         immerse(w)
     }
 
-    /** Dialog kaca di tengah layar. scroll = false untuk isi yang sudah punya daftar sendiri. */
     fun showSheet(content: View, widthDp: Int, scroll: Boolean): Dialog {
         val d = Dialog(this, android.R.style.Theme_Translucent_NoTitleBar)
         val all = FrameLayout(this)
@@ -2923,7 +2900,6 @@ class MainActivity : Activity() {
         return v
     }
 
-    /** Pop-up kaca: judul, daftar pilihan, tombol Batal terpisah. */
     fun ios(head: String?, msg: String?, items: Array<String>, act: IntConsumer) {
         val col = box(LinearLayout.VERTICAL)
         val c = glassCard()
@@ -2959,7 +2935,6 @@ class MainActivity : Activity() {
         d[0] = showSheet(col, 360, true)
     }
 
-    /** Menu Musik streaming online bergaya Auvalys/Spotify (tanpa iklan). */
     fun music() {
         MusicUi.show(this, pref, tint())
     }
@@ -2973,7 +2948,6 @@ class MainActivity : Activity() {
         if (code == 3 && result.isNotEmpty() && result[0] == PackageManager.PERMISSION_GRANTED) music()
     }
 
-    /** Kolom cari: awalnya bulat kecil (hanya kaca pembesar), melebar saat diketuk, mengecil lagi saat selesai atau fokus hilang. */
     fun searchField(): View {
         searchAnim?.cancel()
         searchOpen = false
@@ -3138,7 +3112,6 @@ class MainActivity : Activity() {
         imm?.hideSoftInputFromWindow(v.windowToken, 0)
     }
 
-    /** Tombol Y pada gamepad: buka kolom cari dan keyboard. */
     fun search() {
         openSearch()
     }
@@ -3179,7 +3152,6 @@ class MainActivity : Activity() {
         return true
     }
 
-    /** File 0 byte = tautan ke game terpasang. */
     fun linked(f: File): ApplicationInfo? {
         if (f.length() != 0L) return null
         return try {
@@ -3265,7 +3237,6 @@ class MainActivity : Activity() {
         return res
     }
 
-    /** Ikon dengan tepi memudar, supaya latar tidak tampak seperti kotak. */
     fun fade(art: Drawable): Drawable {
         val n = 512
         val bm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
@@ -3371,7 +3342,6 @@ class MainActivity : Activity() {
         Fx.slide(title, 0)
     }
 
-    /** Chip versi, baris paket, dan kartu penyimpanan untuk game terpilih. */
     fun details(f: File, p: PackageInfo?) {
         val ch = chips ?: return
         val cd = card ?: return
@@ -3472,7 +3442,6 @@ class MainActivity : Activity() {
         return false
     }
 
-    /** Impor APK: pemilih file di dalam launcher (apk, xapk, apks, zip). */
     fun pick() {
         if (!storageOk()) return
         Browser.files(this, t("Impor APK", "Import APK"), arrayOf("apk", "xapk", "apks", "zip"), true) { files ->
@@ -3486,7 +3455,7 @@ class MainActivity : Activity() {
             return
         }
         val uri = data?.data
-        if ((req == 2 || req == 5) && res == RESULT_OK && uri != null) { // gambar dari galeri
+        if ((req == 2 || req == 5) && res == RESULT_OK && uri != null) {
             val out = if (req == 2) coverFile(pref.getString("coverFor", "") ?: "") else bgFile()
             out.parentFile?.mkdirs()
             try {
@@ -3508,7 +3477,7 @@ class MainActivity : Activity() {
             refresh()
             return
         }
-        if (req == 8) { // hasil uninstall dari "Hapus dari perangkat"
+        if (req == 8) {
             val f = pendingDelete
             val pkg = pendingDeletePkg
             pendingDelete = null
@@ -3616,7 +3585,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Hapus: pilih hapus dari daftar saja, atau hapus juga dari perangkat (uninstall). */
     fun remove() {
         val f = selected ?: return
         ios(
@@ -3633,7 +3601,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Buang entri dari daftar launcher: penanda/APK salinan, split, cover, pengaturan. Game di perangkat tidak disentuh. */
     fun dropFiles(f: File) {
         val base = f.name.replace(Regex("\\.apk$"), "")
         wipe(splits(base))
@@ -3653,7 +3620,6 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Hapus dari perangkat: uninstall lewat sistem, lalu entri launcher ikut dibuang. */
     fun uninstallGame(f: File) {
         val p = parse(f)
         val pkg = p?.packageName ?: f.name.replace(Regex("\\.apk$"), "")

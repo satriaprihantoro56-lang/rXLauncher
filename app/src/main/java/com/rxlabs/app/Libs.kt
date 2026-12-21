@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import java.io.*
 import java.util.*
 
-/** Pengelola library/plugin native (.so) bergaya AML per game. */
 object Libs {
     class Lib {
         @JvmField var name: String = ""

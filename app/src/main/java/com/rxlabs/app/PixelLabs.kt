@@ -20,10 +20,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * Pratinjau Pixel Labs: adegan tembok + rumput dibuat prosedural, lalu "After"
- * dirender ulang sesuai level, Sharp Pixels dan Hard Distance Steps.
- */
 internal object PixelScene {
     const val W = 360
     const val H = 450
@@ -31,7 +27,6 @@ internal object PixelScene {
     private const val SH = 150
     private val BASE = floatArrayOf(0f, 3.5f, 7f, 22f, 38f)
 
-    /** Bitmap "Before" (sekali dibuat, dipakai ulang). */
     val before: Bitmap by lazy { buildScene() }
     private val beforePx: IntArray by lazy {
         IntArray(W * H).also { before.getPixels(it, 0, W, 0, 0, W, H) }
@@ -109,7 +104,6 @@ internal object PixelScene {
         return Bitmap.createScaledBitmap(sc, W, H, true)
     }
 
-    /** Render "After": blok rata-rata per baris, lebar blok mengecil menurut jarak, lalu blur jika Sharp mati. */
     fun render(level: Int, sharp: Boolean, hard: Boolean): Bitmap {
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         if (level == 0) {
@@ -186,7 +180,6 @@ internal object PixelScene {
     }
 }
 
-/** Kartu pratinjau Before | After dengan garis pembagi yang bisa digeser dan tombol tahan "Before". */
 internal class PixelPreview(c: Context, private val fBold: Typeface?, private val holdLabel: String) : View(c) {
     private val d = c.resources.displayMetrics.density
     private var after: Bitmap? = null
@@ -233,7 +226,6 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
         canvas.drawRect(0f, 0f, w, h, scrim)
     }
 
-    /** Pil kaca: isi gelap tembus pandang + garis tepi putih tipis, senada kartu liquid-glass app. */
     private fun glassPill(canvas: Canvas, r: RectF, accent: Boolean) {
         val rad = r.height() / 2
         fill.color = 0x990A0F1A.toInt()
@@ -316,7 +308,7 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
         fill.color = sky
         canvas.drawCircle(ic, icy, 2.6f * d, fill)
         canvas.restore()
-        // garis tepi kartu
+
         edge.color = 0x2EFFFFFF
         canvas.drawRoundRect(0.5f * d, 0.5f * d, w - 0.5f * d, h - 0.5f * d, r, r, edge)
     }
@@ -325,7 +317,6 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
         setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
     }
 
-    /** Hanya tombol "Before" dan gagang pembagi yang menangkap sentuhan; sisanya diteruskan agar halaman bisa di-scroll. */
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -358,7 +349,6 @@ internal class PixelPreview(c: Context, private val fBold: Typeface?, private va
     }
 }
 
-/** Slider 5 titik (Original, Light, Retro, Blocky, Extreme) dengan ikon piksel dan label di bawah tiap titik. */
 internal class StopSlider(
     c: Context,
     private val names: Array<String>,
@@ -476,7 +466,6 @@ internal class StopSlider(
     private var locked = false
     private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
 
-    /** Tap memilih titik; geser horizontal menyeret. Geser vertikal dibiarkan untuk scroll halaman. */
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

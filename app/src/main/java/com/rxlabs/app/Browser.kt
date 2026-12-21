@@ -9,7 +9,6 @@ import android.widget.*
 import java.io.File
 import java.util.*
 
-/** Pemilih file bawaan launcher. */
 internal class Browser private constructor(
     private val a: MainActivity,
     title: String,
@@ -98,6 +97,10 @@ internal class Browser private constructor(
         holder.setBackgroundColor(a.themeBgColor())
         holder.addView(a.lqBackdrop(), FrameLayout.LayoutParams(-1, -1))
         holder.addView(root, FrameLayout.LayoutParams(-1, -1))
+        holder.setOnApplyWindowInsetsListener { v, ins ->
+            root.setPadding(root.paddingLeft, ins.safeTop(v) + a.dp(14), root.paddingRight, root.paddingBottom)
+            ins
+        }
         dialog.setContentView(holder)
         dialog.setOnKeyListener { _, key, e ->
             if (key == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP) {

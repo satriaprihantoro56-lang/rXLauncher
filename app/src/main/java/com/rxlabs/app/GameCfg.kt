@@ -7,9 +7,6 @@ import java.io.InputStreamReader
 import java.util.regex.Pattern
 import rikka.shizuku.Shizuku
 
-/**
- * Konfigurasi per game (layar, refresh rate, FPS, CPU/GPU, booster).
- */
 internal object GameCfg {
     @JvmField val SCALE = intArrayOf(100, 90, 80, 70, 60)
     @JvmField val HZ = intArrayOf(0, 60, 90, 120)
@@ -30,7 +27,6 @@ internal object GameCfg {
         return false
     }
 
-    /** Lingkungan eksekusi: "shizuku" (default) atau "root". ADB masih coming soon. */
     @Volatile
     var env: String = "shizuku"
 
@@ -46,7 +42,8 @@ internal object GameCfg {
         return if (env == "root") rootOk() else Shiz.state() == Shiz.READY
     }
 
-    private fun rootOk(): Boolean = try {
+    @JvmStatic
+    fun rootOk(): Boolean = try {
         val pr = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
         val o = pr.inputStream.bufferedReader().readText()
         pr.waitFor() == 0 && o.contains("uid=0")
@@ -54,7 +51,6 @@ internal object GameCfg {
         false
     }
 
-    /** Jalankan command di lingkungan terpilih (blocking, panggil dari thread background). */
     @JvmStatic
     @Throws(Exception::class)
     fun sh(cmd: String): String {
@@ -82,7 +78,6 @@ internal object GameCfg {
         return out.toString().trim()
     }
 
-    /** Jalankan satu command dari UI; hasilnya null jika sukses, atau pesan galat. */
     @JvmStatic
     fun run(pref: SharedPreferences, cmd: String): String? {
         if (!envReady(pref)) return "env"
@@ -94,13 +89,32 @@ internal object GameCfg {
         }
     }
 
-    // ===== Pixel Labs (ANGLE feature override) =====
-    /** Nama level slider; indeks level = nilai forceTextureLodOffset (0..4). */
+    private const val BLOAT_CLEAN = "bloat:clean"
+    private const val BLOAT_STOP = "bloat:stop"
+    private val PKG_OK = Regex("^[A-Za-z0-9_.]+$")
+
+    private fun bloatGet(p: SharedPreferences, k: String): MutableSet<String> =
+        HashSet(p.getStringSet(k, emptySet()) ?: emptySet())
+
+    @JvmStatic
+    fun bloatCmd(p: SharedPreferences, skip: Set<String>): String {
+        val c = StringBuilder()
+        for (k in bloatGet(p, BLOAT_CLEAN)) {
+            if (k in skip || !PKG_OK.matches(k)) continue
+            c.append("am kill ").append(k).append(" 2>/dev/null;")
+            c.append("pm clear --cache-only ").append(k).append(" 2>/dev/null;")
+        }
+        for (k in bloatGet(p, BLOAT_STOP)) {
+            if (k in skip || !PKG_OK.matches(k)) continue
+            c.append("am force-stop ").append(k).append(" 2>/dev/null;")
+        }
+        return c.toString()
+    }
+
     @JvmField val PX_LEVELS = arrayOf("Original", "Light", "Retro", "Blocky", "Extreme")
     @JvmField val PX_PRESETS = arrayOf("Original", "Smooth", "Retro", "Full Blocky", "Custom")
     const val PX_CUSTOM = 4
 
-    /** Nilai tiap preset (selain Custom): level, sharp pixel, hard distance steps. */
     private val PX_VALUES = arrayOf(
         Triple(0, false, false),
         Triple(1, false, false),
@@ -126,7 +140,6 @@ internal object GameCfg {
     @JvmStatic
     fun pxHard(p: SharedPreferences, pkg: String): Boolean = p.getBoolean(pxKey(pkg, "hard"), false)
 
-    /** Simpan nilai preset (bukan Custom) ke pref. */
     @JvmStatic
     fun pxSelectPreset(p: SharedPreferences, pkg: String, preset: Int) {
         val ed = p.edit().putInt(pxKey(pkg, "preset"), preset)
@@ -146,7 +159,6 @@ internal object GameCfg {
         ed.apply()
     }
 
-    /** String untuk debug.angle.feature_overrides_enabled, atau null jika Pixel Labs mati. */
     @JvmStatic
     fun angleOverrides(p: SharedPreferences, pkg: String): String? {
         if (!pxEnabled(p, pkg)) return null
@@ -241,7 +253,10 @@ internal object GameCfg {
                 c.append(angleSet(pkg, ov))
                 done.add("angle")
             }
-            if (ram) c.append("am kill-all;")
+            if (ram) {
+                val bc = bloatCmd(pref, setOf(pkg, "com.rxlabs.app"))
+                c.append(if (bc.isNotEmpty()) bc else "am kill-all;")
+            }
             if (prio) c.append("cmd deviceidle whitelist +").append(pkg).append(";am set-standby-bucket ").append(pkg).append(" active;")
 
             pref.edit().putString(PREV, prev).putString(PKG, pkg).putString(APPLIED, done.joinToString(",")).apply()
@@ -294,7 +309,6 @@ internal object GameCfg {
         }
     }
 
-    /** Dipanggil saat kembali ke launcher: pulihkan sistem dan kembalikan Pixel Labs ke default. */
     @JvmStatic
     fun restoreIfNeeded(a: MainActivity) {
         if ((a.pref.getString(APPLIED, "") ?: "").isEmpty()) return

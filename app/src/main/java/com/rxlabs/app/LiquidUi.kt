@@ -14,11 +14,6 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 
-/**
- * Latar liquid glass untuk layar penuh (Pengaturan, Konfigurasi game, Lanjutan, Musik).
- * Sampul game yang sudah diburamkan (LqSrc.src) + scrim gelap + dua cahaya aurora yang
- * hanya bergeser (translasi), jadi ringan di 120Hz. Animasi berhenti saat view dilepas.
- */
 internal class LiquidBackdrop(c: Context, accent: Int, art: Bitmap? = LqSrc.src) : FrameLayout(c) {
     private val anims = ArrayList<ObjectAnimator>()
 
@@ -80,48 +75,38 @@ internal class LiquidBackdrop(c: Context, accent: Int, art: Bitmap? = LqSrc.src)
     }
 }
 
-/**
- * Token tunggal sistem Liquid. Semua layar (Utama, Setelan, Dialog, Onboarding, Musik, Browser,
- * Dynamic Island, Game Hub) mengambil tint, tombol utama, pemisah, dan sorotan dari sini,
- * jadi tampilannya sama di mana pun. Hanya tema Original yang sengaja datar.
- */
 internal object Lq {
-    /** Baris, pil, grup, dan chip di atas latar. */
+
     const val T_ROW = 0x30080B12
-    /** Kartu dan panel. */
+
     const val T_CARD = 0x5E080B12
-    /** Sheet, dialog, dan kartu yang menimpa konten (lebih pekat agar teks terbaca). */
+
     const val T_SHEET = 0xC20A0D14.toInt()
-    /** Item terpilih dan item yang sedang fokus. */
+
     const val T_ON = 0x34FFFFFF
     const val T_FOCUS = 0x44FFFFFF
-    /** Garis pemisah dan sorotan fokus baris. */
+
     const val DIV = 0x1AFFFFFF
     const val HILITE = 0x2EFFFFFF
-    /** Peredup di belakang dialog/sheet modal. */
+
     const val DIM = 0x99060810.toInt()
 
-    /** Penutup panel samping/bilah yang tidak punya bingkai sendiri. */
     const val SCRIM = 0x80060810.toInt()
 
-    /** Tint bawaan per jenis kaca: 0 = kartu, 1 = aktif/terpilih, 2 = chip/kolom halus. */
     fun defTint(kind: Int): Int = when (kind) {
         0 -> T_CARD
         2 -> T_ROW
         else -> 0
     }
 
-    /** Satu-satunya pintu untuk membuat permukaan kaca. */
     fun glass(radPx: Float, d: Float, kind: Int = 0, tint: Int = 0): Liquid =
         Liquid(radPx, d, kind, if (tint != 0) tint else defTint(kind))
 
-    /** Tombol utama: putih solid (kontras tertinggi), sama di semua layar. */
     fun primary(radPx: Float): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFFFFFFF.toInt(), 0xFFE2E6EF.toInt())).apply {
             cornerRadius = radPx
         }
 
-    /** Sorotan fokus untuk baris yang tidak punya latar sendiri. */
     fun hilite(radPx: Float): GradientDrawable =
         GradientDrawable().apply {
             cornerRadius = radPx

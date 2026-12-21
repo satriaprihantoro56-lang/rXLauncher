@@ -3,7 +3,6 @@ package com.rxlabs.app
 import android.content.pm.PackageManager
 import rikka.shizuku.Shizuku
 
-/** Status dan izin Shizuku (dasar untuk fitur booster). */
 internal object Shiz {
     const val OFF = 0
     const val DENIED = 1

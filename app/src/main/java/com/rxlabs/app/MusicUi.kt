@@ -41,7 +41,6 @@ import java.util.Locale
 import java.util.Random
 import java.util.concurrent.Executors
 
-/** Menu pemutar musik streaming online bergaya Spotify Desktop (landscape) & Mobile (portrait) + Lirik & Antrian. */
 internal class MusicUi private constructor(
     private val act: MainActivity,
     private val pref: SharedPreferences,
@@ -58,9 +57,9 @@ internal class MusicUi private constructor(
     private val rowTitles = HashMap<String, TextView>()
     private val favIds = HashSet<String>()
 
-    private var navTab = 0   // 0 = Home, 1 = Search, 2 = Library, 3 = Queue
-    private var homeChip = 0 // 0 = All, 1 = Music, 2 = Favorites
-    private var libChip = 0  // 0 = All, 1 = Favorites, 2 = Recent
+    private var navTab = 0
+    private var homeChip = 0
+    private var libChip = 0
     private var lastQuery = ""
     private var searching = false
 
@@ -79,7 +78,6 @@ internal class MusicUi private constructor(
     private var miniDur: TextView? = null
     private var miniProgFill: View? = null
 
-    // Now Playing Screen
     private lateinit var npArtWrap: FrameLayout
     private lateinit var npLyricsScroll: ScrollView
     private lateinit var npQueueScroll: ScrollView
@@ -99,7 +97,7 @@ internal class MusicUi private constructor(
     private lateinit var npDur: TextView
     private var npSeek: SeekBar? = null
     private var npSeeking = false
-    private var npMode = 0 // portrait: 0 = Art, 1 = Lyrics, 2 = Queue; landscape right panel: 0 = Lyrics, 1 = Queue
+    private var npMode = 0
     private var npLyricsTrackId = ""
     private var npLyrics: List<OnlineMusic.LyricLine> = ArrayList()
     private val npLyricViews = ArrayList<TextView>()
@@ -121,12 +119,6 @@ internal class MusicUi private constructor(
     private fun t(id: String, eng: String): String = if (en) eng else id
     private fun dp(v: Int): Int = act.dp(v)
 
-    /**
-     * Semua permukaan non-aksen pindah ke sistem Liquid yang sama dengan layar lain.
-     * Tetap solid hanya untuk tombol utama putih (Lq.primary) dan warna aksen jenuh (hijau,
-     * merah) agar kontras tombol terjaga. Garis tipis dan trek progres tetap datar.
-     * Tema Original tetap datar.
-     */
     private fun solidBox(fill: Int, stroke: Int, radDp: Int): Drawable {
         val rad = dp(radDp).toFloat()
         if (!act.isOriginal()) {
@@ -170,6 +162,7 @@ internal class MusicUi private constructor(
 
         d.setContentView(rootWrap)
         d.window?.setLayout(-1, -1)
+        fitBars(rootWrap, rootWrap.getChildAt(rootWrap.childCount - if (land) 1 else 2))
         d.setOnKeyListener { _, key, e ->
             if ((key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) && e.action == KeyEvent.ACTION_UP) {
                 Sfx.back()
@@ -215,12 +208,10 @@ internal class MusicUi private constructor(
         }
     }
 
-    /** Mode Desktop (Landscape): Sidebar kiri + area konten utama + player bar penuh di bawah. */
     private fun buildDesktopShell() {
         val shell = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
         val body = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
 
-        // Left Sidebar
         val sidebar = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(if (act.isOriginal()) SIDEBAR_BG else Lq.SCRIM)
@@ -314,7 +305,6 @@ internal class MusicUi private constructor(
 
         shell.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // Desktop Bottom Player Bar
         val hDiv = View(act).apply { setBackgroundColor(if (act.isOriginal()) 0xFF1F1F1F.toInt() else Lq.DIV) }
         shell.addView(hDiv, LinearLayout.LayoutParams(-1, Math.max(1, dp(1))))
 
@@ -325,7 +315,6 @@ internal class MusicUi private constructor(
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
 
-        // Left: Art + Title + Artist + Heart
         val left = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -363,7 +352,6 @@ internal class MusicUi private constructor(
         left.addView(miniHeart, LinearLayout.LayoutParams(dp(30), dp(30)))
         bar.addView(left, LinearLayout.LayoutParams(0, -2, 0.32f))
 
-        // Center: Transport Controls + Progress Bar
         val center = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -438,7 +426,6 @@ internal class MusicUi private constructor(
 
         bar.addView(center, LinearLayout.LayoutParams(0, -2, 0.44f))
 
-        // Right: Lyrics + Queue + Expand Now Playing
         val right = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -518,12 +505,11 @@ internal class MusicUi private constructor(
         return r
     }
 
-    /** Mode Mobile (Portrait): ScrollView + Floating Mini-Player + Bottom Nav. */
     private fun buildMobileShell() {
         val scroll = ScrollView(act).apply { isVerticalScrollBarEnabled = false }
         contentHost = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(40), dp(16), dp(138))
+            setPadding(dp(16), dp(10), dp(16), dp(138))
         }
         scroll.addView(contentHost, FrameLayout.LayoutParams(-1, -2))
         rootWrap.addView(scroll, FrameLayout.LayoutParams(-1, -1))
@@ -647,7 +633,6 @@ internal class MusicUi private constructor(
         }
     }
 
-    /** Tab 0: Beranda kaya visual (Hero Card + Quick Grid + Mood Mixes + Recently Played + 2-Col Grid). */
     private fun renderHome() {
         val top = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -712,7 +697,6 @@ internal class MusicUi private constructor(
         }
         contentHost.addView(top)
 
-        // Featured Hero Banner Card
         if (feed.isNotEmpty()) {
             val hero = feed[0]
             val heroCard = LinearLayout(act).apply {
@@ -767,7 +751,6 @@ internal class MusicUi private constructor(
             contentHost.addView(heroCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
         }
 
-        // Quick-Pick Grid (3 columns in landscape, 2 in portrait)
         if (feed.isNotEmpty()) {
             val cols = if (land) 3 else 2
             val gridCount = Math.min(6, feed.size)
@@ -819,7 +802,6 @@ internal class MusicUi private constructor(
             }
         }
 
-        // Mood & Genre Mix Carousel (rich colorful objects)
         val mh = label(t("Jelajahi Mood & Genre", "Mood & Genre Mixes"), 17, TXT, true).apply {
             setPadding(0, dp(18), 0, dp(10))
         }
@@ -864,7 +846,6 @@ internal class MusicUi private constructor(
         mhsv.addView(mrow)
         contentHost.addView(mhsv)
 
-        // Recently Played Horizontal Row
         if (rec.isNotEmpty()) {
             val rh = label(t("Baru saja diputar", "Recently played"), 17, TXT, true).apply {
                 setPadding(0, dp(18), 0, dp(10))
@@ -904,7 +885,6 @@ internal class MusicUi private constructor(
             contentHost.addView(hsv)
         }
 
-        // Main Track Section (2-column compact grid in landscape so no endless scrolling!)
         val secTitle = if (homeChip == 2) {
             t("Lagu yang Disukai", "Liked Songs")
         } else if (lastQuery.isEmpty()) {
@@ -919,7 +899,6 @@ internal class MusicUi private constructor(
         renderTrackCollection(contentHost, homeFeed, searching && homeChip != 2)
     }
 
-    /** Tab 1: Spotify Search (White Search Bar + Genre Quick Picks + Results). */
     private fun renderSearch() {
         val top = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1009,7 +988,6 @@ internal class MusicUi private constructor(
         renderTrackCollection(contentHost, onlineTracks, searching)
     }
 
-    /** Tab 2: Pustaka Kamu (Kartu koleksi visual + daftar lagu tanpa ruang kosong). */
     private fun renderLibrary() {
         val top = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1062,7 +1040,6 @@ internal class MusicUi private constructor(
         val favs = loadSavedList("music:favs")
         val rec = loadSavedList("music:recent")
 
-        // Visual Collection Cards Row
         val cardsRow = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 0, 0, dp(16))
@@ -1205,7 +1182,6 @@ internal class MusicUi private constructor(
         return card
     }
 
-    /** Tab 3: Antrian Putar (Queue). */
     private fun renderQueue() {
         val top = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1312,7 +1288,6 @@ internal class MusicUi private constructor(
         return row
     }
 
-    /** Menampilkan daftar lagu sebagai grid 2 kolom di landscape (hemat scroll) atau baris di portrait. */
     private fun renderTrackCollection(host: LinearLayout, tracks: List<OnlineMusic.Track>, isLoading: Boolean) {
         if (isLoading && tracks.isEmpty()) {
             val tv = label(t("Mencari lagu...", "Searching tracks..."), 13, MUTED, false).apply {
@@ -1419,7 +1394,6 @@ internal class MusicUi private constructor(
         return row
     }
 
-    /** Layar Now Playing Penuh (2 kolom di landscape untuk Lirik & Antrian; switch stage di portrait). */
     private fun openNowPlaying(initialMode: Int) {
         if (nowDlg?.isShowing == true) return
         val nd = Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
@@ -1434,10 +1408,9 @@ internal class MusicUi private constructor(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 if (act.isOriginal()) intArrayOf(0xFF36272F.toInt(), 0xFF1C161A.toInt(), 0xFF121212.toInt()) else intArrayOf(0x6636272F, 0x331C161A, 0x00121212)
             )
-            setPadding(dp(22), dp(if (land) 12 else 38), dp(22), dp(if (land) 14 else 20))
+            setPadding(dp(22), dp(12), dp(22), dp(if (land) 14 else 20))
         }
 
-        // Top Bar
         val top = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1461,7 +1434,6 @@ internal class MusicUi private constructor(
         }
         root.addView(top)
 
-        // Lyrics & Queue ScrollViews
         npLyricsScroll = ScrollView(act).apply {
             isVerticalScrollBarEnabled = false
             background = solidBox(0xFF1E3264.toInt(), 0, 12)
@@ -1557,6 +1529,7 @@ internal class MusicUi private constructor(
         }
         nd.setContentView(npHolder)
         nd.window?.setLayout(-1, -1)
+        fitBars(npHolder, root)
         nd.setOnKeyListener { _, key, e ->
             if ((key == KeyEvent.KEYCODE_BACK || key == KeyEvent.KEYCODE_BUTTON_B) && e.action == KeyEvent.ACTION_UP) {
                 Sfx.back()
@@ -2046,7 +2019,6 @@ internal class MusicUi private constructor(
         "-"
     }
 
-    /** Dialog Profil & Pengaturan Tampilan Musik (Spotify vs YouTube Music) bergaya iOS Liquid Glass. */
     private fun openProfileSettings() {
         val pd = Dialog(act, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         pd.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -2059,10 +2031,9 @@ internal class MusicUi private constructor(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(18))
             background = solidBox(0xE8181A22.toInt(), 0x38FFFFFF, 18)
-            setOnClickListener { } // cegah klik tembus
+            setOnClickListener { }
         }
 
-        // Header Profil
         val head = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

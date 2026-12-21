@@ -26,7 +26,6 @@ import java.util.Locale
 import java.util.Random
 import java.util.concurrent.Executors
 
-/** Memutar musik streaming online di foreground service agar tetap jalan saat bermain game (tanpa iklan). */
 class MusicService : Service() {
     private var player: MediaPlayer? = null
     private var eq: Equalizer? = null
@@ -103,13 +102,13 @@ class MusicService : Service() {
             val minLvl: Short = if (range != null && range.isNotEmpty()) range[0] else -1500
             for (b in 0 until bands) {
                 val bs = b.toShort()
-                val freq = curEq.getCenterFreq(bs) / 1000 // Hz
+                val freq = curEq.getCenterFreq(bs) / 1000
                 var level: Short = 0
-                if (eqPreset == 1) { // Bass boost
+                if (eqPreset == 1) {
                     if (freq <= 150) level = (maxLvl * 0.65f).toInt().toShort()
                     else if (freq <= 400) level = (maxLvl * 0.30f).toInt().toShort()
                     else if (freq >= 4000) level = (maxLvl * 0.12f).toInt().toShort()
-                } else if (eqPreset == 2) { // Vocal clarity
+                } else if (eqPreset == 2) {
                     if (freq <= 150) level = (minLvl * 0.25f).toInt().toShort()
                     else if (freq in 800..3500) level = (maxLvl * 0.48f).toInt().toShort()
                     else if (freq >= 6000) level = (maxLvl * 0.22f).toInt().toShort()
@@ -180,7 +179,7 @@ class MusicService : Service() {
                     )
                     .setAcceptsDelayedFocusGain(true)
                     .setWillPauseWhenDucked(false)
-                    .setOnAudioFocusChangeListener { /* Keep music playing alongside games */ }
+                    .setOnAudioFocusChangeListener {  }
                     .build()
                 am.requestAudioFocus(req)
             }
@@ -456,7 +455,7 @@ class MusicService : Service() {
 
         @JvmField
         @Volatile
-        var eqPreset = 0 // 0=Normal, 1=Bass, 2=Vocal
+        var eqPreset = 0
 
         @JvmField
         @Volatile
@@ -472,7 +471,6 @@ class MusicService : Service() {
             repeatOne = !repeatOne
             notifyUi()
         }
-
 
         @JvmStatic
         fun setSleepTimerMinutes(ctx: Context, minutes: Int) {
@@ -574,7 +572,6 @@ class MusicService : Service() {
             }
             notifyUi()
         }
-
 
         @JvmStatic
         fun notifyUi() {

@@ -5,9 +5,6 @@ import java.io.*
 import java.util.*
 import java.util.zip.ZipFile
 
-/**
- * Modul bergaya AXManager: file ZIP berisi module.prop dan script.
- */
 object Mods {
     class Mod {
         @JvmField var id: String = ""
@@ -17,7 +14,7 @@ object Mods {
         @JvmField var desc: String = ""
         @JvmField var dir: File = File("")
         fun has(script: String): Boolean = File(dir, script).isFile
-        /** Folder WebUI (webroot/ ala Magisk/KernelSU, atau webui/) bila ada index.html. */
+
         fun webRoot(): File? = Mods.webRoot(this)
         fun hasWebUi(): Boolean = webRoot() != null
     }
@@ -176,7 +173,6 @@ object Mods {
         return read(dest)
     }
 
-    /** Folder WebUI modul: webroot/ (kompatibel Magisk/KernelSU) atau webui/, harus punya index.html. */
     @JvmStatic
     fun webRoot(m: Mod): File? {
         for (n in arrayOf("webroot", "webui")) {
@@ -186,7 +182,6 @@ object Mods {
         return null
     }
 
-    // ---- nilai setelan modul (dari WebUI), per modul dan per game ----
     private fun vPrefix(id: String, pkg: String): String = "modv:$id:$pkg:"
 
     @JvmStatic
@@ -209,7 +204,6 @@ object Mods {
         return out
     }
 
-    /** Skrip relatif di dalam folder modul (tanpa keluar folder), atau null. */
     @JvmStatic
     fun scriptFile(m: Mod, rel: String): File? {
         if (rel.isEmpty() || rel.startsWith("/") || rel.contains("\\")) return null
