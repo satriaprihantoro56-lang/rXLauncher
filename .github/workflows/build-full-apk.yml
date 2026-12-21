@@ -85,7 +85,19 @@ jobs:
           python3 "$here/tools/un5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/un5_split.elf"
           git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
           git -C "$B/PS2Recomp" checkout -q -f e563698
-          for p in "$here"/recomp/patches/*.patch; do git -C "$B/PS2Recomp" apply "$p"; done
+          for p in "$here"/recomp/patches/*.patch; do
+            name=$(basename "$p")
+            case "$name" in
+              0111-*.patch|0112-*.patch) continue ;;
+            esac
+            echo "patch: $name"
+            git -C "$B/PS2Recomp" apply "$p"
+          done
+          git -C "$B/PS2Recomp" checkout -q -- ps2xRuntime/src/lib/Kernel/EeScheduler.cpp ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
+          echo "patch: 0111 (Pad.cpp)"
+          git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
+          echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
+          git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0112-*.patch
           cmake -S "$B/PS2Recomp" -B "$B/PS2Recomp/build-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
           cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
