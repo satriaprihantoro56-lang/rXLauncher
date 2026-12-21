@@ -112,18 +112,22 @@ class MainActivity : Activity() {
     @JvmOverloads
     fun immerse(target: Window? = window) {
         val w = target ?: return
-        if (Build.VERSION.SDK_INT >= 30) {
-            w.decorView.windowInsetsController?.let { c ->
-                c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
-                c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                // Touch decorView first so insetsController is safe across Android 11-15
+                w.decorView
+                w.insetsController?.let { c ->
+                    c.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                    c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                w.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                        View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    )
             }
-        } else {
-            @Suppress("DEPRECATION")
-            w.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                )
         }
     }
 
@@ -139,8 +143,8 @@ class MainActivity : Activity() {
         deck = DeckUi(this)
         music = MusicUi(this, pref, accent())
 
-        immerse()
         buildUi()
+        immerse()
         updateGameStatus()
 
         if (intent?.getStringExtra(EXTRA_PAGE) == "settings") {
@@ -436,14 +440,15 @@ class MainActivity : Activity() {
             pickIso()
             return
         }
-        val hasEngine = nsun5.port.engine.EngineBridge.isAvailable(this)
+        val libDir = File(applicationInfo.nativeLibraryDir)
+        val hasEngine = File(libDir, "libnsun5port.so").exists()
         if (!hasEngine) {
             AlertDialog.Builder(this)
                 .setTitle("Native Library Missing")
                 .setMessage(
                     t(
-                        "Library engine untuk CPU HP ini tidak ada di APK. Build ulang APK lewat GitHub Actions.",
-                        "This APK has no engine library for this CPU. Rebuild it via GitHub Actions."
+                        "File libnsun5port.so belum tersedia di APK ini. Build APK lewat GitHub Actions atau sertakan library ARM64.",
+                        "libnsun5port.so is missing in this APK. Build via GitHub Actions or bundle the ARM64 engine library."
                     )
                 )
                 .setPositiveButton("OK", null)
