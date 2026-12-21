@@ -1,6 +1,5 @@
 # hlgs: GS mandiri do Hidden Leaf (terpadu: Etapa A/A2 + B0 Rumble Racing bridge + B1 standalone + B2 libhlgs.so).
 cmake_minimum_required(VERSION 3.21)
-project(hlgs LANGUAGES C CXX)
 
 set(HL_NATIVE_GFX "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/gfx")
 
@@ -43,15 +42,7 @@ option(HL_GSOWN_RR "Build hlgs_rr (bridge hlgs -> GSRasterBackend do Rumble Raci
 option(HL_GSOWN_RR_DILIGENT "Link Rumble Racing DiligentCore Vulkan backend into hlgs_rr" OFF)
 if(HL_GSOWN_RR)
     set(HL_RR_ENGINE "${CMAKE_CURRENT_SOURCE_DIR}/../../../build/rr-engine/ps2xRuntime" CACHE PATH "tools/rr_engine.sh")
-    set(HLGS_RR_SOURCES
-        hlgs_rr_backend.cpp
-        "${HL_RR_ENGINE}/src/lib/gs/gs_cpu_backend.cpp"
-        "${HL_RR_ENGINE}/src/lib/gs/ps2_gs_memory.cpp"
-    )
-    if(HL_GSOWN_RR_DILIGENT)
-        list(APPEND HLGS_RR_SOURCES "${HL_RR_ENGINE}/src/lib/gs/gs_diligent_backend.cpp")
-    endif()
-    add_library(hlgs_rr STATIC ${HLGS_RR_SOURCES})
+    add_library(hlgs_rr STATIC hlgs_rr_backend.cpp)
     target_link_libraries(hlgs_rr PUBLIC hlgs)
     target_include_directories(hlgs_rr PUBLIC "${HL_RR_ENGINE}/include")
     target_compile_definitions(hlgs_rr PUBLIC HLGS_HAS_RR=1)
@@ -73,6 +64,6 @@ if(HL_GSOWN_SHARED)
         target_link_libraries(hlgs_shared PRIVATE hlgs_rr)
     endif()
     if(ANDROID)
-        target_link_options(hlgs_shared PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384 -s)
+        target_link_options(hlgs_shared PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
     endif()
 endif()

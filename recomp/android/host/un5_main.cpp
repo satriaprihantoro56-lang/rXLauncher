@@ -16,8 +16,15 @@
 #include "runtime/gs/hl_gs_live.h"
 #include "runtime/hl_perf.h"
 
+#if defined(HL_NO_SDL3)
+// Android-native platform (hl_android_native.cpp, NativePlatformBridge.kt): no SDL3, no libSDL3.so
+#include "hl_android_native.h"
+#define HL_TICKS() hl::native_platform::ticksMs()
+#else
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#define HL_TICKS() SDL_GetTicks()
+#endif
 #include <android/log.h>
 #include <dlfcn.h>
 #include <jni.h>
@@ -353,6 +360,10 @@ namespace
         std::fclose(f);
     }
 
+#if defined(HL_NO_SDL3)
+    // The ANativeWindow of the game's SurfaceView and its size in pixels (NativePlatformBridge.nativeSurfaceChanged)
+    void *windowHandle(int *pw, int *ph) { return hl::native_platform::State::instance().window(pw, ph); }
+#else
     void *windowHandle(SDL_Window *w, int *pw, int *ph)
     {
         SDL_GetWindowSizeInPixels(w, pw, ph);
@@ -361,6 +372,7 @@ namespace
 
     // Player 1: the touch controller and the first gamepad, together.
     SDL_Gamepad *g_pad = nullptr;
+#endif
 
     std::atomic<bool> g_padHeld{false};
 
@@ -368,6 +380,7 @@ namespace
     {
         unsigned buttons = g_touchButtons.load(std::memory_order_relaxed);
         unsigned axes = g_touchAxes.load(std::memory_order_relaxed);
+#if !defined(HL_NO_SDL3)
         // (a controller gone in the middle of a game: let go, and the next one connected is opened; the developer, 2026-11-14)
         if (g_pad && !SDL_GamepadConnected(g_pad))
         {
@@ -409,6 +422,7 @@ namespace
                 axes = lx | ly << 8 | rx << 16 | ry << 24;
             }
         }
+#endif // (HL_NO_SDL3: the controller is read by GameActivity, PadTranslator, and arrives with the touch pad in nativeSetPad)
         if (g_padHeld.load(std::memory_order_relaxed))
         {   // (the online menu over the Mode Select: the game goes on, its music and Naruto too, but the buttons are the menu's)
             buttons = 0u;
@@ -474,7 +488,11 @@ namespace
     void fail(const char *message)
     {
         std::fprintf(stderr, "un5: %s\n", message);
+#if defined(HL_NO_SDL3)
+        hl::native_platform::showError(message);
+#else
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Hidden Leaf", message, nullptr);
+#endif
     }
 }
 
@@ -486,7 +504,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
     static const bool s_padLog = std::getenv("HL_PAD_LOG") != nullptr;
     if (s_padLog && static_cast<unsigned>(buttons) != g_touchButtons.load(std::memory_order_relaxed))
         std::fprintf(stderr, "[pad] v%u %llu ms touch %04x\n", hl_game::g_vsync.load(std::memory_order_relaxed),
-                     static_cast<unsigned long long>(SDL_GetTicks()), static_cast<unsigned>(buttons));
+                     static_cast<unsigned long long>(HL_TICKS()), static_cast<unsigned>(buttons));
     g_touchButtons.store(static_cast<unsigned>(buttons), std::memory_order_relaxed);
     g_touchAxes.store(static_cast<unsigned>(lx & 0xFF) | static_cast<unsigned>(ly & 0xFF) << 8 | static_cast<unsigned>(rx & 0xFF) << 16 |
                           static_cast<unsigned>(ry & 0xFF) << 24,
@@ -566,7 +584,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
 // HL_PERF's line of the last second: "" when it is off
 extern "C" JNIEXPORT jstring JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativePerfLine(JNIEnv *env, jclass) { return env->NewStringUTF(hl_perf::line()); }
 
+// SDL_main on the SDL build; hl_un5_main on the native one (NativePlatformBridge.nativeStart starts it on its own thread)
+#if defined(HL_NO_SDL3)
+extern "C" __attribute__((visibility("default"))) int hl_un5_main(int argc, char *argv[])
+#else
 extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
+#endif
 {
     const std::string root = argc > 1 ? argv[1] : ".";
     const std::string libDir = argc > 2 ? argv[2] : "";
@@ -691,19 +714,26 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     // the RG Cube 55.0 -> 58.7 fps (NTSC), the same sound; on the Mi A3 the same as without (41.3 / 40.4).
     setenv("HL_IOP_THREAD", "1", 0);
 
+#if !defined(HL_NO_SDL3)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
     {
         fail(SDL_GetError());
         return 1;
     }
+#endif
 #if defined(HL_USE_NATIVE_SEAMS)
     g_audioBackend = hl::audio::makeLegacySpu2Backend();
     g_audioBackend->install();
 #else
     hl_spu2_install();
 #endif
-    SDL_Window *window = SDL_CreateWindow("Hidden Leaf", 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     int width = 0, height = 0;
+#if defined(HL_NO_SDL3)
+    // The window is the game's SurfaceView: the activity starts the engine once the first surface is there
+    // (a few seconds of grace for a slow start).
+    void *native = hl::native_platform::State::instance().waitForWindow(5000, &width, &height);
+#else
+    SDL_Window *window = SDL_CreateWindow("Hidden Leaf", 0, 0, SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     void *native = window ? windowHandle(window, &width, &height) : nullptr;
     for (int i = 0; !native && window && i < 200; ++i)
     {   // (the surface comes a little after the window)
@@ -711,6 +741,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         SDL_Delay(10);
         native = windowHandle(window, &width, &height);
     }
+#endif
     if (!native)
     {
         fail("No window for the game.");
@@ -802,7 +833,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     ps2live::RingHeader *ring = nullptr;
     while (!g_quit && !(ring = static_cast<ps2live::RingHeader *>(hl_gslive::ring())))
     {
+#if !defined(HL_NO_SDL3)
         SDL_PumpEvents();
+#endif
         updatePad();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -827,6 +860,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
          driverDir.c_str(), driverLib.c_str(), libDir.c_str()};
     std::fprintf(stderr, "un5: PCSX2's GS, %s, %gx, window %dx%d\n", a.renderer, static_cast<double>(upscale), width, height);
     std::atomic<bool> ended{false};
+#if defined(HL_NO_SDL3)
+    hl::native_platform::State::instance().setSurfaceInUse(true); // (from here on surfaceDestroyed waits for the engine to let go)
+#endif
     std::thread gs([&] {
         // (ARMSX2's VMManager names this thread "CPU Thread" itself; Nominum's own backend runs the stream here without it,
         // and HL_PERF counts the GS by that name)
@@ -846,6 +882,50 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
 
     std::this_thread::sleep_for(std::chrono::milliseconds(300)); // (after PCSX2's handler went in, in its own start)
     installFaultHandler();
+#if defined(HL_NO_SDL3)
+    using hl::native_platform::EventType;
+    hl::native_platform::State &platform = hl::native_platform::State::instance();
+    void *shown = native; // (the window the GS has now: the events that came before the engine started change nothing)
+    bool lost = false;
+    while (!g_quit && !ended)
+    {
+        hl::native_platform::Event ev;
+        while (platform.pollEvent(ev))
+        {
+            if (ev.type == EventType::Quit)
+            {
+                gsxStop();
+                std::fflush(nullptr);
+                _exit(0);
+            }
+            if (ev.type == EventType::Background)
+            {
+                if (!lost)
+                    gsxSurfaceDestroyed(); // (the surface goes: no presenting into it)
+                lost = true;
+                shown = nullptr;
+                platform.ackSurfaceLost(); // (and now Android may take it: surfaceDestroyed waits for this)
+            }
+            else if (ev.type == EventType::Foreground || ev.type == EventType::Resize)
+            {
+                int nw = 0, nh = 0;
+                void *n = windowHandle(&nw, &nh);
+                if (n && (lost || n != shown || nw != g_windowW || nh != g_windowH))
+                {
+                    gsxSurfaceChanged(n, nw, nh);
+                    platform.setSurfaceInUse(true);
+                    shown = n;
+                    lost = false;
+                    g_windowW = nw;
+                    g_windowH = nh;
+                    applyVideo();
+                }
+            }
+        }
+        updatePad();
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+    }
+#else
     while (!g_quit && !ended)
     {
         SDL_Event ev;
@@ -874,6 +954,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         updatePad();
         std::this_thread::sleep_for(std::chrono::milliseconds(4));
     }
+#endif
     gsxStop();
     if (gs.joinable())
         gs.join();

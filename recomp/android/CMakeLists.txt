@@ -13,6 +13,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(RT "${PS2R}/ps2xRuntime")
 set(HOST "${CMAKE_CURRENT_SOURCE_DIR}/host")
+# HL_NO_SDL3: libun5.so without libSDL3.so. The window, lifecycle and clock come from host/hl_android_native.* (the activity's
+# SurfaceView through JNI, NativePlatformBridge.kt), the controller from the app (GameActivity, PadTranslator) and the sound from
+# AAudio (native/audio), so the native seams and the AAudio output are on with it.
+option(HL_NO_SDL3 "Build libun5.so without SDL3: Android-native window, input, clock and AAudio sound" OFF)
+if(HL_NO_SDL3)
+    set(HL_USE_NATIVE_SEAMS ON CACHE BOOL "Wire native/ seam layer (Tahap 1-2) into libun5" FORCE)
+    set(HL_NATIVE_USE_AAUDIO ON CACHE BOOL "Native Android AAudio output backend" FORCE)
+    set(HL_SDL3_INCLUDE "")
+else()
+    set(HL_SDL3_INCLUDE "${SDL3}/include")
+endif()
 
 # The test devices are at least ARMv8.2-A (Cortex-A55/A76/A77). UN5_MARCH=armv8-a (build.sh with HL_V80=1) makes the
 # libun5_v80.so the launcher picks on ARMv8.0 CPUs (the Mi A3's Snapdragon 665). No FMA contraction: ARM fuses by
@@ -57,7 +68,7 @@ add_library(hl_spu2 STATIC spu2/hl_spu2.cpp ${SPU2_SRC}/ADSR.cpp ${SPU2_SRC}/Deb
     ${SPU2_SRC}/ReadInput.cpp ${SPU2_SRC}/RegTable.cpp ${SPU2_SRC}/Reverb.cpp ${SPU2_SRC}/ReverbResample.cpp ${SPU2_SRC}/spu2_neon.cpp
     ${SPU2_SRC}/spu2sys.cpp)
 target_include_directories(hl_spu2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/spu2/compat" "${ARMSX2}/pcsx2" "${ARMSX2}"
-    "${ARMSX2}/3rdparty/fmt/include" "${PS2R}/ps2xIOP/src" "${SDL3}/include")
+    "${ARMSX2}/3rdparty/fmt/include" "${PS2R}/ps2xIOP/src" ${HL_SDL3_INCLUDE})
 target_compile_definitions(hl_spu2 PRIVATE PCSX2_CORE)
 target_compile_options(hl_spu2 PRIVATE -O3)
 
@@ -123,14 +134,25 @@ file(GLOB UN5_TABLES CONFIGURE_DEPENDS "${RT}/src/runner/register_functions.cpp"
 set_source_files_properties(${UN5_TABLES} PROPERTIES COMPILE_OPTIONS "-O0" SKIP_UNITY_BUILD_INCLUSION ON)
 set(UN5_RUNNER_OPT "-O2" CACHE STRING "Optimisation of the generated game code")
 target_compile_options(un5 PRIVATE ${UN5_RUNNER_OPT})
-target_include_directories(un5 PRIVATE "${RT}/include" "${L}" "${L}/Kernel" "${SDL3}/include")
-option(HL_USE_NATIVE_SEAMS "Wire native/ seam layer (Tahap 1-2) into libun5" OFF)
+target_include_directories(un5 PRIVATE "${RT}/include" "${L}" "${L}/Kernel" ${HL_SDL3_INCLUDE})
+option(HL_USE_NATIVE_SEAMS "Wire native/ seam layer (Tahap 1-2) into libun5" OFF) # (forced ON by HL_NO_SDL3 above)
 if(HL_USE_NATIVE_SEAMS)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../native" "${CMAKE_CURRENT_BINARY_DIR}/hl_native_seams")
     target_compile_definitions(un5 PRIVATE HL_USE_NATIVE_SEAMS=1)
     target_link_libraries(un5 PRIVATE hl_native_seams)
 endif()
-target_link_libraries(un5 PRIVATE ps2_runtime hl_spu2 nominum_vu1 "${SDL3}/lib/libSDL3.so" android log z m dl)
+if(HL_NO_SDL3)
+    target_sources(un5 PRIVATE "${HOST}/hl_android_native.cpp")
+    set_source_files_properties("${HOST}/hl_android_native.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+    target_compile_definitions(un5 PRIVATE HL_NO_SDL3=1)
+    # the SPU2 writes its sound through hl::audio's AAudio output (native/audio/aaudio_backend.cpp)
+    target_compile_definitions(hl_spu2 PRIVATE HL_NO_SDL3=1 HL_SEAM_AAUDIO=1)
+    target_include_directories(hl_spu2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../native" "${HOST}")
+    target_link_libraries(hl_spu2 PUBLIC hl_native_seams)
+    target_link_libraries(un5 PRIVATE ps2_runtime hl_spu2 nominum_vu1 android log z m dl)
+else()
+    target_link_libraries(un5 PRIVATE ps2_runtime hl_spu2 nominum_vu1 "${SDL3}/lib/libSDL3.so" android log z m dl)
+endif()
 set_property(SOURCE "${HOST}/hl_nominum_vu1.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${HL_NOMINUM_DIR}")
 target_link_options(un5 PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,-Bsymbolic-functions -flto=thin -static-libstdc++)
 

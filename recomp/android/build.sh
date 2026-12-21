@@ -42,7 +42,11 @@ jni="$here/android/app/src/main/jniLibs/arm64-v8a"
 assets="$here/android/app/src/main/assets/gsx"
 SDL3="$DR/port/build/android-toolchain/sdl3"
 FFMPEG="$DR/port/build/bt4/ffmpeg"
-for need in "$SDL3/lib/libSDL3.so" "$FFMPEG/lib/libavcodec.a" "$DR/android/app/src/main/jniLibs/arm64-v8a/libbt4gsx.so"; do
+# HL_NO_SDL3=1: the engine without SDL3 (window, input, clock and sound are Android's own); libSDL3.so is not needed or shipped
+nosdl="${HL_NO_SDL3:-0}"
+needs=("$FFMPEG/lib/libavcodec.a" "$DR/android/app/src/main/jniLibs/arm64-v8a/libbt4gsx.so")
+[ "$nosdl" = 1 ] || needs+=("$SDL3/lib/libSDL3.so")
+for need in "${needs[@]}"; do
     [ -e "$need" ] || { echo "missing $need: build Dragon Rage's Android parts first (port/tools/android.py, port/bt4/build_bt4.py --armsx2)" >&2; exit 1; }
 done
 
@@ -60,12 +64,12 @@ fi
 
 cmake -S "$here/recomp/android" -B "$out" -G Ninja -DCMAKE_BUILD_TYPE=Release -DHL_NOMINUM_DIR="$nominum" -DHL_WATCH_BUILD=$watch -DUN5_MARCH=$march \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
-    -DANDROID_STL=c++_static -DPS2R="$ps2r" "${pack[@]}" -DSDL3="$SDL3" -DFFMPEG="$FFMPEG" -DARMSX2="$DR/port/build/bt4/ARMSX2"
+    -DANDROID_STL=c++_static -DPS2R="$ps2r" "${pack[@]}" -DSDL3="$SDL3" -DHL_NO_SDL3="$([ "$nosdl" = 1 ] && echo ON || echo OFF)" -DFFMPEG="$FFMPEG" -DARMSX2="$DR/port/build/bt4/ARMSX2"
 cmake --build "$out" --target un5 -j"${JOBS:-$(nproc)}"
 
 mkdir -p "$jni"
 "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug -o "$jni/$lib" "$out/libun5.so"
-cp -u "$SDL3/lib/libSDL3.so" "$jni/"
+if [ "$nosdl" = 1 ]; then rm -f "$jni/libSDL3.so"; else cp -u "$SDL3/lib/libSDL3.so" "$jni/"; fi
 # (libbt4gsx.so: Hidden Leaf's own, recomp/android/build_gsx.sh, once it was built)
 [ -e "$B/gsx/libbt4gsx.so" ] || cp -u "$DR/android/app/src/main/jniLibs/arm64-v8a/libbt4gsx.so" "$jni/"
 for f in libfile_redirect_hook.so libgsl_alloc_hook.so libhook_impl.so libmain_hook.so; do

@@ -29,6 +29,7 @@
 #include "hlgs_rr_backend.h"
 #include "runtime/gs/gs_cpu_backend.h"
 #if defined(PS2X_HAS_DILIGENT_GS)
+#include "runtime/gs/gs_diligent_backend.h"
 #endif
 #endif
 

@@ -1,7 +1,13 @@
 // Hidden Leaf: what the Android host knows and changes of Ultimate Ninja 5 itself. All addresses are of the European ELF (SLES-55605).
 #include "hl_game.h"
 
+#if defined(HL_NO_SDL3)
+#include "hl_android_native.h"
+#define HL_TICKS() hl::native_platform::ticksMs()
+#else
 #include <SDL3/SDL.h>
+#define HL_TICKS() SDL_GetTicks()
+#endif
 
 #include "ps2_runtime.h"
 #include "ps2_runtime_macros.h"
@@ -1980,7 +1986,7 @@ int hl_game::scene()
         return 0;
     static int s_scene = 1;
     static uint64_t s_lastOn = 0;
-    const uint64_t now = SDL_GetTicks();
+    const uint64_t now = HL_TICKS();
     const int mode = overlay();
     const uint64_t tick = g_tick;
     const bool fighting = mode == 1 && ((g_fighterTick != 0u && tick - g_fighterTick < 150u) || (g_ougiTick != 0u && tick - g_ougiTick < 150u) || ougiOnScreen());

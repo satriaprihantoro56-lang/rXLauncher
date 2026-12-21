@@ -10,7 +10,7 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.opengles.aep" android:required="false" />
 
-    <!-- SDL: rumble on controllers and the device -->
+    <!-- rumble on controllers and the device -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- texture pack downloads and the update check -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -74,7 +74,7 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
-        <!-- The game (SDL). Its own process: see GameActivity. -->
+        <!-- The game (libun5.so, no SDL). Its own process: see GameActivity. -->
         <activity
             android:name=".engine.GameActivity"
             android:process=":game"

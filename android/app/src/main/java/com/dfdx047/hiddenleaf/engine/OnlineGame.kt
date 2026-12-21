@@ -131,7 +131,7 @@ class OnlineGame private constructor(
         }
     }
 
-    /** After the engine is loaded (SDLActivity.onCreate): the line on screen and the relay's threads. */
+    /** After the engine is loaded (GameActivity.onCreate, with the engine library loaded): the line on screen and the relay's threads. */
     fun attach(layout: ViewGroup) {
         // The Wi-Fi held awake for the match (2026-11-14): a Honor host heard nothing from the other phone for 2 s at a time, every
         // few seconds, while its own packets kind of went out; its Wi-Fi saves power on what comes in (a ping to it idle: 746 ms).

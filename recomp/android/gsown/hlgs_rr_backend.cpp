@@ -200,6 +200,3 @@ namespace hlgs
         m_last = std::move(f);
     }
 } // namespace hlgs
-
-// Stub log debug dari gs_frontend.cpp milik Rumble Racing (tidak dipakai di Hidden Leaf).
-void gsTexCount(const GSPrimitiveBatch &, uint32_t) {}

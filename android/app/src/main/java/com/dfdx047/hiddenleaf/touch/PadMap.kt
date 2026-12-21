@@ -21,7 +21,7 @@ data class PadMap(
     val keys: Map<Int, Int> = DEFAULT_KEYS,
     val menuCombo: MenuCombo = MenuCombo.SELECT_START,
 ) {
-    /** Another map than SDL's: the app translates the controller. */
+    /** Another map than the default one (the player's own). */
     val custom: Boolean get() = keys != DEFAULT_KEYS
 
     fun bitOf(keyCode: Int): Int = keys[keyCode] ?: 0
@@ -39,7 +39,7 @@ data class PadMap(
     }
 
     companion object {
-        /** SDL's own map of an Android controller (un5_main.cpp updatePad): south ✕, east ○, west □, north △. */
+        /** The default map of an Android controller (it was SDL's): south ✕, east ○, west □, north △. */
         val DEFAULT_KEYS: Map<Int, Int> = linkedMapOf(
             KeyEvent.KEYCODE_BUTTON_A to Ps2.CROSS,
             KeyEvent.KEYCODE_BUTTON_B to Ps2.CIRCLE,

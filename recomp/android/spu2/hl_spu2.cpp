@@ -17,7 +17,12 @@
 
 #include "emulator/core/iop_memory.h"
 
+#if defined(HL_NO_SDL3) && !defined(HL_SEAM_AAUDIO)
+#error "HL_NO_SDL3 needs the AAudio output: HL_SEAM_AAUDIO (CMake: HL_NATIVE_USE_AAUDIO)"
+#endif
+#if !defined(HL_NO_SDL3)
 #include <SDL3/SDL.h>
+#endif
 #if defined(HL_SEAM_AAUDIO)
 #include <memory>
 #include "audio/audio.h"
@@ -55,7 +60,9 @@ namespace
 
     // ---- the output: 48 kHz stereo to SDL. The samples come in bursts (the IOP advances with the game's work inside each
     // vsync), so the stream holds some back before it starts, and again after running dry.
+#if !defined(HL_NO_SDL3)
     SDL_AudioStream *s_stream = nullptr;
+#endif
 #if defined(HL_SEAM_AAUDIO)
     std::unique_ptr<hl::audio::StreamOutput> s_aaudio;
 #endif
@@ -102,7 +109,11 @@ namespace
             if (++s_chunks == 48000u / kChunkFrames)
             {
                 std::fprintf(stderr, "[snd] rms %.4f peak %.3f queued %d playing %d\n", std::sqrt(s_sum / (s_chunks * s_chunk.size())), s_peak,
+#if defined(HL_NO_SDL3)
+                             s_aaudio ? static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame : -1, s_playing ? 1 : 0);
+#else
                              s_stream ? SDL_GetAudioStreamQueued(s_stream) : -1, s_playing ? 1 : 0);
+#endif
                 s_peak = 0.0f;
                 s_sum = 0.0;
                 s_chunks = 0u;
@@ -127,9 +138,28 @@ namespace
                 s_aaudio->setPaused(false);
                 s_playing = true;
             }
+            // The same drift control as the SDL path below: the queue is held near 80 ms by playing up to 1% faster or slower
+            // (the device's clock is not the game's). HL_SPU2_DRIFT=0: off.
+            static const bool s_driftAa = []() {
+                const char *e = std::getenv("HL_SPU2_DRIFT");
+                return e == nullptr || e[0] != '0';
+            }();
+            if (s_driftAa && s_playing)
+            {
+                constexpr float kTarget = 48000.0f * kBytesPerFrame * 80.0f / 1000.0f;
+                static float s_avgAa = kTarget, s_ratioAa = 1.0f;
+                s_avgAa += (static_cast<float>(s_aaudio->queuedFrames()) * kBytesPerFrame - s_avgAa) * (1.0f / 190.0f);
+                const float ratio = 1.0f + std::clamp((s_avgAa - kTarget) / kTarget * 0.01f, -0.01f, 0.01f);
+                if (std::fabs(ratio - s_ratioAa) >= 0.0005f)
+                {
+                    s_aaudio->setRateRatio(ratio);
+                    s_ratioAa = ratio;
+                }
+            }
             return;
         }
 #endif
+#if !defined(HL_NO_SDL3)
         if (!s_stream)
             return;
         const int queued = SDL_GetAudioStreamQueued(s_stream);
@@ -207,6 +237,7 @@ namespace
                 s_ratio = ratio;
             }
         }
+#endif // !HL_NO_SDL3
     }
 
     void reset()
@@ -498,8 +529,12 @@ void hl_spu2_install()
         return;
     ps2x::iop::detail::g_spu2 = &kHooks;
 #if defined(HL_SEAM_AAUDIO)
+#if defined(HL_NO_SDL3)
+    {   // (no SDL in this build: AAudio is the only output)
+#else
     if (const char *forceSdl = std::getenv("HL_SPU2_SDL"); !(forceSdl && forceSdl[0] == '1'))
     {
+#endif
         s_aaudio = hl::audio::makeAAudioOutput();
         if (s_aaudio)
         {
@@ -509,6 +544,9 @@ void hl_spu2_install()
         }
     }
 #endif
+#if defined(HL_NO_SDL3)
+    std::fprintf(stderr, "[spu2] no audio: the AAudio output could not be made\n");
+#else
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
     {
         std::fprintf(stderr, "[spu2] no audio: %s\n", SDL_GetError());
@@ -518,6 +556,7 @@ void hl_spu2_install()
     s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!s_stream)
         std::fprintf(stderr, "[spu2] no audio stream: %s\n", SDL_GetError());
+#endif
 }
 
 // The online match's way into the character select (hl_online.cpp): the game runs there fast, its menus unheard.
@@ -531,8 +570,10 @@ void hl_spu2_mute(bool muted)
         return;
     }
 #endif
+#if !defined(HL_NO_SDL3)
     if (muted && s_stream)
         SDL_ClearAudioStream(s_stream);
+#endif
 }
 
 // The panel's pause: the queued sound stays where it is.
@@ -547,10 +588,12 @@ void hl_spu2_pause(bool paused)
         return;
     }
 #endif
+#if !defined(HL_NO_SDL3)
     if (!s_stream || !s_playing)
         return;
     if (paused)
         SDL_PauseAudioStreamDevice(s_stream);
     else
         SDL_ResumeAudioStreamDevice(s_stream);
+#endif
 }

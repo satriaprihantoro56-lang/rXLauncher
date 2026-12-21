@@ -1,5 +1,6 @@
 package com.dfdx047.hiddenleaf.engine
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -11,7 +12,12 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.dfdx047.hiddenleaf.MainActivity
 import com.dfdx047.hiddenleaf.R
 import com.dfdx047.hiddenleaf.data.EngineSettings
@@ -30,19 +36,19 @@ import com.dfdx047.hiddenleaf.touch.createTouchSurface
 import com.dfdx047.hiddenleaf.touch.view
 import com.dfdx047.hiddenleaf.touch.TouchStore
 import java.io.File
-import org.libsdl.app.SDLActivity
-import org.libsdl.app.SDLControllerManager
-import org.libsdl.app.SDLSurface
 
 /**
- * The game itself: SDL's activity, which loads libSDL3.so and libun5.so (the recompiled engine) and calls
- * SDL_main with the arguments below. It runs in a process of its own (":game" in the manifest): when the game ends
- * its process goes with it and the launcher stays as it was.
+ * The game itself: a plain activity with a [GameSurfaceView] (the engine's window) that loads libun5.so (the recompiled
+ * engine, no SDL) and starts it through [NativePlatformBridge] with the arguments of [engineArguments]. It runs in a
+ * process of its own (":game" in the manifest): when the game ends its process goes with it and the launcher stays as it was.
  *
  * Over the game's surface: the on-screen controller ([TouchSurface]: the game-specific layout or the classic one), which feeds player 1's pad through
  * [TouchBridge] and steps aside while the engine's own window (settings, online) is open.
  */
-class GameActivity : SDLActivity() {
+class GameActivity : Activity() {
+    /** The activity's content: the game's surface first, the controls and menus over it. */
+    private lateinit var contentRoot: FrameLayout
+    private lateinit var gameSurface: GameSurfaceView
     private lateinit var paths: GamePaths
     private lateinit var store: TouchStore
     private lateinit var es: EngineSettings
@@ -122,11 +128,21 @@ class GameActivity : SDLActivity() {
         runCatching { com.dfdx047.hiddenleaf.data.ModSaves.prepare(paths) } // (a mod's card folder, before the engine reads the card)
         online = runCatching { OnlineGame.from(this, paths) }.getOrNull() // (before the engine reads and puts away the session file)
         super.onCreate(savedInstanceState)
+        // the engine's library before anything calls its natives; the engine itself starts with the first surface
+        NativePlatformBridge.attach(this)
+        NativePlatformBridge.load(engineLibrary())
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        contentRoot = FrameLayout(this)
+        gameSurface = GameSurfaceView(this) { NativePlatformBridge.start(engineArguments()) }
+        contentRoot.addView(gameSurface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(contentRoot)
+        gameSurface.requestFocus()
         // the "Naruto Online" entry of the game's Mode Select: only outside a match and with the base game (online is base only)
         if (online == null && !com.dfdx047.hiddenleaf.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
         preferRefresh()
         addTouchPad()
-        (SDLActivity.getContentView() as? ViewGroup)?.let { layout ->
+        contentRoot.let { layout ->
             online?.attach(layout)
             if (online == null) {
                 TrainingQueue.consume(paths)?.let { req ->
@@ -155,18 +171,13 @@ class GameActivity : SDLActivity() {
     private var orientation = 0
 
     // The activity handles orientation and size changes itself (configChanges in the manifest): a turn is not a restart.
-    // SDL reports the new surface size, and the engine redoes the GS's surface and the picture's shape for it
-    // (un5_main.cpp, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED). Some handhelds' ROMs (the Retroid's) keep the screen in
+    // The surface reports its new size (GameSurfaceView), and the engine redoes the GS's surface and the picture's shape
+    // for it (un5_main.cpp, EventType::Resize). Some handhelds' ROMs (the Retroid's) keep the screen in
     // landscape whatever is asked; the launcher's hint says so.
     private fun orientationFlag(): Int = when (orientation) {
         1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER // (respects the rotation lock)
         else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    }
-
-    /** SDL picks an orientation from the window's size when it is made; the player's choice wins over it. */
-    override fun setOrientationBis(w: Int, h: Int, resizable: Boolean, hint: String?) {
-        requestedOrientation = orientationFlag()
     }
 
     /** The counter (the panel's choice, settings' "meter"): nothing on screen when off. */
@@ -213,7 +224,7 @@ class GameActivity : SDLActivity() {
 
     private fun openOnlineMenu() {
         if (onlineMenu != null) return
-        val layout = SDLActivity.getContentView() as? ViewGroup ?: return
+        val layout = contentRoot
         releaseInputs()
         // (the developer, 2026-11-14: the Mode Select goes on behind the menu, Naruto and its music; only the buttons are held)
         TouchBridge.setPadHeld(true)
@@ -308,7 +319,7 @@ class GameActivity : SDLActivity() {
     private fun openGraphicsMenu() {
         closeMenu()
         if (graphicsMenu != null) return
-        val layout = SDLActivity.getContentView() as? ViewGroup ?: return
+        val layout = contentRoot
         releaseInputs()
         TouchBridge.setPadHeld(true)
         val host = GraphicsMenuHost(
@@ -346,7 +357,7 @@ class GameActivity : SDLActivity() {
 
     private fun menuHost(): GameMenuHost? {
         menu?.let { return it }
-        val layout = SDLActivity.getContentView() as? ViewGroup ?: return null
+        val layout = contentRoot
         val state = GameMenuState(
             es.snapshot(), pad?.config ?: store.load(), padMap, online = online != null,
             maxRefresh = DisplayCaps.maxRefresh(this), rendererInUse = rendererInUse,
@@ -385,10 +396,9 @@ class GameActivity : SDLActivity() {
         focusGame()
     }
 
-    /** The keys go to SDL's surface again (the menu had them). */
+    /** The keys go to the game's surface again (the menu had them). */
     private fun focusGame() {
-        val layout = SDLActivity.getContentView() as? ViewGroup ?: return
-        (0 until layout.childCount).map { layout.getChildAt(it) }.firstOrNull { it is SDLSurface }?.requestFocus()
+        gameSurface.requestFocus()
     }
 
     /** The layout editor over the frozen game: the drawer steps aside until Done (or Back). */
@@ -499,7 +509,7 @@ class GameActivity : SDLActivity() {
     }
 
     private fun addTouchPad() {
-        val layout = SDLActivity.getContentView() as? ViewGroup ?: return
+        val layout = contentRoot
         val view = createTouchSurface(this, store.load())
         view.listener = padListener
         layout.addView(view.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -510,6 +520,7 @@ class GameActivity : SDLActivity() {
 
     override fun onResume() {
         super.onResume()
+        NativePlatformBridge.lifecycle(NativePlatformBridge.LIFE_FOREGROUND)
         pad?.let { it.config = store.load() }
         handler.post(watchMenu)
         runCatching { getSystemService(InputManager::class.java)?.registerInputDeviceListener(deviceListener, handler) }
@@ -521,7 +532,18 @@ class GameActivity : SDLActivity() {
         handler.removeCallbacks(watchMenu)
         stopNav()
         releaseInputs()
+        NativePlatformBridge.lifecycle(NativePlatformBridge.LIFE_BACKGROUND)
         super.onPause()
+    }
+
+    /** Immersive: the bars out of the way, back for a moment when swiped for (SDLActivity did this too). */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     // ---- the physical controller
@@ -530,8 +552,6 @@ class GameActivity : SDLActivity() {
     private val held = HashSet<Int>()
     /** The second button of the menu's pair: its release does not go to the game either. */
     private val comboSwallow = HashSet<Int>()
-    /** Keys SDL was given pressed (key code to device), let go when the menu opens. */
-    private val sdlDown = HashMap<Int, Int>()
     /** Keys pressed while the drawer was on screen: only a whole press there closes or goes back. */
     private val menuDowns = HashSet<Int>()
     /** A key just mapped in the Gamepad tab: its release is not a choice. */
@@ -539,12 +559,10 @@ class GameActivity : SDLActivity() {
     /** Devices whose D-pad sends keys: their hat (if they also report one) does not move the menu twice. */
     private val dpadKeyDevices = HashSet<Int>()
 
-    /** Nothing held any more: the touch controls, the translated controller and the keys SDL was given. */
+    /** Nothing held any more: the touch controls and the translated controller. */
     private fun releaseInputs() {
         TouchBridge.releaseAll()
         translator.reset()
-        for ((code, device) in sdlDown) runCatching { SDLControllerManager.onNativePadUp(device, code, 0) }
-        sdlDown.clear()
     }
 
     private fun pushPhysical() = TouchBridge.setPhysical(translator.buttons(), translator.lx, translator.ly, translator.rx, translator.ry)
@@ -559,9 +577,6 @@ class GameActivity : SDLActivity() {
 
         override fun onInputDeviceRemoved(deviceId: Int) {
             dpadKeyDevices.remove(deviceId)
-            val gone = sdlDown.filterValues { it == deviceId }.keys
-            for (code in gone) runCatching { SDLControllerManager.onNativePadUp(deviceId, code, 0) }
-            sdlDown.keys.removeAll(gone)
             controllerGone()
         }
 
@@ -605,7 +620,7 @@ class GameActivity : SDLActivity() {
             if (m != null && m.isShowing) return menuMotion(m, ev)
             if (pad?.editing == true) return true
             if (axisPushed(ev)) padUsed()
-            if (padMap.custom) {
+            run {   // (the app reads every controller now, with the default map or the player's: PadTranslator)
                 val twoSticks = ev.device?.getMotionRange(MotionEvent.AXIS_Z, ev.source) != null
                 translator.axes(
                     ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
@@ -816,6 +831,7 @@ class GameActivity : SDLActivity() {
 
     override fun onDestroy() {
         trainingQueue?.stop()
+        if (isFinishing) NativePlatformBridge.lifecycle(NativePlatformBridge.LIFE_QUIT)
         super.onDestroy()
         if (isFinishing) {
             handler.postDelayed({ Process.killProcess(Process.myPid()) }, 250)
@@ -896,9 +912,9 @@ class GameActivity : SDLActivity() {
 
     /**
      * The controller and the keys. Back (wherever it comes from: on handhelds such as the AYN Odin it belongs to the
-     * built-in controller, and SDL would hand it to the game as the Back/Select button), the Guide key and the menu's
+     * built-in controller, and it would reach the game as the Back/Select button), the Guide key and the menu's
      * pair (SELECT + START by default) open the menu; in the menu the keys are its own ([menuKey]). Otherwise the
-     * controller goes to SDL as it is, or through [translator] when the player mapped its buttons.
+     * controller goes through [translator] (the player's map, or the default one) to player 1's pad.
      */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
@@ -952,12 +968,11 @@ class GameActivity : SDLActivity() {
                 openMenu(byPad = true)
                 return true
             }
-            if (padMap.custom && PadMap.bindable(code)) {
+            if (PadMap.bindable(code)) {   // (every bindable key: the default map is PadMap.DEFAULT_KEYS, SDL's old one)
                 translator.key(code, down)
                 pushPhysical()
                 return true
             }
-            if (down) sdlDown[code] = event.deviceId else sdlDown.remove(code)
         }
         return super.dispatchKeyEvent(event)
     }
@@ -999,8 +1014,8 @@ class GameActivity : SDLActivity() {
         mark.writeText(want + "\n")
     }
 
-    override fun getLibraries(): Array<String> =
-        arrayOf("SDL3", EngineBridge.libraryFor(this, com.dfdx047.hiddenleaf.data.GamePaths(this).activeMods))
+    private fun engineLibrary(): String =
+        EngineBridge.libraryFor(this, com.dfdx047.hiddenleaf.data.GamePaths(this).activeMods)
 
     /** The base ISO, opened here (the engine reads it through /proc/self/fd: a content:// address cannot be reopened
      *  by path from native code). Kept open for the life of the game's process. */
@@ -1010,7 +1025,7 @@ class GameActivity : SDLActivity() {
      * The game folder, the app's native libraries (the engine, adrenotools' hooks), the chosen GPU driver (folder and
      * file, "" for the system's) and the base ISO as /proc/self/fd/N ("" if it cannot be opened).
      */
-    override fun getArguments(): Array<String> {
+    private fun engineArguments(): Array<String> {
         val driver = runCatching { GpuDrivers(this, contentResolver).selected() }.getOrNull()
         val isoArg = runCatching {
             val uri = android.net.Uri.parse(paths.isoUri.readText().trim())

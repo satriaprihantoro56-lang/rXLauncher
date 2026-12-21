@@ -13,7 +13,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
 /**
- * The game menu ([GameMenu]) over the game's surface. SDL's activity is not one of AndroidX's, so the menu brings
+ * The game menu ([GameMenu]) over the game's surface. The game's activity is not one of AndroidX's, so the menu brings
  * the lifecycle Compose asks for of its own. The view stays in place between openings (gone while closed, so the
  * touches reach the on-screen controls).
  */
