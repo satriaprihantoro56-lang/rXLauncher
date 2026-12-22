@@ -40,6 +40,7 @@ namespace hlgs
         size_t entryCount() const { return m_entries.size(); }
         size_t byteUsage() const { return m_bytesUsed; }
         uint64_t hits() const { return m_hits; }
+        uint64_t uploadSeq() const { return m_uploadSeq; }
         uint64_t misses() const { return m_misses; }
 
     private:
@@ -56,6 +57,7 @@ namespace hlgs
         size_t m_maxBytes;
         size_t m_bytesUsed = 0;
         uint64_t m_hits = 0, m_misses = 0;
+        uint64_t m_uploadSeq = 1;
         std::list<uint64_t> m_lru;
         std::unordered_map<uint64_t, Entry> m_entries;
         std::unordered_set<uint32_t> m_rtPages; // TBP-aligned: fbp * 32

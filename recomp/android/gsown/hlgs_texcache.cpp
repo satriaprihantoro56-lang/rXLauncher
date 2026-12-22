@@ -40,11 +40,13 @@ namespace hlgs
 
     void TextureCache::beginUpload(const Transfer &t)
     {
+        ++m_uploadSeq;
         m_tracker.begin(packBitbltbuf(t), packTrxpos(t), packTrxreg(t));
     }
 
     void TextureCache::upload(const uint8_t *data, uint32_t size)
     {
+        ++m_uploadSeq;
         m_tracker.receive(data, size);
     }
 

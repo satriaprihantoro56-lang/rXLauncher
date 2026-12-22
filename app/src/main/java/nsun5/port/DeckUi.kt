@@ -355,7 +355,7 @@ class DeckUi(private val act: MainActivity) {
         box.addView(sectionHeader(act.t("Grafis & Performa", "Graphics & Performance")))
 
         box.addView(choiceRow(
-            act.t("Renderer GPU", "GPU Renderer"),
+            act.t("Renderer GPU (perlu restart)", "GPU Renderer (restart req.)"),
             listOf(act.t("Otomatis", "Auto"), "Vulkan", "OpenGL ES"),
             es.get(EngineSettings.RENDERER, 0).coerceIn(0, 2)
         ) { idx ->
@@ -383,7 +383,7 @@ class DeckUi(private val act: MainActivity) {
         val resLabels = listOf("0.5x", "0.75x", "1x", "1.5x", "2x")
         val curResIdx = resValues.indexOfFirst { it == es.get(EngineSettings.SCALE4, 4) }.let { if (it >= 0) it else 2 }
         box.addView(choiceRow(
-            act.t("Resolusi Internal", "Internal Resolution"),
+            act.t("Resolusi Internal (perlu restart)", "Internal Resolution (restart req.)"),
             resLabels,
             curResIdx
         ) { idx ->
@@ -393,7 +393,7 @@ class DeckUi(private val act: MainActivity) {
         })
 
         box.addView(switchRow(
-            act.t("Light Mode (HP Kentang)", "Light Mode (Low-End)"),
+            act.t("Light Mode (HP Kentang, perlu restart)", "Light Mode (Low-End, restart req.)"),
             act.t("Optimasi VU1/GS ringan ala PotatoRecomp", "PotatoRecomp-style fast VU1/GS path"),
             es.get(EngineSettings.LIGHT_MODE, 1) == 1
         ) { on ->

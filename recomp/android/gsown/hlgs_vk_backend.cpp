@@ -150,6 +150,7 @@ namespace hlgs
             int32_t scissorX1 = 640;
             int32_t scissorY1 = 512;
             uint32_t texUploadIdx = UINT32_MAX; // index into pendingUploads if new/updated
+            uint32_t fbp = 0;
         };
 
         struct PendingTexUpload
@@ -566,7 +567,38 @@ namespace hlgs
         std::unordered_map<PipelineKey, VkPipeline, PipelineKeyHash> pipelines;
 
         uint32_t lastFbp = 0;
+        uint32_t seenDisplayFbps[4] = {};
+        uint32_t seenDisplayFbpCount = 0;
+        uint64_t statSkippedOffscreen = 0;
+        uint64_t lastDrawTex0 = 0;
+        uint32_t lastDrawTexaKey = 0;
+        uint64_t lastDrawUploadSeq = 0;
+        const CachedTexture *lastDecodedTex = nullptr;
         uint32_t imageIndex = 0;
+
+        void recordDisplayFbp(uint32_t fbp)
+        {
+            for (uint32_t i = 0; i < seenDisplayFbpCount; ++i)
+                if (seenDisplayFbps[i] == fbp) return;
+            if (seenDisplayFbpCount < 4)
+            {
+                seenDisplayFbps[seenDisplayFbpCount++] = fbp;
+            }
+            else
+            {
+                seenDisplayFbps[0] = seenDisplayFbps[1];
+                seenDisplayFbps[1] = seenDisplayFbps[2];
+                seenDisplayFbps[2] = seenDisplayFbps[3];
+                seenDisplayFbps[3] = fbp;
+            }
+        }
+
+        bool isDisplayFbp(uint32_t fbp) const
+        {
+            for (uint32_t i = 0; i < seenDisplayFbpCount; ++i)
+                if (seenDisplayFbps[i] == fbp) return true;
+            return false;
+        }
         uint64_t presentedFrames = 0;
         uint64_t frameCounter = 1;
 
@@ -1308,6 +1340,8 @@ namespace hlgs
             }
 
             uint32_t imageCount = std::max(caps.minImageCount, 3u);
+            if (imageCount > 3u)
+                imageCount = std::max(caps.minImageCount, 3u);
             if (caps.maxImageCount > 0 && imageCount > caps.maxImageCount)
                 imageCount = caps.maxImageCount;
 
@@ -1556,10 +1590,28 @@ namespace hlgs
                 return;
             }
 
+            // Determine whether to filter out offscreen render-target draws (fixes white silhouette/black bg overwrites)
+            bool filterOffscreen = false;
+            if (seenDisplayFbpCount >= 2)
+            {
+                for (const auto &d : pendingDraws)
+                {
+                    if (isDisplayFbp(d.fbp))
+                    {
+                        filterOffscreen = true;
+                        break;
+                    }
+                }
+            }
+
             // Phase 1: Batch texture uploads BEFORE opening the RenderPass (TBDR-friendly on Mali-G57)
             // Mark this frame's textures first, so making room for new ones never throws out one about to be drawn
+            uint64_t prevMarkTexKey = 0;
             for (const auto &d : pendingDraws)
             {
+                if (d.texKey == 0 || d.texKey == prevMarkTexKey) continue;
+                if (filterOffscreen && !isDisplayFbp(d.fbp)) continue;
+                prevMarkTexKey = d.texKey;
                 auto it = gpuTextures.find(d.texKey);
                 if (it != gpuTextures.end())
                     it->second.lastUsedFrame = frameCounter;
@@ -1639,13 +1691,36 @@ namespace hlgs
                 vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &zeroOffset);
 
                 VkPipeline lastPipe = VK_NULL_HANDLE;
+                PipelineKey lastPipeKey{};
+                bool hasLastPipeKey = false;
+                uint64_t lastTexKey = UINT64_MAX;
+                GpuTex *lastGpuTex = nullptr;
                 VkDescriptorSet lastDesc = VK_NULL_HANDLE;
                 VkRect2D lastScissor{{-1, -1}, {0, 0}};
                 float lastBlendFix = -1.0f;
+                VkPushConstants lastPc{};
+                bool hasLastPc = false;
+                const int liveFilter = activeFilter.load(std::memory_order_relaxed);
+                const int32_t vpMinX = std::max(0, static_cast<int32_t>(vpX));
+                const int32_t vpMinY = std::max(0, static_cast<int32_t>(vpY));
+                const int32_t vpMaxX = std::min(static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(vpX + vpW));
+                const int32_t vpMaxY = std::min(static_cast<int32_t>(swapExtent.height), static_cast<int32_t>(vpY + vpH));
 
                 for (const auto &d : pendingDraws)
                 {
-                    VkPipeline pipe = getOrCreatePipeline(d.key);
+                    if (filterOffscreen && !isDisplayFbp(d.fbp))
+                    {
+                        ++statSkippedOffscreen;
+                        continue;
+                    }
+
+                    VkPipeline pipe = lastPipe;
+                    if (!hasLastPipeKey || !(d.key == lastPipeKey))
+                    {
+                        pipe = getOrCreatePipeline(d.key);
+                        lastPipeKey = d.key;
+                        hasLastPipeKey = true;
+                    }
                     if (pipe == VK_NULL_HANDLE) continue;
                     if (pipe != lastPipe)
                     {
@@ -1653,16 +1728,20 @@ namespace hlgs
                         lastPipe = pipe;
                     }
 
-                    const int liveFilter = activeFilter.load(std::memory_order_relaxed);
                     const bool useLinear = (liveFilter == 1) ? false : d.texBilinear;
                     VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
                     if (d.texKey != 0)
                     {
-                        auto it = gpuTextures.find(d.texKey);
-                        if (it != gpuTextures.end())
+                        if (d.texKey != lastTexKey)
                         {
-                            it->second.lastUsedFrame = frameCounter;
-                            ds = (useLinear && it->second.descLinear) ? it->second.descLinear : it->second.descNearest;
+                            lastTexKey = d.texKey;
+                            auto it = gpuTextures.find(d.texKey);
+                            lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
+                        }
+                        if (lastGpuTex)
+                        {
+                            lastGpuTex->lastUsedFrame = frameCounter;
+                            ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
                         }
                     }
                     if (ds != VK_NULL_HANDLE && ds != lastDesc)
@@ -1671,10 +1750,6 @@ namespace hlgs
                         lastDesc = ds;
                     }
 
-                    const int32_t vpMinX = std::max(0, static_cast<int32_t>(vpX));
-                    const int32_t vpMinY = std::max(0, static_cast<int32_t>(vpY));
-                    const int32_t vpMaxX = std::min(static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(vpX + vpW));
-                    const int32_t vpMaxY = std::min(static_cast<int32_t>(swapExtent.height), static_cast<int32_t>(vpY + vpH));
                     const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), vpMinX, vpMaxX);
                     const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), vpMinY, vpMaxY);
                     const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, vpMaxX);
@@ -1698,8 +1773,13 @@ namespace hlgs
                     VkPushConstants pcDraw = d.pc;
                     pcDraw.invTargetSize[0] = invActiveW;
                     pcDraw.invTargetSize[1] = invActiveH;
-                    vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                       0, sizeof(VkPushConstants), &pcDraw);
+                    if (!hasLastPc || std::memcmp(&pcDraw, &lastPc, sizeof(VkPushConstants)) != 0)
+                    {
+                        vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                           0, sizeof(VkPushConstants), &pcDraw);
+                        lastPc = pcDraw;
+                        hasLastPc = true;
+                    }
                     vk.vkCmdDraw(cmd, d.vertexCount, 1, d.firstVertex, 0);
                 }
             }
@@ -1807,12 +1887,12 @@ namespace hlgs
             statUploadBytes += pendingTexBytes.size();
             if (++statFrames == 300)
             {
-                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f, "
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f), "
                                      "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
-                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statUploads / 300.0,
+                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statUploads / 300.0,
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
-                statDraws = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                statDraws = statSkippedOffscreen = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
             }
             // (the game ends with _exit: the cache is written while it runs, at most every 600 frames)
             if (pipelineCacheDirty && frameCounter - lastCacheSave >= 600)
@@ -1937,8 +2017,8 @@ namespace hlgs
 
             VkPipelineDepthStencilStateCreateInfo ds{};
             ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-            ds.depthTestEnable = (depthView != VK_NULL_HANDLE) ? VK_TRUE : VK_FALSE;
             ds.depthWriteEnable = (depthView != VK_NULL_HANDLE && key.depthWrite) ? VK_TRUE : VK_FALSE;
+            ds.depthTestEnable = (depthView != VK_NULL_HANDLE && (key.depthOp != hl::gfx::CompareOp::Always || key.depthWrite)) ? VK_TRUE : VK_FALSE;
             ds.depthCompareOp = toVkCompareOp(key.depthOp);
 
             VkPipelineColorBlendAttachmentState cba{};
@@ -2062,6 +2142,8 @@ namespace hlgs
         m_impl->createShadersAndLayout(m_cfg.shaderDir);
         m_impl->createPipelineCache(m_cfg.shaderDir.empty() ? std::string() : m_cfg.shaderDir + ".pipecache");
 
+        m_impl->pendingVerts.reserve(8192);
+        m_impl->pendingDraws.reserve(2048);
         m_impl->createWhiteFallbackTexture();
 
         if (m_cfg.nativeWindow)
@@ -2157,7 +2239,9 @@ namespace hlgs
 
     void VkBackend::setFilter(int filter)
     {
-        m_impl->activeFilter.store(filter, std::memory_order_relaxed);
+        const int clamped = std::clamp(filter, 0, 3);
+        if (m_impl->activeFilter.exchange(clamped, std::memory_order_relaxed) != clamped)
+            HLGS_VK_LOGI("filter updated: %d (0=Bilinear,1=Sharp,2=FXAA*,3=CAS*)", clamped);
     }
 
     void VkBackend::setTargetFps(int fps)
@@ -2178,10 +2262,20 @@ namespace hlgs
         if (!m_ready) return;
         const DrawParams p = decodeDrawParams(call);
         if (p.drop) return;
+        if (!p.key.maskR && !p.key.maskG && !p.key.maskB && !p.key.maskA && !p.key.depthWrite)
+            return;
 
         m_tex.markRenderTarget(p.frame.fbp);
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) return;
+
+        // Normalize 24-bit/16-bit GS Z values up to 32-bit range so gs_tfx.vert's /4294967295.0 keeps full depth precision.
+        const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
+        if (zScale != 1.0f)
+        {
+            for (auto &v : m_verts)
+                v.z = std::min(v.z * zScale, 4294967295.0f);
+        }
 
         const int32_t targetW = 512;
         const int32_t targetH = 448;
@@ -2195,6 +2289,7 @@ namespace hlgs
         d.scissorX1 = p.scissor.x1;
         d.scissorY1 = p.scissor.y1;
         d.texBilinear = p.tex.bilinear;
+        d.fbp = p.frame.fbp;
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
         m_impl->logicalW = targetW;
@@ -2208,7 +2303,22 @@ namespace hlgs
         if (p.key.tme)
         {
             hl::gfx::Texa ta{p.texa.ta0, p.texa.ta1, p.texa.aem};
-            if (const CachedTexture *tex = m_tex.getOrDecode(p.rawTex0, ta, nullptr))
+            const uint32_t texaKey = static_cast<uint32_t>(ta.ta0) | (static_cast<uint32_t>(ta.ta1) << 8) | (ta.aem ? 0x10000u : 0u);
+            const uint64_t upSeq = m_tex.uploadSeq();
+            const CachedTexture *tex = nullptr;
+            if (m_impl->lastDrawUploadSeq == upSeq && m_impl->lastDrawTex0 == p.rawTex0 && m_impl->lastDrawTexaKey == texaKey)
+            {
+                tex = m_impl->lastDecodedTex;
+            }
+            else
+            {
+                tex = m_tex.getOrDecode(p.rawTex0, ta, nullptr);
+                m_impl->lastDrawUploadSeq = upSeq;
+                m_impl->lastDrawTex0 = p.rawTex0;
+                m_impl->lastDrawTexaKey = texaKey;
+                m_impl->lastDecodedTex = tex;
+            }
+            if (tex)
             {
                 if (tex->w > 0 && tex->h > 0 && !tex->rgba.empty())
                 {
@@ -2255,12 +2365,14 @@ namespace hlgs
     void VkBackend::localToLocal(const Transfer &) {}
     void VkBackend::beginDownload(const Transfer &) {}
     uint32_t VkBackend::download(uint8_t *, uint32_t) { return 0; }
-    void VkBackend::textureFlush() { m_tex.flush(); }
+    void VkBackend::textureFlush() { m_tex.flush(); if (m_impl) { std::lock_guard<std::mutex> lk(m_impl->stateMtx); m_impl->lastDecodedTex = nullptr; m_impl->lastDrawUploadSeq = 0; } }
 
-    void VkBackend::vsync(uint8_t, const PrivRegs &)
+    void VkBackend::vsync(uint8_t, const PrivRegs &priv)
     {
         if (!m_ready) return;
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
+        if (priv.en1()) m_impl->recordDisplayFbp(static_cast<uint32_t>(priv.dispfb1 & 0x1FFu));
+        if (priv.en2()) m_impl->recordDisplayFbp(static_cast<uint32_t>(priv.dispfb2 & 0x1FFu));
         m_impl->flushAndPresent();
     }
 
