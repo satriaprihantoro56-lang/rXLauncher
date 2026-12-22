@@ -1,4 +1,4 @@
-// hl_android_native.cpp — JNI side of NativePlatformBridge.kt (com.dfdx047.hiddenleaf.engine), the replacement of
+// hl_android_native.cpp — JNI side of NativePlatformBridge.kt (nsun5.port.engine), the replacement of
 // SDLActivity/libSDL3.so for Hidden Leaf. Built into libun5.so when CMake has -DHL_NO_SDL3=ON.
 #include "hl_android_native.h"
 
@@ -63,7 +63,7 @@ extern "C"
         JNIEnv *env = nullptr;
         if (vm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK)
             return JNI_ERR;
-        if (jclass local = env->FindClass("com/dfdx047/hiddenleaf/engine/NativePlatformBridge"))
+        if (jclass local = env->FindClass("nsun5/port/engine/NativePlatformBridge"))
         {
             g_bridge = static_cast<jclass>(env->NewGlobalRef(local));
             g_showFatal = env->GetStaticMethodID(g_bridge, "showFatal", "(Ljava/lang/String;)V");
@@ -75,7 +75,7 @@ extern "C"
     }
 
     // The surface of the game's SurfaceView, new or resized (UI thread).
-    JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_NativePlatformBridge_nativeSurfaceChanged(
+    JNIEXPORT void JNICALL Java_nsun5_port_engine_NativePlatformBridge_nativeSurfaceChanged(
         JNIEnv *env, jclass, jobject surface, jint width, jint height)
     {
         ANativeWindow *nw = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
@@ -83,14 +83,14 @@ extern "C"
     }
 
     // surfaceDestroyed (UI thread): returns once the engine has let go of the surface.
-    JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_NativePlatformBridge_nativeSurfaceDestroyed(JNIEnv *, jclass)
+    JNIEXPORT void JNICALL Java_nsun5_port_engine_NativePlatformBridge_nativeSurfaceDestroyed(JNIEnv *, jclass)
     {
         if (!hl::native_platform::State::instance().surfaceLost(1500))
             __android_log_print(ANDROID_LOG_WARN, "un5", "surfaceDestroyed: the engine did not let go of the surface in time");
     }
 
     // 1 quit (the activity finishes), 2 background (onPause), 3 foreground (onResume).
-    JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_NativePlatformBridge_nativeLifecycle(JNIEnv *, jclass, jint code)
+    JNIEXPORT void JNICALL Java_nsun5_port_engine_NativePlatformBridge_nativeLifecycle(JNIEnv *, jclass, jint code)
     {
         using ET = hl::native_platform::EventType;
         ET ev = ET::None;
@@ -106,7 +106,7 @@ extern "C"
 
     // Starts the engine on a thread of its own, with the arguments SDL_main had (game folder, native libraries, GPU driver
     // folder and file, ISO). Once only: a second call (a stale start) is ignored.
-    JNIEXPORT jboolean JNICALL Java_com_dfdx047_hiddenleaf_engine_NativePlatformBridge_nativeStart(JNIEnv *env, jclass, jobjectArray args)
+    JNIEXPORT jboolean JNICALL Java_nsun5_port_engine_NativePlatformBridge_nativeStart(JNIEnv *env, jclass, jobjectArray args)
     {
         if (g_started.exchange(true))
             return JNI_FALSE;

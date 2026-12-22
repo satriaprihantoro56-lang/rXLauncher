@@ -43,7 +43,7 @@ assets="$here/android/app/src/main/assets/gsx"
 SDL3="$DR/port/build/android-toolchain/sdl3"
 FFMPEG="$DR/port/build/bt4/ffmpeg"
 # HL_NO_SDL3=1: the engine without SDL3 (window, input, clock and sound are Android's own); libSDL3.so is not needed or shipped
-nosdl="${HL_NO_SDL3:-0}"
+nosdl="${HL_NO_SDL3:-1}"
 needs=("$FFMPEG/lib/libavcodec.a" "$DR/android/app/src/main/jniLibs/arm64-v8a/libbt4gsx.so")
 [ "$nosdl" = 1 ] || needs+=("$SDL3/lib/libSDL3.so")
 for need in "${needs[@]}"; do

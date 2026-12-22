@@ -29,16 +29,7 @@ cmake_extra=()
 if [[ "$mode" == "rr" ]]; then
     echo "=== Menyiapkan build/rr-engine lewat tools/rr_engine.sh ==="
     bash "$root/tools/rr_engine.sh"
-    python3 -c '
-p = "'"$root"'/build/rr-engine/ps2xRuntime/cmake/DiligentGS.cmake"
-rr = "'"$root"'/build/rr-engine/ps2xRuntime"
-t = open(p).read()
-t = t.replace("${CMAKE_CURRENT_SOURCE_DIR}/cmake/", rr + "/cmake/")
-t = t.replace("${CMAKE_CURRENT_SOURCE_DIR}/include", rr + "/include")
-t = t.replace(" src/lib/gs/gs_diligent_device.cpp", " " + rr + "/src/lib/gs/gs_diligent_device.cpp")
-open(p, "w").write(t)
-'
-    cmake_extra+=(-DHL_GSOWN_RR=ON -DHL_GSOWN_RR_DILIGENT=ON -DHL_GSOWN_VULKAN=OFF -DDILIGENT_NO_OPENGL=ON -DDILIGENT_NO_DIRECT3D11=ON -DDILIGENT_NO_DIRECT3D12=ON -DDILIGENT_NO_METAL=ON)
+    cmake_extra+=(-DHL_GSOWN_RR=ON -DHL_GSOWN_RR_DILIGENT=ON -DDILIGENT_NO_OPENGL=ON -DHL_GSOWN_VULKAN=OFF)
 elif [[ "$mode" == "standalone" ]]; then
     mkdir -p "$out/shaders"
     glslc_bin=$(find "$ANDROID_NDK_HOME/shader-tools" -name glslc -type f 2>/dev/null | head -n 1 || true)
@@ -64,9 +55,4 @@ cmake -S "$here" -B "$out" \
     "${cmake_extra[@]}"
 
 cmake --build "$out" -j"$(nproc)"
-strip_bin=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-strip -type f 2>/dev/null | head -n 1 || true)
-if [[ -n "$strip_bin" && -f "$out/libhlgs.so" ]]; then
-    "$strip_bin" --strip-unneeded "$out/libhlgs.so"
-fi
-ls -lh "$out/libhlgs.so"
 echo "Built ($mode): $out/libhlgs.so"

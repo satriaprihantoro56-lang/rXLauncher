@@ -189,20 +189,20 @@ namespace hlgs
         const SoftBuffer &src = sit->second;
         const int32_t w = static_cast<int32_t>(t.rrw);
         const int32_t h = static_cast<int32_t>(t.rrh);
+        const int32_t sx0 = static_cast<int32_t>(t.ssax);
+        const int32_t dx0 = static_cast<int32_t>(t.dsax);
+        const int32_t copyX0 = std::max({0, -sx0, -dx0});
+        const int32_t copyX1 = std::min({w, src.w - sx0, dst.w - dx0});
+        if (copyX1 <= copyX0) return;
+        const size_t rowBytes = static_cast<size_t>(copyX1 - copyX0) * 4u;
         for (int32_t y = 0; y < h; ++y)
         {
             const int32_t sy = static_cast<int32_t>(t.ssay) + y;
             const int32_t dy = static_cast<int32_t>(t.dsay) + y;
             if (sy < 0 || sy >= src.h || dy < 0 || dy >= dst.h) continue;
-            for (int32_t x = 0; x < w; ++x)
-            {
-                const int32_t sx = static_cast<int32_t>(t.ssax) + x;
-                const int32_t dx = static_cast<int32_t>(t.dsax) + x;
-                if (sx < 0 || sx >= src.w || dx < 0 || dx >= dst.w) continue;
-                const uint8_t *sp = src.rgba.data() + (static_cast<size_t>(sy) * src.w + sx) * 4u;
-                uint8_t *dp = dst.rgba.data() + (static_cast<size_t>(dy) * dst.w + dx) * 4u;
-                std::memcpy(dp, sp, 4u);
-            }
+            const uint8_t *sp = src.rgba.data() + (static_cast<size_t>(sy) * src.w + (sx0 + copyX0)) * 4u;
+            uint8_t *dp = dst.rgba.data() + (static_cast<size_t>(dy) * dst.w + (dx0 + copyX0)) * 4u;
+            std::memcpy(dp, sp, rowBytes);
         }
     }
 
@@ -257,7 +257,9 @@ namespace hlgs
 
     const SoftBuffer *SoftBackend::displayBuffer() const
     {
-        return findBuffer(m_lastFbp);
+        if (const SoftBuffer *b = findBuffer(m_lastFbp))
+            return b;
+        return m_fbs.empty() ? nullptr : &m_fbs.begin()->second;
     }
 
     bool SoftBackend::writePpm(uint32_t fbp, const std::string &path) const
@@ -457,14 +459,29 @@ namespace hlgs
         const int32_t minY = std::max(sc.y0, static_cast<int32_t>(std::floor(std::min({v0.y, v1.y, v2.y}))));
         const int32_t maxY = std::min(sc.y1, static_cast<int32_t>(std::ceil(std::max({v0.y, v1.y, v2.y}))));
 
-        for (int32_t y = minY; y <= maxY; ++y)
+        if (minX > maxX || minY > maxY)
+            return;
+
+        // Incremental half-space edge stepping (avoids 8 muls + 6 subs per pixel in inner loop).
+        const float startX = static_cast<float>(minX) + 0.5f;
+        const float startY = static_cast<float>(minY) + 0.5f;
+        const float dx0 = (v1.y - v2.y) * invArea;
+        const float dy0 = (v2.x - v1.x) * invArea;
+        const float dx1 = (v2.y - v0.y) * invArea;
+        const float dy1 = (v0.x - v2.x) * invArea;
+        float w0Row = ((v1.x - startX) * (v2.y - startY) - (v2.x - startX) * (v1.y - startY)) * invArea;
+        float w1Row = ((v2.x - startX) * (v0.y - startY) - (v0.x - startX) * (v2.y - startY)) * invArea;
+
+        const bool useFst = p.key.fst;
+        const bool useTex = p.key.tme;
+        const bool useFog = p.key.fge;
+
+        for (int32_t y = minY; y <= maxY; ++y, w0Row += dy0, w1Row += dy1)
         {
-            const float py = static_cast<float>(y) + 0.5f;
-            for (int32_t x = minX; x <= maxX; ++x)
+            float w0 = w0Row;
+            float w1 = w1Row;
+            for (int32_t x = minX; x <= maxX; ++x, w0 += dx0, w1 += dx1)
             {
-                const float px = static_cast<float>(x) + 0.5f;
-                const float w0 = ((v1.x - px) * (v2.y - py) - (v2.x - px) * (v1.y - py)) * invArea;
-                const float w1 = ((v2.x - px) * (v0.y - py) - (v0.x - px) * (v2.y - py)) * invArea;
                 const float w2 = 1.0f - w0 - w1;
                 if (w0 < -1e-5f || w1 < -1e-5f || w2 < -1e-5f)
                     continue;
@@ -474,22 +491,25 @@ namespace hlgs
                 const float b = w0 * v0.b + w1 * v1.b + w2 * v2.b;
                 const float a = w0 * v0.a + w1 * v1.a + w2 * v2.a;
                 const float zf = w0 * v0.z + w1 * v1.z + w2 * v2.z;
-                const float fog = w0 * v0.fog + w1 * v1.fog + w2 * v2.fog;
+                const float fog = useFog ? (w0 * v0.fog + w1 * v1.fog + w2 * v2.fog) : 1.0f;
 
                 float u = 0.0f, v = 0.0f;
-                if (p.key.fst)
+                if (useTex)
                 {
-                    u = w0 * v0.s + w1 * v1.s + w2 * v2.s;
-                    v = w0 * v0.t + w1 * v1.t + w2 * v2.t;
+                    if (useFst)
+                    {
+                        u = w0 * v0.s + w1 * v1.s + w2 * v2.s;
+                        v = w0 * v0.t + w1 * v1.t + w2 * v2.t;
+                    }
+                    else
+                    {
+                        const float q = w0 * v0.q + w1 * v1.q + w2 * v2.q;
+                        const float invQ = (std::fabs(q) > 1e-8f) ? (1.0f / q) : 1.0f;
+                        u = (w0 * v0.s + w1 * v1.s + w2 * v2.s) * invQ;
+                        v = (w0 * v0.t + w1 * v1.t + w2 * v2.t) * invQ;
+                    }
                 }
-                else
-                {
-                    const float q = w0 * v0.q + w1 * v1.q + w2 * v2.q;
-                    const float invQ = (std::fabs(q) > 1e-8f) ? (1.0f / q) : 1.0f;
-                    u = (w0 * v0.s + w1 * v1.s + w2 * v2.s) * invQ;
-                    v = (w0 * v0.t + w1 * v1.t + w2 * v2.t) * invQ;
-                }
-                const uint32_t zval = static_cast<uint32_t>(std::clamp<double>(zf, 0.0, 4294967295.0));
+                const uint32_t zval = zf <= 0.0f ? 0u : (zf >= 4294967295.0f ? 4294967295u : static_cast<uint32_t>(zf));
                 shadePixel(x, y, zval, r, g, b, a, u, v, fog, p, fb, zb, tex, rtTex);
             }
         }

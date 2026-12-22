@@ -10,7 +10,7 @@ val verProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 val appVersionCode = (verProps.getProperty("VERSION_CODE") ?: "1").toInt()
-val appVersionName = verProps.getProperty("VERSION_NAME") ?: "1.0.0"
+val appVersionName = verProps.getProperty("VERSION_NAME") ?: "1.0"
 
 val ksProps = Properties().apply {
     val f = rootProject.file("keystore/keystore.properties")
@@ -18,35 +18,39 @@ val ksProps = Properties().apply {
 }
 
 android {
-    namespace = "com.rxlabs.app"
+    namespace = "nsun5.port"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.rxlabs.app"
-        minSdk = 31
-        targetSdk = 34
+        applicationId = "nsun5.port"
+        minSdk = 29
+        targetSdk = 35
         versionCode = appVersionCode
         versionName = appVersionName
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
-        create("rxl") {
-            storeFile = rootProject.file(ksProps.getProperty("storeFile"))
-            storePassword = ksProps.getProperty("storePassword")
-            keyAlias = ksProps.getProperty("keyAlias")
-            keyPassword = ksProps.getProperty("keyPassword")
+        if (ksProps.containsKey("storeFile")) {
+            create("rxl") {
+                storeFile = rootProject.file(ksProps.getProperty("storeFile"))
+                storePassword = ksProps.getProperty("storePassword")
+                keyAlias = ksProps.getProperty("keyAlias")
+                keyPassword = ksProps.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         debug {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("rxl")
+            signingConfig = signingConfigs.findByName("rxl") ?: signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            signingConfig = signingConfigs.getByName("rxl")
+            // Keep R8 off so JNI lookups for nsun5.port.engine.* always match libnsun5port.so
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.findByName("rxl") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -63,23 +67,19 @@ android {
         jvmTarget = "17"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         jniLibs {
             useLegacyPackaging = true
-            pickFirsts += "**/librxvirtualbox.so"
         }
     }
 }
 
 dependencies {
-    implementation(fileTree("libs") { include("*.jar", "*.aar") })
-
-    implementation("com.moandjiezana.toml:toml4j:0.7.2")
-    implementation("com.github.tiann:FreeReflection:3.2.2")
-
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
-
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

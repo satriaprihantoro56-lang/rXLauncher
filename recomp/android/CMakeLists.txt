@@ -16,7 +16,7 @@ set(HOST "${CMAKE_CURRENT_SOURCE_DIR}/host")
 # HL_NO_SDL3: libun5.so without libSDL3.so. The window, lifecycle and clock come from host/hl_android_native.* (the activity's
 # SurfaceView through JNI, NativePlatformBridge.kt), the controller from the app (GameActivity, PadTranslator) and the sound from
 # AAudio (native/audio), so the native seams and the AAudio output are on with it.
-option(HL_NO_SDL3 "Build libun5.so without SDL3: Android-native window, input, clock and AAudio sound" OFF)
+option(HL_NO_SDL3 "Build libun5.so without SDL3: Android-native window, input, clock and AAudio sound" ON)
 if(HL_NO_SDL3)
     set(HL_USE_NATIVE_SEAMS ON CACHE BOOL "Wire native/ seam layer (Tahap 1-2) into libun5" FORCE)
     set(HL_NATIVE_USE_AAUDIO ON CACHE BOOL "Native Android AAudio output backend" FORCE)
@@ -121,7 +121,7 @@ set(HL_ONLINE_SRC "${HOST}/online/hl_online.cpp" "${HOST}/online/match_session.c
     "${HOST}/online/session.cpp" "${HOST}/online/lockstep.cpp")
 add_library(un5 SHARED ${RUNNER_SRC} "${RT}/src/main.cpp" "${HOST}/un5_main.cpp" "${HOST}/raylib_host.cpp" "${HOST}/hl_game.cpp"
     "${HOST}/hl_nominum_vu1.cpp" "${HOST}/hl_watch.cpp" ${HL_ONLINE_SRC})
-set_target_properties(un5 PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 32)
+set_target_properties(un5 PROPERTIES OUTPUT_NAME nsun5port UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 32)
 # HL_PACK_ID=<mod>: a mod's code pack (recomp/android/build.sh --mod <mod>), libun5_<mod>.so, which runs the mod's program
 if(HL_PACK_ID)
     set_source_files_properties("${HOST}/un5_main.cpp" PROPERTIES COMPILE_DEFINITIONS "HL_PACK_ID=\"${HL_PACK_ID}\"")
@@ -156,8 +156,23 @@ endif()
 set_property(SOURCE "${HOST}/hl_nominum_vu1.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${HL_NOMINUM_DIR}")
 target_link_options(un5 PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,-Bsymbolic-functions -flto=thin -static-libstdc++)
 
-# GS mandiri, etapa A (recomp/android/gsown): front-end GIF/GS + leitor do stream, sem ARMSX2. Ainda não ligado ao libun5.
-option(HL_GSOWN "Build hlgs (GS mandiri, etapa A)" OFF)
+# Unified build: embed hlgs renderer directly into libnsun5port.so (engine + renderer in one .so)
+option(HL_EMBED_GSOWN "Embed hlgs renderer directly into libnsun5port.so (single .so)" ON)
+option(HL_GSOWN "Build hlgs (GS mandiri)" ON)
+if(HL_EMBED_GSOWN)
+    set(HL_GSOWN ON CACHE BOOL "Build hlgs" FORCE)
+    set(HL_GSOWN_EMBEDDED ON CACHE BOOL "Embed hlgs into libnsun5port.so" FORCE)
+    set(HL_GSOWN_SHARED OFF CACHE BOOL "Skip separate libhlgs.so" FORCE)
+    set(HL_NATIVE_EMBED_GSOWN ON CACHE BOOL "Call embedded hlgs Bt4Gsx_* directly" FORCE)
+    target_sources(un5 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/gsown/hlgs_export.cpp")
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/gsown/hlgs_export.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+endif()
 if(HL_GSOWN)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/gsown" hlgs)
+    if(HL_EMBED_GSOWN)
+        target_link_libraries(un5 PRIVATE hlgs)
+        if(HL_GSOWN_RR)
+            target_link_libraries(un5 PRIVATE hlgs_rr)
+        endif()
+    endif()
 endif()

@@ -6,6 +6,22 @@
 #include <dlfcn.h>
 #endif
 
+#if defined(HL_SEAM_EMBED_GSOWN)
+extern "C" {
+    int Bt4Gsx_Run(const void *args);
+    void Bt4Gsx_SurfaceChanged(void *window, int width, int height);
+    void Bt4Gsx_SurfaceDestroyed(void);
+    void Bt4Gsx_Stop(void);
+    void Bt4Gsx_SetVideo(const void *video);
+    void Bt4Gsx_SetZeroFg(int multiplier);
+    int Bt4Gsx_PresentRate(void);
+    bool Bt4Gsx_NativeOn(void);
+    void Bt4Gsx_LiveFight(bool live);
+    void Bt4Gsx_WideCamera(bool wide);
+    void Bt4Gsx_GsDump(const char *base, int frames);
+}
+#endif
+
 namespace hl::gfx
 {
     namespace
@@ -50,16 +66,36 @@ namespace hl::gfx
 
             bool load(const char *libDir) override
             {
-#if defined(HL_SEAM_LEGACY_GSX) && (defined(__ANDROID__) || defined(__linux__))
+#if defined(HL_SEAM_EMBED_GSOWN)
+                (void)libDir;
+                m_run = reinterpret_cast<int (*)(const GsxArgsAbi *)>(&Bt4Gsx_Run);
+                m_surfaceChanged = &Bt4Gsx_SurfaceChanged;
+                m_surfaceDestroyed = &Bt4Gsx_SurfaceDestroyed;
+                m_stop = &Bt4Gsx_Stop;
+                m_setVideo = reinterpret_cast<void (*)(const GsxVideoAbi *)>(&Bt4Gsx_SetVideo);
+                m_setZeroFg = &Bt4Gsx_SetZeroFg;
+                m_presentRate = &Bt4Gsx_PresentRate;
+                m_nativeOn = &Bt4Gsx_NativeOn;
+                m_liveFight = &Bt4Gsx_LiveFight;
+                m_wideCamera = &Bt4Gsx_WideCamera;
+                m_gsDump = &Bt4Gsx_GsDump;
+                return true;
+#elif defined(HL_SEAM_LEGACY_GSX) && (defined(__ANDROID__) || defined(__linux__))
                 if (m_handle != nullptr)
                     return true;
                 const char *dir = (libDir != nullptr && libDir[0] != '\0') ? libDir : ".";
                 char path[512];
-                std::snprintf(path, sizeof(path), "%s/libbt4gsx.so", dir);
-                m_handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+                const char *candidates[] = { "libnsun5port.so", "libnsun5.so", "libbt4gsx.so" };
+                for (const char *name : candidates)
+                {
+                    std::snprintf(path, sizeof(path), "%s/%s", dir, name);
+                    m_handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+                    if (m_handle != nullptr)
+                        break;
+                }
                 if (m_handle == nullptr)
                 {
-                    std::fprintf(stderr, "[hl::gfx] dlopen(%s) failed: %s\n", path, dlerror());
+                    std::fprintf(stderr, "[hl::gfx] dlopen renderer failed in %s: %s\n", dir, dlerror());
                     return false;
                 }
                 m_run = reinterpret_cast<int (*)(const GsxArgsAbi *)>(dlsym(m_handle, "Bt4Gsx_Run"));

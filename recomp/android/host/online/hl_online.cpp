@@ -596,7 +596,7 @@ bool hl_online::setup(const std::string &root)
 
 // ---- the app's side (engine/OnlineBridge.kt)
 
-extern "C" JNIEXPORT jstring JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBridge_nativeStatus(JNIEnv *env, jclass)
+extern "C" JNIEXPORT jstring JNICALL Java_nsun5_port_engine_OnlineBridge_nativeStatus(JNIEnv *env, jclass)
 {
     if (!g_active)
     {
@@ -612,7 +612,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBr
 }
 
 // The player leaves the match (the panel's quit, or the back key): the other side is told at the next vsync.
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBridge_nativeLeave(JNIEnv *, jclass)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_OnlineBridge_nativeLeave(JNIEnv *, jclass)
 {
     if (g_active)
     {
@@ -624,7 +624,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBridg
 }
 
 // A packet that came through the room's relay (the app's WebSocket).
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBridge_nativeRelayIn(JNIEnv *env, jclass, jbyteArray data)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_OnlineBridge_nativeRelayIn(JNIEnv *env, jclass, jbyteArray data)
 {
     if (!g_active || data == nullptr)
         return;
@@ -640,7 +640,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBridg
 }
 
 // The next packet for the room's relay, waiting up to timeoutMs for one; null when none came.
-extern "C" JNIEXPORT jbyteArray JNICALL Java_com_dfdx047_hiddenleaf_engine_OnlineBridge_nativeRelayOut(JNIEnv *env, jclass, jint timeoutMs)
+extern "C" JNIEXPORT jbyteArray JNICALL Java_nsun5_port_engine_OnlineBridge_nativeRelayOut(JNIEnv *env, jclass, jint timeoutMs)
 {
     std::vector<uint8_t> packet;
     {

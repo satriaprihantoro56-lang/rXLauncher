@@ -10,8 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io")
     }
 }
-rootProject.name = "rXLauncher"
+rootProject.name = "NSUN5"
 include(":app")

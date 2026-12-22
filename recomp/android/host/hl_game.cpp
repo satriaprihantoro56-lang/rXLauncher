@@ -1867,7 +1867,7 @@ namespace
                 if (at != 0u && tick >= at)
                 {
                     const char *dir = std::getenv("HL_RAM_DUMP_DIR");
-                    const std::string base = std::string(dir ? dir : "/sdcard/Android/data/com.dfdx047.hiddenleaf/files") + "/ramdumps";
+                    const std::string base = std::string(dir ? dir : "/sdcard/Android/data/nsun5.port/files") + "/ramdumps";
                     ::mkdir(base.c_str(), 0775);
                     const std::string name = base + "/ram_" + std::to_string(tick) + ".bin";
                     if (FILE *f = std::fopen(name.c_str(), "wb"))

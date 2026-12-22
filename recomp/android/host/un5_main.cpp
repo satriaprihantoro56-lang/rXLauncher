@@ -2,7 +2,7 @@
 // driver (folder and file, "" for the system's) and the base ISO as /proc/self/fd/N.
 //
 // Three threads: the game (the runtime's main(), with no window: its GS stream goes into a ring, hl_gs_live.cpp), PCSX2's GS
-// (libbt4gsx.so, reading the ring) and this one, which keeps the window, its events and the pad.
+// (libnsun5.so, reading the ring) and this one, which keeps the window, its events and the pad.
 #include "hl_game.h"
 #if defined(HL_USE_NATIVE_SEAMS)
 #include <memory>
@@ -167,7 +167,7 @@ namespace
         }
     }
 
-    // ---- libbt4gsx.so (recomp/android/README.md)
+    // ---- libnsun5.so (recomp/android/README.md)
     struct GsxArgs
     {
         void *ring;
@@ -496,7 +496,7 @@ namespace
     }
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetPad(JNIEnv *, jclass, jint buttons, jint lx, jint ly,
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetPad(JNIEnv *, jclass, jint buttons, jint lx, jint ly,
                                                                                               jint rx, jint ry)
 {
     // HL_PAD_LOG=1: each change of the touch buttons with the vsync and the time, to check the one-touch sequences (Jutsu,
@@ -510,12 +510,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
                           static_cast<unsigned>(ry & 0xFF) << 24,
                       std::memory_order_relaxed);
 }
-extern "C" JNIEXPORT jboolean JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeMenuOpen(JNIEnv *, jclass) { return JNI_FALSE; }
-extern "C" JNIEXPORT jint JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeScene(JNIEnv *, jclass) { return hl_game::scene(); }
-extern "C" JNIEXPORT jint JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeDivider(JNIEnv *, jclass) { return hl_game::divider(); }
-extern "C" JNIEXPORT jint JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativePresentRate(JNIEnv *, jclass) { return g_gsxPresentRate ? g_gsxPresentRate() : 0; }
+extern "C" JNIEXPORT jboolean JNICALL Java_nsun5_port_engine_TouchBridge_nativeMenuOpen(JNIEnv *, jclass) { return JNI_FALSE; }
+extern "C" JNIEXPORT jint JNICALL Java_nsun5_port_engine_TouchBridge_nativeScene(JNIEnv *, jclass) { return hl_game::scene(); }
+extern "C" JNIEXPORT jint JNICALL Java_nsun5_port_engine_TouchBridge_nativeDivider(JNIEnv *, jclass) { return hl_game::divider(); }
+extern "C" JNIEXPORT jint JNICALL Java_nsun5_port_engine_TouchBridge_nativePresentRate(JNIEnv *, jclass) { return g_gsxPresentRate ? g_gsxPresentRate() : 0; }
 // The panel: the game frozen (EE, IOP and sound together) while it is open
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetPaused(JNIEnv *, jclass, jboolean paused)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetPaused(JNIEnv *, jclass, jboolean paused)
 {
     hl_game::g_paused.store(paused ? 1 : 0, std::memory_order_release);
 #if defined(HL_USE_NATIVE_SEAMS)
@@ -528,7 +528,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
 #endif
 }
 // The panel: resolution, filter, shape and frame rate, in effect from the next frame
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetVideo(JNIEnv *, jclass, jint scale4, jint filter, jint aspectMilli, jint fpsMode)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVideo(JNIEnv *, jclass, jint scale4, jint filter, jint aspectMilli, jint fpsMode)
 {
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
@@ -536,7 +536,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
     g_settings.fpsMode = (fpsMode == 30) ? 30 : 50;
     applyVideo();
 }
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)
 {
     const int eff = (!hl_online::active() && (multiplier == 2 || multiplier == 3 || multiplier == 4)) ? multiplier : 0;
     g_settings.zeroFg = eff;
@@ -544,7 +544,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
         g_gsxSetZeroFg(eff);
 }
 // The game menu's Controls tab: the one-tap special, its button, and what a tap is worth where the game asks to press repeatedly, at once
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetAssist(JNIEnv *, jclass, jint specialOne, jint specialButton, jint mashPercent)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetAssist(JNIEnv *, jclass, jint specialOne, jint specialButton, jint mashPercent)
 {
     if (hl_online::active()) // (an online match plays by the game's own rules on both phones: hl_online.cpp)
         return;
@@ -557,15 +557,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge
 }
 // "Naruto Online" in the game's Mode Select (hl_game.cpp, docs/menu-online.md): the entry on or off, and how many times the
 // player chose it (the launcher polls it and opens its lobby when it goes up)
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetMenuOnline(JNIEnv *, jclass, jboolean on)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetMenuOnline(JNIEnv *, jclass, jboolean on)
 {
     // (an online match boots both games in lockstep: the menu must be the same on both, so the game's own)
     hl_game::g_menuOnline.store(on != JNI_FALSE && !hl_online::active(), std::memory_order_relaxed);
 }
-extern "C" JNIEXPORT jint JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeOnlineMenu(JNIEnv *, jclass) { return hl_game::g_onlineMenu.load(std::memory_order_relaxed); }
-extern "C" JNIEXPORT jint JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeMenuTap(JNIEnv *, jclass, jfloat nx, jfloat ny) { return hl_game::menuTap(nx, ny); }
-extern "C" JNIEXPORT jint JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeP1CharId(JNIEnv *, jclass) { return hl_game::g_p1CharId.load(std::memory_order_relaxed); }
-extern "C" JNIEXPORT jstring JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeMatchResult(JNIEnv *env, jclass)
+extern "C" JNIEXPORT jint JNICALL Java_nsun5_port_engine_TouchBridge_nativeOnlineMenu(JNIEnv *, jclass) { return hl_game::g_onlineMenu.load(std::memory_order_relaxed); }
+extern "C" JNIEXPORT jint JNICALL Java_nsun5_port_engine_TouchBridge_nativeMenuTap(JNIEnv *, jclass, jfloat nx, jfloat ny) { return hl_game::menuTap(nx, ny); }
+extern "C" JNIEXPORT jint JNICALL Java_nsun5_port_engine_TouchBridge_nativeP1CharId(JNIEnv *, jclass) { return hl_game::g_p1CharId.load(std::memory_order_relaxed); }
+extern "C" JNIEXPORT jstring JNICALL Java_nsun5_port_engine_TouchBridge_nativeMatchResult(JNIEnv *env, jclass)
 {
     char buf[128];
     std::snprintf(buf, sizeof(buf), "fight=%d;win_fight=%d;winner=%d;p1char=%d;p2char=%d",
@@ -577,12 +577,12 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBri
     return env->NewStringUTF(buf);
 }
 // The online menu open over the game (OnlineMenu.kt): the controller and the touch pad move the menu, not the game behind it
-extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetPadHeld(JNIEnv *, jclass, jboolean held)
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetPadHeld(JNIEnv *, jclass, jboolean held)
 {
     g_padHeld.store(held != JNI_FALSE, std::memory_order_relaxed);
 }
 // HL_PERF's line of the last second: "" when it is off
-extern "C" JNIEXPORT jstring JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativePerfLine(JNIEnv *env, jclass) { return env->NewStringUTF(hl_perf::line()); }
+extern "C" JNIEXPORT jstring JNICALL Java_nsun5_port_engine_TouchBridge_nativePerfLine(JNIEnv *env, jclass) { return env->NewStringUTF(hl_perf::line()); }
 
 // SDL_main on the SDL build; hl_un5_main on the native one (NativePlatformBridge.nativeStart starts it on its own thread)
 #if defined(HL_NO_SDL3)
@@ -749,12 +749,12 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     }
 
 #if defined(HL_USE_NATIVE_SEAMS)
-    // The renderer through hl::gfx (native/gfx/gfx.h): the same libbt4gsx.so behind the seam; the pointers below keep every
+    // The renderer through hl::gfx (native/gfx/gfx.h): the same libnsun5.so behind the seam; the pointers below keep every
     // later call site (applyVideo, the JNI bridge, hl_game) as it was.
     g_gfxRenderer = hl::gfx::makeLegacyGsxRenderer();
     if (!g_gfxRenderer->load(libDir.c_str()))
     {
-        fail("The renderer (libbt4gsx.so) cannot be opened.");
+        fail("The renderer (libnsun5port.so) cannot be opened.");
         return 1;
     }
     const auto gsxRun = +[](const GsxArgs *a) -> int {
@@ -790,12 +790,12 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         hl_game::g_gsDump = cb.gsDump;
     }
 #else
-    const std::string gsxLib = libDir + "/libbt4gsx.so";
+    const std::string gsxLib = libDir + "/libnsun5port.so";
     void *gsx = dlopen(gsxLib.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!gsx)
     {
         std::fprintf(stderr, "un5: %s\n", dlerror());
-        fail("The renderer (libbt4gsx.so) cannot be opened.");
+        fail("The renderer (libnsun5port.so) cannot be opened.");
         return 1;
     }
     const auto gsxRun = reinterpret_cast<int (*)(const GsxArgs *)>(dlsym(gsx, "Bt4Gsx_Run"));
@@ -815,7 +815,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     applyVideo();
     if (!gsxRun || !gsxSurfaceChanged || !gsxSurfaceDestroyed || !gsxStop)
     {
-        fail("The renderer (libbt4gsx.so) is not the expected one.");
+        fail("The renderer (libnsun5port.so) is not the expected one.");
         return 1;
     }
 

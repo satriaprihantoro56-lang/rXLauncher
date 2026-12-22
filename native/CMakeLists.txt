@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(HL_NATIVE_USE_LEGACY_GSX "Use existing libbt4gsx.so (ARMSX2 + hl_native) behind hl::gfx" ON)
+option(HL_NATIVE_EMBED_GSOWN "Call embedded hlgs Bt4Gsx_* directly inside libnsun5port.so (no dlopen)" OFF)
 option(HL_NATIVE_USE_LEGACY_SPU2 "Use existing hl_spu2 (ARMSX2 SPU2) behind hl::audio" ON)
 option(HL_NATIVE_USE_LEGACY_VU1 "Use existing hl_nominum_vu1 behind hl::vu1" ON)
 option(HL_NATIVE_BUILD_TESTS "Build and register the unit/golden tests (desktop)" ON)
@@ -35,6 +36,10 @@ target_include_directories(hl_native_seams PUBLIC
 
 if(HL_NATIVE_USE_LEGACY_GSX)
     target_compile_definitions(hl_native_seams PRIVATE HL_SEAM_LEGACY_GSX=1)
+endif()
+
+if(HL_NATIVE_EMBED_GSOWN)
+    target_compile_definitions(hl_native_seams PRIVATE HL_SEAM_EMBED_GSOWN=1)
 endif()
 
 if(HL_NATIVE_USE_LEGACY_SPU2)

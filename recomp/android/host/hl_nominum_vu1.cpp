@@ -2,10 +2,10 @@
 // nominum-vurec) instead of the runtime's processVIF1Data, through runtime/hl_nominum_vu1.h.
 //
 // Nominum's docs/integracao.md (Phase 3, step 2) has the game send each VIF1 transfer to nominum_submit_vif1, inside
-// libbt4gsx.so, through a new packet type in the live ring. That type is not defined yet in either tree (the ring header must
+// libnsun5.so, through a new packet type in the live ring. That type is not defined yet in either tree (the ring header must
 // stay identical in both, and this session does not change Nominum). So this takes the same Nominum code, the same VIF1,
 // the same VU1 and the same catalog, and runs it here, in the runtime's VuWorker, where the runtime's own VIF1 ran. Its GIF
-// packets go to the ring as before (PATH1/PATH2), and libbt4gsx.so does not change. The runtime keeps its copies of what the
+// packets go to the ring as before (PATH1/PATH2), and libnsun5.so does not change. The runtime keeps its copies of what the
 // game reads (vif1_regs, the VU1 memories, a DIRECT's debt, the PATH3 mask): they go in before each transfer, back after it.
 //
 // Nominum's code is built from build/nominum-<commit> (git archive of the Nominum repository; recomp/android/CMakeLists.txt,

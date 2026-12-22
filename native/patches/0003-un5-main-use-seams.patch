@@ -26,7 +26,7 @@
  
      // The shape asked for against the screen: a wider picture is the 3D's horizontal scale, 0.75 at 16:9, as the
 @@ -489,7 +499,14 @@
- extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetPaused(JNIEnv *, jclass, jboolean paused)
+ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetPaused(JNIEnv *, jclass, jboolean paused)
  {
      hl_game::g_paused.store(paused ? 1 : 0, std::memory_order_release);
 +#if defined(HL_USE_NATIVE_SEAMS)
@@ -39,7 +39,7 @@
 +#endif
  }
  // The panel: resolution, filter, shape and frame rate, in effect from the next frame
- extern "C" JNIEXPORT void JNICALL Java_com_dfdx047_hiddenleaf_engine_TouchBridge_nativeSetVideo(JNIEnv *, jclass, jint scale4, jint filter, jint aspectMilli, jint fpsMode)
+ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVideo(JNIEnv *, jclass, jint scale4, jint filter, jint aspectMilli, jint fpsMode)
 @@ -577,7 +594,12 @@
      // (since 2026-11-13 only in the light mode, g_lightMode above)
      setenv("NOMINUM_VU1", g_lightMode ? "1" : "0", 0);

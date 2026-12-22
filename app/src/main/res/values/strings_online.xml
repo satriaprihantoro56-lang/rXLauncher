@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Online play (ui/screens/OnlineScreen.kt, data/Online.kt, engine/OnlineGame.kt) -->
+<resources>
+    <string name="nav_online">Online</string>
+    <string name="online_subtitle">A fight against a friend, each on their own phone.</string>
+    <string name="online_play_title">Play</string>
+    <string name="online_need_game">Install the game first (Home).</string>
+    <string name="online_need_server">Put the rooms server\'s address under Server, below.</string>
+    <string name="online_name">Your name</string>
+    <string name="online_create">Create a room</string>
+    <string name="online_or_join">or join a friend\'s room</string>
+    <string name="online_code">Room code</string>
+    <string name="online_join">Join</string>
+    <string name="online_dismiss">OK</string>
+    <string name="online_cancel">Cancel</string>
+    <string name="online_room_code">Tell your friend this code</string>
+    <string name="online_waiting">Waiting for the other player…</string>
+    <string name="online_starting">%1$s is here: the game is starting…</string>
+    <string name="online_step_address">Finding this phone\'s address…</string>
+    <string name="online_step_room">Opening the room…</string>
+    <string name="online_step_join">Joining the room…</string>
+    <string name="online_guide_title">How it works</string>
+    <string name="online_guide">One player creates a room and tells the other the code; the other joins with it. The game then starts on both phones: whoever created the room is player 1 and moves the menus, the other is player 2. Pick the two-player fight (Free Battle, 1P vs 2P) and fight.\n\nBoth phones need the same version of NSUN5 and the same mods switched on. The match uses a memory card of its own (your saves are not touched) and every character is open. The touch helpers (one-tap special, tap value) are off: both phones play by the game\'s own rules. Opening the game menu does not pause the match.</string>
+    <string name="online_options_title">Match options</string>
+    <string name="online_delay">Input delay (game frames)</string>
+    <string name="online_delay_auto">Auto</string>
+    <string name="online_delay_hint">Each frame is 40 ms. Automatic picks it from the measured distance between the phones. The room creator\'s choice holds for both.</string>
+    <string name="online_relay">Allow the relay</string>
+    <string name="online_relay_hint">When the phones cannot reach each other directly (some mobile networks and routers), the match goes through the server. A little slower, but it plays.</string>
+    <string name="online_server_card">Server</string>
+    <string name="online_server">Rooms server address</string>
+    <string name="online_server_hint">The address of the NSUN5 Online Worker (https://…workers.dev). Both players need the same one.</string>
+    <string name="online_test">Test connection</string>
+    <string name="online_test_ok">OK: %1$d ms (%2$s)</string>
+    <string name="online_err_version">Your NSUN5 is a different version from the server\'s. Update the app.</string>
+    <string name="online_err_different">The room\'s game is not the same as yours: both need the same app version and the same mods switched on.</string>
+    <string name="online_err_no_room">There is no room with this code (or it closed).</string>
+    <string name="online_err_full">The room already has two players.</string>
+    <string name="online_err_busy">Server busy: try again in a moment.</string>
+    <string name="online_err_server">Check the server\'s address (it starts with https://).</string>
+    <string name="online_err_network">The server did not answer. Check the internet and the server\'s address.</string>
+    <string name="online_err_other">The server refused it.</string>
+    <string name="online_err_code">The code has 6 digits.</string>
+    <string name="online_game_linking">Connecting to %1$s…</string>
+    <string name="online_game_playing">Online %1$s vs %2$s · %3$s · delay %4$s</string>
+    <string name="online_game_via_relay"> · relay</string>
+    <string name="online_game_desync"> · the games differ</string>
+    <string name="online_game_peer_left">%1$s left the match.</string>
+    <string name="online_game_over">You left the match.</string>
+    <string name="online_game_no_meet">%1$s\'s game did not start. Quit and create a new room.</string>
+    <string name="online_game_desync_end">The two games went apart: the match ended.</string>
+    <string name="online_game_lost">The connection to %1$s was lost.</string>
+    <string name="online_game_end_title">Match over</string>
+    <string name="online_game_back">Back to the menu</string>
+    <string name="online_game_failed">The match could not start (network).</string>
+
+    <!-- Local network play (data/Lan.kt) -->
+    <string name="online_mode_internet">Online (internet)</string>
+    <string name="online_mode_lan">Local network (Wi-Fi)</string>
+    <string name="lan_play_title">Play on the same network</string>
+    <string name="lan_create">Create match</string>
+    <string name="lan_search">Find matches</string>
+    <string name="lan_waiting">Waiting for another player on the same network…</string>
+    <string name="lan_this_phone">This phone: %1$s</string>
+    <string name="lan_searching">Looking for matches on this network…</string>
+    <string name="lan_none_yet">None yet. On the other phone, tap Create match.</string>
+    <string name="lan_different">Different app version or mods: you cannot play together.</string>
+    <string name="lan_step_join">Joining the match…</string>
+    <string name="lan_hint">Both phones on the same Wi-Fi (or one on the other\'s hotspot), with the same NSUN5 version and the same mods switched on. No internet or server needed.</string>
+    <string name="lan_guide">One phone taps Create match; the other taps Find matches and picks it from the list. The game then starts on both phones: whoever created the match is player 1 and moves the menus, the other is player 2. Pick the two-player fight (Free Battle, 1P vs 2P) and fight. The match goes straight between the two phones over the Wi-Fi, without the internet.\n\nBoth phones need the same version of NSUN5 and the same mods switched on. The match uses a memory card of its own (your saves are not touched) and every character is open. The touch helpers (one-tap special, tap value) are off: both phones play by the game\'s own rules. Opening the game menu does not pause the match.\n\nIf the phones do not see each other: check that both are on the same network (not a guest network) and try one phone\'s hotspot. Some routers keep devices on the Wi-Fi apart (\"AP isolation\" or \"client isolation\").</string>
+    <string name="lan_err_no_network">This phone is not on a network. Connect it to the Wi-Fi (or the other phone\'s hotspot).</string>
+    <string name="lan_err_listen">Could not listen on the network. Close other games that look for matches and try again.</string>
+    <string name="lan_err_network">The network stopped answering. Check the Wi-Fi and try again.</string>
+    <string name="lan_err_no_answer">The other phone did not answer. Check that both are on the same Wi-Fi; some routers keep devices apart (guest network, AP isolation).</string>
+    <string name="lan_err_refused">The other phone refused the match.</string>
+    <string name="lan_err_host_timeout">Nobody joined in 10 minutes: the match was closed.</string>
+    <string name="lan_err_search_timeout">The search stopped after 5 minutes.</string>
+
+    <!-- Quick match, the free plan's notice, base game only (data/Online.kt, data/OnlineQuota.kt) -->
+    <string name="online_quick">Quick match</string>
+    <string name="online_quick_hint">A random opponent with the same NSUN5, no code.</string>
+    <string name="online_quick_searching">Looking for an opponent… %1$s</string>
+    <plurals name="online_quick_others">
+        <item quantity="one">%d player searching now</item>
+        <item quantity="other">%d players searching now</item>
+    </plurals>
+    <string name="online_or_friend">or play with a friend, by code</string>
+    <string name="online_err_quick_timeout">Nobody showed up in 10 minutes. Try again later, or create a room and share the code.</string>
+    <string name="online_err_quota">The free online service is used up for today: it comes back at 00:00 UTC. Local network (Wi-Fi) play still works.</string>
+    <string name="online_quota_label">Online</string>
+    <string name="online_quota_title">The free online service is used up for today.</string>
+    <string name="online_quota_text">It comes back within 24 hours (the limit resets at 00:00 UTC, %1$s from now).</string>
+    <plurals name="online_quota_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <string name="online_quota_lan">Local network (Wi-Fi) play still works.</string>
+    <string name="online_quota_use_lan">Play on the local network</string>
+    <string name="online_mods_only">Online play is base game only for now. Switch the mods off in More → Mods to play online.</string>
+    <string name="online_mods_open">Open Mods</string>
+    <string name="ingame_online_who">Playing as %1$s</string>
+    <string name="ingame_online_create_hint">Open a room and give its code to a friend.</string>
+    <string name="ingame_online_join">Join with a code</string>
+    <string name="ingame_online_join_hint">Type the 6 digits of a friend\'s room.</string>
+    <string name="ingame_online_lan_hint">Both phones on the same Wi-Fi, no internet needed.</string>
+    <string name="ingame_lan_create_hint">Wait here for the other phone.</string>
+    <string name="ingame_lan_search_hint">Find a match opened on this Wi-Fi.</string>
+    <string name="ingame_online_help">✕ Choose     ○ / △ Back</string>
+    <string name="ingame_cover_linking">Meeting %1$s…</string>
+    <string name="ingame_cover_entering">Opening the character select…</string>
+    <string name="ingame_cover_vs">You against %1$s</string>
+    <string name="online_waiting_peer">Waiting for %1$s…</string>
+</resources>

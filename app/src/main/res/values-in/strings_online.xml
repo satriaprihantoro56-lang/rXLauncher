@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Online play (ui/screens/OnlineScreen.kt, data/Online.kt, engine/OnlineGame.kt) -->
+<resources>
+    <string name="nav_online">Online</string>
+    <string name="online_subtitle">Pertarungan melawan teman, masing-masing di ponselnya sendiri.</string>
+    <string name="online_play_title">Main</string>
+    <string name="online_need_game">Pasang game terlebih dahulu (Beranda).</string>
+    <string name="online_need_server">Masukkan alamat server room di bagian Server, di bawah.</string>
+    <string name="online_name">Nama Anda</string>
+    <string name="online_create">Buat room</string>
+    <string name="online_or_join">atau gabung ke room teman</string>
+    <string name="online_code">Kode room</string>
+    <string name="online_join">Gabung</string>
+    <string name="online_dismiss">OK</string>
+    <string name="online_cancel">Batal</string>
+    <string name="online_room_code">Beri tahu teman Anda kode ini</string>
+    <string name="online_waiting">Menunggu pemain lain…</string>
+    <string name="online_starting">%1$s sudah di sini: game dimulai…</string>
+    <string name="online_step_address">Mencari alamat ponsel ini…</string>
+    <string name="online_step_room">Membuka room…</string>
+    <string name="online_step_join">Bergabung ke room…</string>
+    <string name="online_guide_title">Cara kerjanya</string>
+    <string name="online_guide">Satu pemain membuat room dan memberi tahu kodenya kepada yang lain; yang lain bergabung dengannya. Game lalu dimulai di kedua ponsel: pembuat room adalah pemain 1 dan mengendalikan menu, yang lain adalah pemain 2. Pilih pertarungan dua pemain (Free Battle, 1P vs 2P) dan bertarunglah.\n\nKedua ponsel memerlukan versi NSUN5 yang sama dan mod yang sama dalam keadaan aktif. Pertandingan memakai memory card tersendiri (save Anda tidak disentuh) dan semua karakter terbuka. Bantuan sentuh (spesial satu ketukan, nilai ketukan) dimatikan: kedua ponsel bermain dengan aturan asli game. Membuka menu game tidak menjeda pertandingan.</string>
+    <string name="online_options_title">Opsi pertandingan</string>
+    <string name="online_delay">Input delay (frame game)</string>
+    <string name="online_delay_auto">Otomatis</string>
+    <string name="online_delay_hint">Setiap frame 40 ms. Otomatis memilihnya dari jarak yang terukur antara kedua ponsel. Pilihan pembuat room berlaku untuk keduanya.</string>
+    <string name="online_relay">Izinkan relay</string>
+    <string name="online_relay_hint">Bila kedua ponsel tidak dapat saling terhubung langsung (beberapa jaringan seluler dan router), pertandingan melewati server. Sedikit lebih lambat, tetapi tetap bisa dimainkan.</string>
+    <string name="online_server_card">Server</string>
+    <string name="online_server">Alamat server room</string>
+    <string name="online_server_hint">Alamat NSUN5 Online Worker (https://…workers.dev). Kedua pemain memerlukan yang sama.</string>
+    <string name="online_test">Uji koneksi</string>
+    <string name="online_test_ok">OK: %1$d ms (%2$s)</string>
+    <string name="online_err_version">NSUN5 Anda berbeda versi dengan server. Perbarui aplikasi.</string>
+    <string name="online_err_different">Game di room tidak sama dengan milik Anda: keduanya memerlukan versi aplikasi yang sama dan mod yang sama dalam keadaan aktif.</string>
+    <string name="online_err_no_room">Tidak ada room dengan kode ini (atau sudah ditutup).</string>
+    <string name="online_err_full">Room sudah memiliki dua pemain.</string>
+    <string name="online_err_busy">Server sibuk: coba lagi sebentar lagi.</string>
+    <string name="online_err_server">Periksa alamat server (diawali dengan https://).</string>
+    <string name="online_err_network">Server tidak menjawab. Periksa internet dan alamat server.</string>
+    <string name="online_err_other">Server menolaknya.</string>
+    <string name="online_err_code">Kode terdiri dari 6 digit.</string>
+    <string name="online_game_linking">Menghubungkan ke %1$s…</string>
+    <string name="online_game_playing">Online %1$s vs %2$s · %3$s · delay %4$s</string>
+    <string name="online_game_via_relay"> · relay</string>
+    <string name="online_game_desync"> · game berbeda</string>
+    <string name="online_game_peer_left">%1$s meninggalkan pertandingan.</string>
+    <string name="online_game_over">Anda meninggalkan pertandingan.</string>
+    <string name="online_game_no_meet">Game milik %1$s tidak dimulai. Keluar dan buat room baru.</string>
+    <string name="online_game_desync_end">Kedua game menjadi tidak sinkron: pertandingan berakhir.</string>
+    <string name="online_game_lost">Koneksi ke %1$s terputus.</string>
+    <string name="online_game_end_title">Pertandingan selesai</string>
+    <string name="online_game_back">Kembali ke menu</string>
+    <string name="online_game_failed">Pertandingan tidak dapat dimulai (jaringan).</string>
+
+    <!-- Local network play (data/Lan.kt) -->
+    <string name="online_mode_internet">Online (internet)</string>
+    <string name="online_mode_lan">Jaringan lokal (Wi-Fi)</string>
+    <string name="lan_play_title">Main di jaringan yang sama</string>
+    <string name="lan_create">Buat pertandingan</string>
+    <string name="lan_search">Cari pertandingan</string>
+    <string name="lan_waiting">Menunggu pemain lain di jaringan yang sama…</string>
+    <string name="lan_this_phone">Ponsel ini: %1$s</string>
+    <string name="lan_searching">Mencari pertandingan di jaringan ini…</string>
+    <string name="lan_none_yet">Belum ada. Di ponsel lain, ketuk Buat pertandingan.</string>
+    <string name="lan_different">Versi aplikasi atau mod berbeda: Anda tidak dapat bermain bersama.</string>
+    <string name="lan_step_join">Bergabung ke pertandingan…</string>
+    <string name="lan_hint">Kedua ponsel di Wi-Fi yang sama (atau satu di hotspot yang lain), dengan versi NSUN5 yang sama dan mod yang sama dalam keadaan aktif. Tidak perlu internet atau server.</string>
+    <string name="lan_guide">Satu ponsel mengetuk Buat pertandingan; yang lain mengetuk Cari pertandingan dan memilihnya dari daftar. Game lalu dimulai di kedua ponsel: pembuat pertandingan adalah pemain 1 dan mengendalikan menu, yang lain adalah pemain 2. Pilih pertarungan dua pemain (Free Battle, 1P vs 2P) dan bertarunglah. Pertandingan berjalan langsung antara kedua ponsel lewat Wi-Fi, tanpa internet.\n\nKedua ponsel memerlukan versi NSUN5 yang sama dan mod yang sama dalam keadaan aktif. Pertandingan memakai memory card tersendiri (save Anda tidak disentuh) dan semua karakter terbuka. Bantuan sentuh (spesial satu ketukan, nilai ketukan) dimatikan: kedua ponsel bermain dengan aturan asli game. Membuka menu game tidak menjeda pertandingan.\n\nJika kedua ponsel tidak saling melihat: pastikan keduanya di jaringan yang sama (bukan jaringan tamu) dan coba hotspot salah satu ponsel. Beberapa router memisahkan perangkat di Wi-Fi (\"AP isolation\" atau \"client isolation\").</string>
+    <string name="lan_err_no_network">Ponsel ini tidak berada di jaringan. Sambungkan ke Wi-Fi (atau hotspot ponsel lain).</string>
+    <string name="lan_err_listen">Tidak dapat mendengarkan di jaringan. Tutup game lain yang mencari pertandingan dan coba lagi.</string>
+    <string name="lan_err_network">Jaringan berhenti menjawab. Periksa Wi-Fi dan coba lagi.</string>
+    <string name="lan_err_no_answer">Ponsel lain tidak menjawab. Pastikan keduanya di Wi-Fi yang sama; beberapa router memisahkan perangkat (jaringan tamu, AP isolation).</string>
+    <string name="lan_err_refused">Ponsel lain menolak pertandingan.</string>
+    <string name="lan_err_host_timeout">Tidak ada yang bergabung dalam 10 menit: pertandingan ditutup.</string>
+    <string name="lan_err_search_timeout">Pencarian berhenti setelah 5 menit.</string>
+
+    <!-- Quick match, the free plan's notice, base game only (data/Online.kt, data/OnlineQuota.kt) -->
+    <string name="online_quick">Quick match</string>
+    <string name="online_quick_hint">Lawan acak dengan NSUN5 yang sama, tanpa kode.</string>
+    <string name="online_quick_searching">Mencari lawan… %1$s</string>
+    <plurals name="online_quick_others">
+        <item quantity="other">%d pemain sedang mencari</item>
+    </plurals>
+    <string name="online_or_friend">atau main dengan teman, lewat kode</string>
+    <string name="online_err_quick_timeout">Tidak ada yang muncul dalam 10 menit. Coba lagi nanti, atau buat room dan bagikan kodenya.</string>
+    <string name="online_err_quota">Layanan online gratis sudah habis dipakai hari ini: kembali pukul 00:00 UTC. Permainan jaringan lokal (Wi-Fi) tetap berfungsi.</string>
+    <string name="online_quota_label">Online</string>
+    <string name="online_quota_title">Layanan online gratis sudah habis dipakai hari ini.</string>
+    <string name="online_quota_text">Kembali dalam 24 jam (batas diatur ulang pukul 00:00 UTC, %1$s lagi).</string>
+    <plurals name="online_quota_hours">
+        <item quantity="other">%d jam</item>
+    </plurals>
+    <string name="online_quota_lan">Permainan jaringan lokal (Wi-Fi) tetap berfungsi.</string>
+    <string name="online_quota_use_lan">Main di jaringan lokal</string>
+    <string name="online_mods_only">Permainan online hanya untuk game dasar saat ini. Matikan mod di Lainnya → Mod untuk bermain online.</string>
+    <string name="online_mods_open">Buka Mod</string>
+    <string name="ingame_online_who">Bermain sebagai %1$s</string>
+    <string name="ingame_online_create_hint">Buka room dan berikan kodenya kepada teman.</string>
+    <string name="ingame_online_join">Gabung dengan kode</string>
+    <string name="ingame_online_join_hint">Ketik 6 digit room teman.</string>
+    <string name="ingame_online_lan_hint">Kedua ponsel di Wi-Fi yang sama, tanpa internet.</string>
+    <string name="ingame_lan_create_hint">Tunggu di sini untuk ponsel lain.</string>
+    <string name="ingame_lan_search_hint">Cari pertandingan yang dibuka di Wi-Fi ini.</string>
+    <string name="ingame_online_help">✕ Pilih     ○ / △ Kembali</string>
+    <string name="ingame_cover_linking">Bertemu %1$s…</string>
+    <string name="ingame_cover_entering">Membuka pilih karakter…</string>
+    <string name="ingame_cover_vs">Anda melawan %1$s</string>
+    <string name="online_waiting_peer">Menunggu %1$s…</string>
+</resources>
