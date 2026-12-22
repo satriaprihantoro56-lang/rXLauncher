@@ -194,6 +194,7 @@ class MainActivity : Activity() {
         modMgr = Mods(this, paths, contentResolver)
         deck = DeckUi(this)
         music = MusicUi(this, pref, accent())
+        runCatching { Sfx.init(applicationContext, pref) }
         runCatching { if (pref.getBoolean("sfx", true)) Sfx.startAmbient() else Sfx.stopAmbient() }
 
         buildUi()
@@ -212,6 +213,12 @@ class MainActivity : Activity() {
         super.onResume()
         immerse()
         updateGameStatus()
+        Sfx.startAmbient()
+    }
+
+    override fun onStop() {
+        Sfx.stopAmbient()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -1167,8 +1174,8 @@ class MainActivity : Activity() {
         overlay.addView(
             card,
             FrameLayout.LayoutParams(
-                if (isPort()) -1 else dp(500),
-                -2,
+                -1,
+                -1,
                 Gravity.CENTER
             ).apply {
                 val m = dp(20)

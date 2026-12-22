@@ -91,7 +91,9 @@ namespace hlgs
             return false;
         out.x0 = std::max<int32_t>(0, sc.x0);
         out.y0 = std::max<int32_t>(0, sc.y0);
-        out.x1 = std::min<int32_t>(w - 1, sc.x1);
+        // SLES-55605 sets a 0..511 scissor but lays its picture out 640 wide: don't cut it there.
+        const int32_t right = (sc.x0 == 0 && sc.x1 == 511) ? 639 : sc.x1;
+        out.x1 = std::min<int32_t>(w - 1, right);
         out.y1 = std::min<int32_t>(h - 1, sc.y1);
         return !out.empty();
     }

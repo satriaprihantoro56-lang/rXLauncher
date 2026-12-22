@@ -65,31 +65,35 @@ namespace hlgs::present
         return presentedFrames;
     }
 
-    inline void frame(const uint8_t *rgba, int w, int h)
+    inline void frame(const uint8_t *rgba, int w, int h, int activeW = 0)
     {
         std::lock_guard<std::mutex> g(lock);
         if (!window || !rgba || w <= 0 || h <= 0) return;
 
 #if defined(__ANDROID__)
         auto *win = static_cast<ANativeWindow *>(window);
+        // Present the full framebuffer as rendered by the GS backend (no destructive 512x512 crop
+        // and no per-frame CPU pixel scan). Aspect ratio scaling is handled by GameActivity's SurfaceView.
+        const int srcW = w;
+        const int presW = (activeW > 0 && activeW <= w) ? activeW : w;
         // Only reconfigure buffer geometry when resolution actually changes.
         // Calling ANativeWindow_setBuffersGeometry every frame resets SurfaceFlinger
         // buffers and causes severe frame drops & flicker on low-end Android devices.
-        if (w != lastW || h != lastH)
+        if (presW != lastW || h != lastH)
         {
-            const int fmtRes = ANativeWindow_setBuffersGeometry(win, w, h, WINDOW_FORMAT_RGBX_8888);
+            const int fmtRes = ANativeWindow_setBuffersGeometry(win, presW, h, WINDOW_FORMAT_RGBX_8888);
             if (fmtRes != 0)
             {
                 if (lastFailLog < 3)
                 {
-                    HLGS_PRES_LOGW("present: setBuffersGeometry(%dx%d) failed: %d", w, h, fmtRes);
+                    HLGS_PRES_LOGW("present: setBuffersGeometry(%dx%d) failed: %d", presW, h, fmtRes);
                     ++lastFailLog;
                 }
                 return;
             }
-            lastW = w;
+            lastW = presW;
             lastH = h;
-            HLGS_PRES_LOGI("present: buffer geometry set to %dx%d (RGBX_8888)", w, h);
+            HLGS_PRES_LOGI("present: buffer geometry set to %dx%d (srcW=%d, RGBX_8888)", presW, h, srcW);
         }
 
         ANativeWindow_Buffer b;
@@ -105,11 +109,11 @@ namespace hlgs::present
         }
 
         const int rows = std::min(h, static_cast<int>(b.height));
-        const int copyW = std::min(w, static_cast<int>(b.width));
+        const int copyW = std::min(presW, static_cast<int>(b.width));
         const size_t rowBytes = 4u * static_cast<size_t>(copyW);
         auto *dst = static_cast<uint8_t *>(b.bits);
 
-        if (b.stride == w && copyW == w)
+        if (b.stride == presW && copyW == presW && presW == srcW)
         {
             // Fast contiguous single-copy path (PotatoRecomp-style zero-overhead blit)
             std::memcpy(dst, rgba, rowBytes * static_cast<size_t>(rows));
@@ -117,7 +121,7 @@ namespace hlgs::present
         else
         {
             const size_t dstStrideBytes = 4u * static_cast<size_t>(b.stride);
-            const size_t srcStrideBytes = 4u * static_cast<size_t>(w);
+            const size_t srcStrideBytes = 4u * static_cast<size_t>(srcW);
             for (int y = 0; y < rows; ++y)
             {
                 std::memcpy(dst + dstStrideBytes * static_cast<size_t>(y),
@@ -130,7 +134,7 @@ namespace hlgs::present
         ++presentedFrames;
         if (presentedFrames == 1)
         {
-            HLGS_PRES_LOGI("present: first frame posted (%dx%d)", w, h);
+            HLGS_PRES_LOGI("present: first frame posted (%dx%d, srcW=%d)", presW, h, srcW);
         }
 #endif
     }

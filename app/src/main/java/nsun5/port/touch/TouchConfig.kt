@@ -155,7 +155,6 @@ object PadDefaults {
         Ctl.ITEM to Placement(0.725f, 0.82f),
         Ctl.ITEM_PREV to Placement(0.07f, 0.20f),
         Ctl.ITEM_NEXT to Placement(0.93f, 0.17f),
-        Ctl.SELECT to Placement(0.27f, 0.075f),
     ) + top
 
     val MENU: Map<Ctl, Placement> = linkedMapOf(
@@ -166,7 +165,6 @@ object PadDefaults {
         Ctl.ITEM to Placement(0.775f, 0.62f, 1f),       // □ west
         Ctl.ITEM_PREV to Placement(0.07f, 0.20f),
         Ctl.ITEM_NEXT to Placement(0.93f, 0.20f),
-        Ctl.SELECT to Placement(0.27f, 0.075f),
     ) + top
 
     fun of(scene: PadScene): Map<Ctl, Placement> = when (scene) {

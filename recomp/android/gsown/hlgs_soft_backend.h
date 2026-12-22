@@ -18,6 +18,7 @@ namespace hlgs
     {
         uint32_t fbp = 0;
         int32_t w = 640, h = 448;
+        int32_t maxDrawnX = 0; // max X+1 drawn with non-black content (avoids 128px right black bar on 512px screens)
         std::vector<uint8_t> rgba; // w * h * 4, alpha dalam skala GS (0x80 = 1.0)
     };
 
@@ -52,6 +53,7 @@ namespace hlgs
 
         const SoftBuffer *findBuffer(uint32_t fbp) const;
         const SoftBuffer *displayBuffer() const;
+        int32_t displayActiveWidth(const SoftBuffer *fb) const;
         bool writePpm(uint32_t fbp, const std::string &path) const;
 
         const SoftStats &stats() const { return m_stats; }
@@ -61,6 +63,9 @@ namespace hlgs
     private:
         SoftBuffer &getOrCreateBuffer(uint32_t fbp, int32_t w, int32_t h);
         SoftDepth &getOrCreateDepth(uint32_t zbp, int32_t w, int32_t h);
+        void rasterSprite(const GpuVertex &v0, const GpuVertex &v3,
+                          const DrawParams &p, SoftBuffer &fb, SoftDepth &zb,
+                          const CachedTexture *tex, const SoftBuffer *rtTex);
         void rasterTriangle(const GpuVertex &v0, const GpuVertex &v1, const GpuVertex &v2,
                             const DrawParams &p, SoftBuffer &fb, SoftDepth &zb,
                             const CachedTexture *tex, const SoftBuffer *rtTex);

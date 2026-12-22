@@ -6,9 +6,11 @@
 #include <android/log.h>
 #include <cstdio>
 #define RR_LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__); std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
+#define RR_LOGW(...) do { __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__); std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 #else
 #include <cstdio>
 #define RR_LOGI(...) do { std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
+#define RR_LOGW(...) do { std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
 #endif
 
 namespace hlgs
@@ -151,6 +153,7 @@ namespace hlgs
     RrBackend::RrBackend(std::unique_ptr<GSRasterBackend> raster)
         : m_raster(std::move(raster)), m_vram(kVramBytes, 0)
     {
+        if (!m_raster) return;
         auto t0 = std::chrono::steady_clock::now();
         RR_LOGI("rr: calling Initialize(%u bytes)...", kVramBytes);
         m_raster->Initialize(m_vram.data(), kVramBytes);
@@ -170,7 +173,7 @@ namespace hlgs
 
     void RrBackend::draw(const DrawCall &call)
     {
-        if (!call.verts || call.primCount == 0 || !call.ctx || !call.env) return;
+        if (!m_raster || !call.verts || call.primCount == 0 || !call.ctx || !call.env) return;
         const uint32_t per = verticesPerPrim(call.kind);
         GSPrimitiveBatch batch;
         batch.state = decodeState(call);          // o estado vale para o lote todo; só os vértices mudam
@@ -186,30 +189,71 @@ namespace hlgs
         }
     }
 
-    void RrBackend::beginUpload(const Transfer &t) { m_raster->BeginTransfer(decodeTransfer(t, 0)); }
-    void RrBackend::upload(const uint8_t *data, uint32_t size) { m_raster->UploadImage(data, size); }
-    void RrBackend::endUpload() { m_raster->Flush(); }
-    void RrBackend::localToLocal(const Transfer &t) { m_raster->BeginTransfer(decodeTransfer(t, 2)); }
+    void RrBackend::beginUpload(const Transfer &t) { if (m_raster) m_raster->BeginTransfer(decodeTransfer(t, 0)); }
+    void RrBackend::upload(const uint8_t *data, uint32_t size) { if (m_raster) m_raster->UploadImage(data, size); }
+    void RrBackend::endUpload() { if (m_raster) m_raster->Flush(); }
+    void RrBackend::localToLocal(const Transfer &t) { if (m_raster) m_raster->BeginTransfer(decodeTransfer(t, 2)); }
 
     void RrBackend::beginDownload(const Transfer &t)
     {
+        if (!m_raster) return;
         m_raster->Sync(GSSyncReason::LocalToHost);   // o que o jogo lê precisa ver tudo o que já foi desenhado
         m_raster->BeginTransfer(decodeTransfer(t, 1));
     }
 
-    uint32_t RrBackend::download(uint8_t *dst, uint32_t maxBytes) { return m_raster->ConsumeLocalToHostBytes(dst, maxBytes); }
-    void RrBackend::textureFlush() { m_raster->TextureFlush(); }
-    void RrBackend::flush() { m_raster->Flush(); }
+    uint32_t RrBackend::download(uint8_t *dst, uint32_t maxBytes) { return m_raster ? m_raster->ConsumeLocalToHostBytes(dst, maxBytes) : 0; }
+    void RrBackend::textureFlush() { if (m_raster) m_raster->TextureFlush(); }
+    void RrBackend::flush() { if (m_raster) m_raster->Flush(); }
 
     void RrBackend::vsync(uint8_t, const PrivRegs &priv)
     {
+        if (!m_raster) return;
         m_privLast = priv;
+        ++m_vsyncTick;
+
+        const bool en1 = (priv.pmode & 1u) != 0;
+        const bool en2 = (priv.pmode & 2u) != 0;
+        const uint64_t dispfb = en1 ? priv.dispfb1 : priv.dispfb2;
+        const uint64_t display = en1 ? priv.display1 : priv.display2;
+        const uint32_t fbp = static_cast<uint32_t>(dispfb & 511u);
+        const uint32_t fbw = static_cast<uint32_t>((dispfb >> 9) & 63u);
+        const uint32_t psm = static_cast<uint32_t>((dispfb >> 15) & 31u);
+
+        // Guard against calling Present() before display output is configured:
+        // When fbw==0 or psm is not CT32/CT24, GSHwBackend::PresentFrame falls back to
+        // cpu.Present(r), which crosses the PS2Recomp vs Rumble-Racing GSCpuBackend ABI boundary
+        // and can SIGSEGV with null pointer dereference (x0=0).
+        if ((!en1 && !en2) || fbw == 0 || (psm != GS_PSM_CT32 && psm != GS_PSM_CT24))
+        {
+            if (m_vsyncTick <= 5 || m_vsyncTick % 120 == 0)
+            {
+                RR_LOGW("rr: vsync #%llu skipped (pmode=0x%llx fbp=%u fbw=%u psm=%u prims=%llu)",
+                        static_cast<unsigned long long>(m_vsyncTick),
+                        static_cast<unsigned long long>(priv.pmode),
+                        fbp, fbw, psm,
+                        static_cast<unsigned long long>(m_prims));
+            }
+            return;
+        }
+
+        if (m_vsyncTick <= 5 || m_vsyncTick % 60 == 0)
+        {
+            const uint32_t mag = static_cast<uint32_t>((display >> 23) & 15u);
+            const uint32_t dw = (static_cast<uint32_t>((display >> 32) & 4095u) + 1u) / (mag + 1u);
+            const uint32_t dh = static_cast<uint32_t>((display >> 44) & 2047u) + 1u;
+            RR_LOGI("rr: calling Present #%llu prims=%llu pmode=0x%llx fbp=%u fbw=%u psm=%u disp=%ux%u",
+                    static_cast<unsigned long long>(m_vsyncTick),
+                    static_cast<unsigned long long>(m_prims),
+                    static_cast<unsigned long long>(priv.pmode),
+                    fbp, fbw, psm, dw, dh);
+        }
+
         GSPresentationRequest rq;
         rq.pmode = priv.pmode; rq.smode2 = priv.smode2;
         rq.dispfb1 = priv.dispfb1; rq.display1 = priv.display1;
         rq.dispfb2 = priv.dispfb2; rq.display2 = priv.display2;
         rq.bgcolor = priv.bgcolor;
-        rq.vsyncTick = ++m_vsyncTick;
+        rq.vsyncTick = m_vsyncTick;
         rq.contextFrames[0] = m_lastFrames[0];
         rq.contextFrames[1] = m_lastFrames[1];
         PresentationFrame f = m_raster->Present(rq);

@@ -126,7 +126,17 @@ namespace hl::audio
                         out[i * kChannels + 1] = m_ring[src + 1];
                     }
                     if (toRead < frameCount)
-                        std::memset(out + toRead * kChannels, 0, (frameCount - toRead) * kChannels * sizeof(float));
+                    {
+                        float tailL = toRead > 0 ? out[(toRead - 1) * kChannels] : 0.0f;
+                        float tailR = toRead > 0 ? out[(toRead - 1) * kChannels + 1] : 0.0f;
+                        for (size_t i = toRead; i < frameCount; ++i)
+                        {
+                            tailL *= 0.96f;
+                            tailR *= 0.96f;
+                            out[i * kChannels] = tailL;
+                            out[i * kChannels + 1] = tailR;
+                        }
+                    }
                     m_read.store(r + toRead, std::memory_order_release);
                     return;
                 }
@@ -147,7 +157,17 @@ namespace hl::audio
                     ph += ratio;
                 }
                 if (produced < frameCount)
-                    std::memset(out + produced * kChannels, 0, (frameCount - produced) * kChannels * sizeof(float));
+                {
+                    float tailL = produced > 0 ? out[(produced - 1) * kChannels] : 0.0f;
+                    float tailR = produced > 0 ? out[(produced - 1) * kChannels + 1] : 0.0f;
+                    for (size_t i = produced; i < frameCount; ++i)
+                    {
+                        tailL *= 0.96f;
+                        tailR *= 0.96f;
+                        out[i * kChannels] = tailL;
+                        out[i * kChannels + 1] = tailR;
+                    }
+                }
                 const size_t consumed = std::min(static_cast<size_t>(ph), avail);
                 m_phase = produced == frameCount ? ph - static_cast<double>(consumed) : 0.0;
                 m_read.store(r + consumed, std::memory_order_release);
@@ -180,7 +200,7 @@ namespace hl::audio
                 AAudioStreamBuilder_setSampleRate(builder, static_cast<int32_t>(kSampleRate));
                 AAudioStreamBuilder_setChannelCount(builder, static_cast<int32_t>(kChannels));
                 AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
-                AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+                AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_NONE);
                 AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
                 AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
                 AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);

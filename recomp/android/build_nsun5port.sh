@@ -52,6 +52,38 @@ fi
 echo "=== Preparing rr-engine (DiligentCore Vulkan) ==="
 bash "$here/tools/rr_engine.sh"
 
+# Compile standalone Vulkan shaders (gs_tfx.vert/frag) to embedded SPIR-V header via NDK glslc
+GLSLC="$NDK/shader-tools/linux-x86_64/glslc"
+SPV_HDR="$here/recomp/android/gsown/hlgs_shaders_spv.h"
+if [ -x "$GLSLC" ]; then
+    echo "=== Compiling standalone Vulkan shaders -> hlgs_shaders_spv.h ==="
+    mkdir -p "$OUT/shaders"
+    "$GLSLC" -O "$here/recomp/android/gsown/shaders/gs_tfx.vert" -o "$OUT/shaders/gs_tfx.vert.spv"
+    "$GLSLC" -O "$here/recomp/android/gsown/shaders/gs_tfx.frag" -o "$OUT/shaders/gs_tfx.frag.spv"
+    python3 - "$OUT/shaders/gs_tfx.vert.spv" "$OUT/shaders/gs_tfx.frag.spv" "$SPV_HDR" << 'PYEOF'
+import struct, sys
+from pathlib import Path
+
+def emit(name, path):
+    data = Path(path).read_bytes()
+    words = struct.unpack(f"<{len(data)//4}I", data)
+    lines = [f"static constexpr uint32_t {name}Words = {len(words)}u;",
+             f"static constexpr uint32_t {name}[{len(words)}] = {{"]
+    for i in range(0, len(words), 8):
+        chunk = ", ".join(f"0x{w:08x}u" for w in words[i:i+8])
+        lines.append(f"    {chunk},")
+    lines.append("};")
+    return "\n".join(lines)
+
+out = "#pragma once\n#include <cstdint>\n\n"
+out += emit("kGsTfxVertSpv", sys.argv[1]) + "\n\n"
+out += emit("kGsTfxFragSpv", sys.argv[2]) + "\n"
+Path(sys.argv[3]).write_text(out)
+PYEOF
+else
+    echo "WARN: glslc not found at $GLSLC; hlgs_vk_backend will load .spv from disk" >&2
+fi
+
 echo "=== Configuring unified libnsun5port.so ($MARCH) ==="
 cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -67,7 +99,7 @@ cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DHL_GSOWN_RR=ON \
     -DHL_GSOWN_RR_DILIGENT=ON \
     -DDILIGENT_NO_OPENGL=ON \
-    -DHL_GSOWN_VULKAN=OFF \
+    -DHL_GSOWN_VULKAN=ON \
     -DHL_GSOWN_SHARED=OFF \
     -DHL_NATIVE_EMBED_GSOWN=ON \
     -DPS2R="$PS2R" \

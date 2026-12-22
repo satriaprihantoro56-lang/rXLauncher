@@ -180,13 +180,10 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             if (c == Ctl.OPTIONS || c == Ctl.SCENE) continue // (no scene button: only the fight layout is left)
             if (gestures && c != Ctl.MENU && c != Ctl.START && c != Ctl.SCENE) continue // (START: the title screen and the 2P join)
             val p = config.placeOf(scene, c) ?: continue
+            if (skinRes(c) == 0 && c.kind != CtlKind.STICK) continue // only buttons with skin art (the stick stays)
+            if (c == Ctl.SELECT) continue
             val size = if (c.kind == CtlKind.DPAD) c.size * padK else c.size
             place("${scene.name}.${c.name}", c, null, c.kind, size, p)
-        }
-        if (scene != PadScene.MENU) {
-            config.macros.forEachIndexed { i, m ->
-                place("M:" + m.id, null, m, CtlKind.MACRO, 58f, m.place ?: PadDefaults.macroPlace(i))
-            }
         }
         selected = selectedKey?.let { k -> els.firstOrNull { it.key == k } }
         invalidate()

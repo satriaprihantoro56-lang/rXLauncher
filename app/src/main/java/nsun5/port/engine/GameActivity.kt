@@ -62,6 +62,24 @@ class GameActivity : Activity() {
     private val translator = PadTranslator(PadMap())
     /** What this start of the game draws with, for the menu ("Vulkan", "OpenGL ES"). */
     private var rendererInUse = "Vulkan"
+
+    private fun readActiveRendererLabel(): String {
+        val raw = runCatching {
+            listOf(
+                File(paths.root, "active_renderer.txt"),
+                File(paths.root, "gsx/active_renderer.txt"),
+            ).firstOrNull { it.isFile }?.readText()?.trim()
+        }.getOrNull()
+        return if (!raw.isNullOrEmpty()) raw else "Vulkan"
+    }
+
+    private fun refreshRendererLabel() {
+        runCatching {
+            rendererInUse = readActiveRendererLabel() +
+                (if (es.get(EngineSettings.NATIVE_RENDER, 0) == 1) " · " + getString(R.string.gm_renderer_native) else "") +
+                if (es.get(EngineSettings.LIGHT_MODE, 0) == 1) " · " + getString(R.string.light_mode_short) else ""
+        }
+    }
     /** An online match (the launcher's Online screen started this one): its line on screen and the room's relay. */
     private var online: OnlineGame? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -123,7 +141,13 @@ class GameActivity : Activity() {
             val memInfo = android.app.ActivityManager.MemoryInfo()
             am?.getMemoryInfo(memInfo)
             val totalRamGb = memInfo.totalMem / (1024L * 1024L * 1024L)
-            if (totalRamGb in 1..4 && es.get(EngineSettings.SCALE4, -1) == -1) {
+            val isMali = runCatching { File(paths.root, "gpu_name.txt").takeIf { it.isFile }?.readText()?.contains("mali", ignoreCase = true) == true }.getOrDefault(false)
+            val ui = getSharedPreferences("un5_migrate", MODE_PRIVATE)
+            if (!ui.getBoolean("full_v1", false)) {
+                ui.edit().putBoolean("full_v1", true).apply()
+                es.set(EngineSettings.ASPECT, 0) // full screen (stretched); 4:3 stays selectable
+            }
+            if ((totalRamGb in 1..4 || isMali) && es.get(EngineSettings.SCALE4, -1) == -1) {
                 es.set(EngineSettings.SCALE4, 3) // 0.75x internal resolution
                 es.set(EngineSettings.SCALE, 1)
                 es.set(EngineSettings.LIGHT_MODE, 1)
@@ -139,9 +163,7 @@ class GameActivity : Activity() {
         // the renderer for this start (Vulkan, or OpenGL ES for Mali when automatic): written before the engine reads it
         runCatching {
             Renderer.apply(es, paths)
-            rendererInUse = "Vulkan" +
-                (if (es.get(EngineSettings.NATIVE_RENDER, 0) == 1) " · " + getString(R.string.gm_renderer_native) else "") +
-                if (es.get(EngineSettings.LIGHT_MODE, 0) == 1) " · " + getString(R.string.light_mode_short) else ""
+            refreshRendererLabel()
             // the in-game menu's language: the launcher's (0 English, 1 Portuguese, 2 Spanish)
             val lang = 0
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
@@ -164,15 +186,21 @@ class GameActivity : Activity() {
         bootLog("library loaded: $libName")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        contentRoot = FrameLayout(this)
+        contentRoot = FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
         gameSurface = GameSurfaceView(this) {
             val args = engineArguments()
             bootLog("surface ready, starting engine (isoArg=${args.getOrNull(4).orEmpty().ifEmpty { "EMPTY" }})")
             val ok = NativePlatformBridge.start(args)
             bootLog("NativePlatformBridge.start returned $ok")
         }
-        contentRoot.addView(gameSurface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        contentRoot.addView(gameSurface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER))
+        contentRoot.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) updateSurfaceAspect()
+        }
         setContentView(contentRoot)
+        updateSurfaceAspect()
         gameSurface.requestFocus()
         // the "Naruto Online" entry of the game's Mode Select: only outside a match and with the base game (online is base only)
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
@@ -228,7 +256,9 @@ class GameActivity : Activity() {
             visibility = android.view.View.GONE
             setPadding(8, 2, 8, 2)
         }
-        layout.addView(text, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.END))
+        text.textSize = 16f
+        text.setShadowLayer(6f, 0f, 0f, android.graphics.Color.BLACK)
+        layout.addView(text, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
         text.post(object : Runnable {
             override fun run() {
                 val line = meterText(TouchBridge.perfLine(), meterLevel)
@@ -358,6 +388,7 @@ class GameActivity : Activity() {
         val layout = contentRoot
         releaseInputs()
         TouchBridge.setPadHeld(true)
+        refreshRendererLabel()
         val host = GraphicsMenuHost(
             this, es.snapshot(), rendererInUse,
             onSetting = { k, v -> applySetting(k, v) },
@@ -394,6 +425,7 @@ class GameActivity : Activity() {
     private fun menuHost(): GameMenuHost? {
         menu?.let { return it }
         val layout = contentRoot
+        refreshRendererLabel()
         val state = GameMenuState(
             es.snapshot(), pad?.config ?: store.load(), padMap, online = online != null,
             maxRefresh = DisplayCaps.maxRefresh(this), rendererInUse = rendererInUse,
@@ -487,10 +519,38 @@ class GameActivity : Activity() {
         menu?.state?.engine = es.snapshot()
     }
 
+    private fun updateSurfaceAspect() {
+        if (!::contentRoot.isInitialized || !::gameSurface.isInitialized) return
+        contentRoot.post {
+            val pw = contentRoot.width
+            val ph = contentRoot.height
+            if (pw <= 0 || ph <= 0) return@post
+            val aspMilli = es.get(EngineSettings.ASPECT, 0)
+            val lp = if (aspMilli <= 0) {
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER)
+            } else {
+                val targetRatio = (aspMilli / 1000f).coerceIn(1.0f, 3.6f)
+                val parentRatio = pw.toFloat() / ph.toFloat()
+                val (tw, th) = if (parentRatio > targetRatio) {
+                    (ph * targetRatio).toInt().coerceIn(1, pw) to ph
+                } else {
+                    pw to (pw / targetRatio).toInt().coerceIn(1, ph)
+                }
+                FrameLayout.LayoutParams(tw, th, android.view.Gravity.CENTER)
+            }
+            val cur = gameSurface.layoutParams as? FrameLayout.LayoutParams
+            if (cur == null || cur.width != lp.width || cur.height != lp.height || cur.gravity != lp.gravity) {
+                gameSurface.layoutParams = lp
+                android.util.Log.i("un5", "aspect updated: aspect_milli=$aspMilli -> ${lp.width}x${lp.height} in ${pw}x${ph}")
+            }
+        }
+    }
+
     private fun applyVideo() {
+        updateSurfaceAspect()
         TouchBridge.setVideo(
             es.get(EngineSettings.SCALE4, 4), es.get(EngineSettings.FILTER, 0),
-            es.get(EngineSettings.ASPECT, EngineSettings.ASPECT_DEFAULT), es.get(EngineSettings.FPS_MODE, 50),
+            es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 50),
         )
     }
 

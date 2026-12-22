@@ -168,12 +168,12 @@ class DeckUi(private val act: MainActivity) {
         overlay.addView(
             card,
             FrameLayout.LayoutParams(
-                if (act.isPort()) -1 else act.dp(580),
-                if (act.isPort()) act.dp(600) else -1,
+                -1,
+                -1,
                 Gravity.CENTER
             ).apply {
                 val m = act.dp(16)
-                setMargins(m, act.dp(32), m, act.dp(20))
+                setMargins(m, m, m, m)
             }
         )
         overlay.setOnClickListener { close() }
@@ -433,7 +433,7 @@ class DeckUi(private val act: MainActivity) {
         })
 
         val aspectVals = listOf(0, 1333, 1778, 2389)
-        val aspIdx = aspectVals.indexOfFirst { it == es.get(EngineSettings.ASPECT, 0) }.let { if (it >= 0) it else 0 }
+        val aspIdx = aspectVals.indexOfFirst { it == es.get(EngineSettings.ASPECT, 0) }.let { if (it >= 0) it else 1 }
         box.addView(choiceRow(
             act.t("Rasio Aspek", "Aspect Ratio"),
             listOf(act.t("Penuh", "Full"), "4:3", "16:9", "21:9"),

@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <future>
 #include <memory>
 #include <thread>
@@ -21,6 +22,7 @@
 
 #if defined(__ANDROID__)
 #include <android/log.h>
+#include <sys/system_properties.h>
 #define HLGS_LOGI(...) do { __android_log_print(ANDROID_LOG_INFO, "HLGS", __VA_ARGS__); std::fprintf(stderr, "I/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 #define HLGS_LOGW(...) do { __android_log_print(ANDROID_LOG_WARN, "HLGS", __VA_ARGS__); std::fprintf(stderr, "W/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
 #define HLGS_LOGE(...) do { __android_log_print(ANDROID_LOG_ERROR, "HLGS", __VA_ARGS__); std::fprintf(stderr, "E/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); std::fflush(stderr); } while (0)
@@ -60,6 +62,10 @@ namespace
     std::atomic<int> g_zeroFg{0};
     std::atomic<bool> g_dynRes{true};
     std::atomic<float> g_resScale{1.0f};
+    std::atomic<float> g_videoAspect{0.0f};
+    std::atomic<float> g_videoHudScale{1.0f};
+    std::atomic<int> g_videoFilter{0};
+    std::atomic<int> g_videoFpsMode{50};
     std::atomic<int> g_maxFramesInFlight{2}; // PotatoRecomp cap: prevent Vulkan frame pileup
 
     std::mutex g_vkLock;
@@ -119,19 +125,99 @@ namespace
         }
     }
 
+    std::string baseRoot(const char *root)
+    {
+        if (!root || !root[0]) return {};
+        std::string s(root);
+        while (s.size() > 1 && s.back() == '/') s.pop_back();
+        const std::string suffix = "/gsx";
+        if (s.size() > suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0)
+            s.resize(s.size() - suffix.size());
+        return s;
+    }
+
+    void writeActiveRenderer(const char *root, const char *label)
+    {
+        const std::string base = baseRoot(root);
+        if (base.empty() || !label) return;
+        const std::string path = base + "/active_renderer.txt";
+        if (FILE *fp = std::fopen(path.c_str(), "w"))
+        {
+            std::fputs(label, fp);
+            std::fclose(fp);
+        }
+    }
+
+    int readVkProbeCache(const char *root)
+    {
+        if (!root || !root[0]) return 0; // unknown
+        const std::string base = baseRoot(root); if (base.empty()) return 0; const std::string path = base + "/vk_probe_v6.txt";
+        if (FILE *fp = std::fopen(path.c_str(), "r"))
+        {
+            char buf[32] = {};
+            const size_t n = std::fread(buf, 1, sizeof(buf) - 1, fp);
+            std::fclose(fp);
+            if (n > 0)
+            {
+                if (std::strncmp(buf, "ok", 2) == 0) return 1;
+                if (std::strncmp(buf, "fail2", 5) == 0) return -1;
+            }
+        }
+        return 0;
+    }
+
+    void writeVkProbeCache(const char *root, bool ok)
+    {
+        if (!root || !root[0]) return;
+        const std::string base = baseRoot(root); if (base.empty()) return; const std::string path = base + "/vk_probe_v6.txt";
+        bool failedBefore = false;
+        if (FILE *old = std::fopen(path.c_str(), "r"))
+        {
+            char b[8] = {};
+            failedBefore = std::fread(b, 1, 7, old) >= 4 && std::strncmp(b, "fail", 4) == 0;
+            std::fclose(old);
+        }
+        if (FILE *fp = std::fopen(path.c_str(), "w"))
+        {
+            std::fputs(ok ? "ok" : (failedBefore ? "fail2" : "fail"), fp);
+            std::fclose(fp);
+        }
+    }
+
     bool isMaliGpu(const char *root)
     {
-        if (!root || !root[0]) return false;
-        const std::string p = std::string(root) + "/gpu_name.txt";
-        FILE *fp = std::fopen(p.c_str(), "r");
-        if (!fp) return false;
-        char buf[256] = {};
-        const size_t n = std::fread(buf, 1, sizeof(buf) - 1, fp);
-        std::fclose(fp);
-        if (n == 0) return false;
-        std::string s(buf, n);
-        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return s.find("mali") != std::string::npos;
+        const std::string candidates[2] = {baseRoot(root), root && root[0] ? std::string(root) : std::string()};
+        for (const auto &dir : candidates)
+        {
+            if (dir.empty()) continue;
+            const std::string p = dir + "/gpu_name.txt";
+            if (FILE *fp = std::fopen(p.c_str(), "r"))
+            {
+                char buf[256] = {};
+                const size_t n = std::fread(buf, 1, sizeof(buf) - 1, fp);
+                std::fclose(fp);
+                if (n > 0)
+                {
+                    std::string s(buf, n);
+                    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    if (s.find("mali") != std::string::npos) return true;
+                }
+            }
+        }
+#if defined(__ANDROID__)
+        const char *props[2] = {"ro.hardware.egl", "ro.hardware.vulkan"};
+        for (const char *pn : props)
+        {
+            char prop[PROP_VALUE_MAX] = {};
+            if (__system_property_get(pn, prop) > 0)
+            {
+                std::string s(prop);
+                std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (s.find("mali") != std::string::npos) return true;
+            }
+        }
+#endif
+        return false;
     }
 
     bool envFlag(const char *name, bool defaultVal)
@@ -147,10 +233,10 @@ namespace
         {
             if (m[0]) return m;
         }
-#if defined(HLGS_HAS_RR) && defined(PS2X_HAS_DILIGENT_GS)
-        return "rr-vulkan";
-#elif defined(HLGS_HAS_RR)
-        return "rr-cpu";
+#if defined(HLGS_HAS_VULKAN)
+        // Default to NSUN5's own standalone Vulkan GPU renderer (zero Rumble Racing code).
+        // Falls back automatically to SoftBackend if device init fails.
+        return "vulkan";
 #else
         return "soft";
 #endif
@@ -186,14 +272,39 @@ namespace
 #if defined(PS2X_HAS_DILIGENT_GS)
         if (mode == "rr-vulkan")
         {
+            // Match Rumble-Racing-Android's native hardware rasterizer configuration:
+            // PS2_GS_HW=1 selects CreateHwGSBackend("vulkan") instead of the heavy 6-compute-pipeline
+            // GSDiligentBackend tiler that hangs/fails on Mali-G57 (Helio G99 / MT6789).
+            // PS2_HW_SHARE=0 avoids requiring VK_ANDROID_external_memory_android_hardware_buffer since
+            // hlgs_present.h blits PresentationFrame pixels directly via ANativeWindow_lock.
+            setenv("PS2_GS_GPU", "vulkan", 0);
+            // Do NOT force PS2_GS_HW=1: crashes with SIGSEGV (x0=0) at Present #2 on Mali-G57 MC2.
+            setenv("PS2_GS_HW", "0", 0);
+            setenv("PS2_HW_SHARE", "0", 0);
+            for (const char *flag : {
+                     "PS2_GS_GPU_ASYNC_PRESENT",
+                     "PS2_GS_ASYNC_LOCAL_COPY",
+                     "PS2_GS_ASYNC_TEXFLUSH",
+                     "PS2_GS_DEPTH_PREFETCH",
+                     "PS2_GS_NO_DRAW_DEBUG",
+                     "PS2_GRAPHICS_THREADS",
+                 })
+            {
+                setenv(flag, "1", 0);
+            }
+            const bool hwMode = envFlag("PS2_GS_HW", false);
+            HLGS_LOGI("rr-vulkan: creating Diligent backend (PS2_GS_HW=%d, PS2_HW_SHARE=%s)",
+                      hwMode ? 1 : 0, std::getenv("PS2_HW_SHARE") ? std::getenv("PS2_HW_SHARE") : "unset");
+
             auto raster = CreateDiligentGSBackend("vulkan");
             if (raster)
             {
-                // Guard against DiligentCore Vulkan hanging forever inside Initialize() on some Mali drivers.
+                // Guard against DiligentCore Vulkan hanging forever inside Initialize() on broken drivers.
                 struct InitSlot {
                     std::atomic<bool> abandoned{false};
                     std::mutex mtx;
                     std::unique_ptr<hlgs::Backend> backend;
+                    std::string error;
                 };
                 auto sharedRes = std::make_shared<InitSlot>();
                 auto doneFlag = std::make_shared<std::promise<bool>>();
@@ -207,27 +318,60 @@ namespace
                             sharedRes->backend = std::move(rr);
                         }
                         doneFlag->set_value(true);
+                    } catch (const std::exception &e) {
+                        {
+                            std::lock_guard<std::mutex> lk(sharedRes->mtx);
+                            sharedRes->error = e.what() ? e.what() : "std::exception";
+                        }
+                        try { doneFlag->set_value(false); } catch (...) {}
                     } catch (...) {
+                        {
+                            std::lock_guard<std::mutex> lk(sharedRes->mtx);
+                            sharedRes->error = "unknown non-std exception";
+                        }
                         try { doneFlag->set_value(false); } catch (...) {}
                     }
                 }).detach();
 
-                if (fut.wait_for(std::chrono::milliseconds(5000)) == std::future_status::ready && fut.get())
+                const auto tProbeStart = std::chrono::steady_clock::now();
+                const int timeoutMs = isMaliGpu(root) ? 20000 : 10000;
+                const auto waitStatus = fut.wait_for(std::chrono::milliseconds(timeoutMs));
+                const bool initOk = (waitStatus == std::future_status::ready) && fut.get();
+                if (initOk)
                 {
                     std::lock_guard<std::mutex> lk(sharedRes->mtx);
                     if (sharedRes->backend) {
-                        HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan)");
+                        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tProbeStart).count();
+                        writeVkProbeCache(root, true);
+                        writeActiveRenderer(root, hwMode ? "Vulkan HW (GPU)" : "Vulkan (GPU)");
+                        HLGS_LOGI("backend active: rr-vulkan (PS2_GS_HW=%d, init %.0f ms)", hwMode ? 1 : 0, ms);
+                        bootLog(hwMode ? "rr-vulkan HW active (GPU)" : "rr-vulkan active (GPU)");
                         return std::move(sharedRes->backend);
                     }
                 }
+                std::string initErr;
                 {
                     std::lock_guard<std::mutex> lk(sharedRes->mtx);
                     sharedRes->abandoned.store(true, std::memory_order_release);
+                    initErr = sharedRes->error;
                 }
-                HLGS_LOGW("rr-vulkan Initialize() timed out/failed (>5s, likely driver hang); falling back to soft CPU renderer");
+                writeVkProbeCache(root, false);
+                if (waitStatus == std::future_status::timeout)
+                {
+                    HLGS_LOGW("rr-vulkan Initialize() timed out (>%dms); cached fail & falling back to soft CPU renderer", timeoutMs);
+                    bootLog("rr-vulkan timed out -> SoftBackend CPU");
+                }
+                else
+                {
+                    HLGS_LOGE("rr-vulkan Initialize() failed: %s; cached fail & falling back to soft CPU renderer",
+                              initErr.empty() ? "unknown error" : initErr.c_str());
+                    std::string bmsg = "rr-vulkan failed: " + (initErr.empty() ? std::string("unknown") : initErr);
+                    bootLog(bmsg.c_str());
+                }
                 // Fall straight through to SoftBackend (avoids stubbed GSCpuBackend paths & blank screen)
-                const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
-                const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 448);
+                const int softW = 640;
+                const int softH = 512;
+                writeActiveRenderer(root, "Software (CPU)");
                 HLGS_LOGI("backend active: soft CPU fallback (%dx%d)", softW, softH);
                 auto softOwned = std::make_unique<hlgs::SoftBackend>(softW, softH);
                 if (softOut) *softOut = softOwned.get();
@@ -246,17 +390,34 @@ namespace
 #if defined(HLGS_HAS_VULKAN)
         if (mode == "vulkan")
         {
-            // NOTE: Standalone hlgs::VkBackend does not yet create VkSwapchainKHR / vkQueuePresentKHR,
-            // so using it directly results in a black screen. Fall through cleanly to a presenting backend.
-            HLGS_LOGW("standalone VkBackend has no swapchain/present yet; use rr-vulkan (MODE=rr) or soft fallback");
-            (void)window;
-            (void)root;
+            hlgs::VkBackendConfig cfg{};
+            cfg.nativeWindow = window;
+            cfg.width = w;
+            cfg.height = h;
+            cfg.upscale = upscale;
+            if (root && root[0])
+                cfg.shaderDir = baseRoot(root) + "/shaders";
+            cfg.enableValidation = envFlag("HL_VK_VALIDATION", false);
+
+            auto vkOwned = std::make_unique<hlgs::VkBackend>(cfg);
+            if (vkOwned->init())
+            {
+                vkOwned->setAspect(g_videoAspect.load(std::memory_order_relaxed));
+                writeActiveRenderer(root, "Vulkan Standalone (GPU)");
+                HLGS_LOGI("backend active: standalone Vulkan GPU (%dx%d)", w, h);
+                bootLog("standalone Vulkan GPU active");
+                if (vkOut) *vkOut = vkOwned.get();
+                return vkOwned;
+            }
+            HLGS_LOGW("standalone VkBackend init() failed; falling back to SoftBackend CPU");
+            bootLog("standalone Vulkan failed -> SoftBackend CPU");
         }
 #endif
 
         // Safe visual fallback so we never end up silently black in survey mode.
-        const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
-        const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 448);
+        const int softW = 640;
+        const int softH = 512;
+        writeActiveRenderer(root, "Software (CPU)");
         HLGS_LOGI("backend active: soft CPU fallback (%dx%d)", softW, softH);
         auto softOwned = std::make_unique<hlgs::SoftBackend>(softW, softH);
         if (softOut) *softOut = softOwned.get();
@@ -283,9 +444,41 @@ extern "C"
     __attribute__((visibility("default"))) bool Bt4Gsx_NativeOn() { return true; }
     __attribute__((visibility("default"))) void Bt4Gsx_WideCamera(bool wide) { g_wideCamera.store(wide, std::memory_order_relaxed); }
     __attribute__((visibility("default"))) void Bt4Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
-    __attribute__((visibility("default"))) int Bt4Gsx_PresentRate() { return envFlag("HL_GS_LOW_END", false) ? 30 : 60; }
+    __attribute__((visibility("default"))) int Bt4Gsx_PresentRate()
+    {
+        if (envFlag("HL_GS_LOW_END", false)) return 30;
+        const int fps = g_videoFpsMode.load(std::memory_order_relaxed);
+        return (fps == 30 || fps == 50) ? fps : 60;
+    }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetVideo(const void *) {}
+    struct GsxVideoCfg
+    {
+        float upscale;
+        int filter;
+        float aspect;
+        float hudScale;
+        int fpsMode;
+    };
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetVideo(const void *ptr)
+    {
+        if (!ptr) return;
+        const auto *v = static_cast<const GsxVideoCfg *>(ptr);
+        if (v->upscale >= 0.5f && v->upscale <= 8.0f)
+            g_resScale.store(v->upscale, std::memory_order_release);
+        g_videoFilter.store(v->filter, std::memory_order_release);
+        g_videoAspect.store(v->aspect, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> lock(g_vkLock);
+            if (g_vk) g_vk->setAspect(v->aspect);
+        }
+        g_videoHudScale.store(v->hudScale, std::memory_order_release);
+        g_videoFpsMode.store(v->fpsMode == 30 ? 30 : 50, std::memory_order_release);
+        HLGS_LOGI("SetVideo: scale=%.2f filter=%d aspect=%.3f hudScale=%.3f fps=%d wideCam=%d",
+                  static_cast<double>(v->upscale), v->filter,
+                  static_cast<double>(v->aspect), static_cast<double>(v->hudScale),
+                  v->fpsMode, g_wideCamera.load(std::memory_order_relaxed) ? 1 : 0);
+    }
 
     __attribute__((visibility("default"))) void Bt4Gsx_SetZeroFg(int multiplier)
     {
@@ -359,7 +552,7 @@ extern "C"
 
         if (a->root && a->root[0])
         {
-            g_bootLogPath = std::string(a->root) + "/un5_boot.txt";
+            g_bootLogPath = baseRoot(a->root) + "/un5_boot.txt";
         }
         bootLog("Bt4Gsx_Run entered");
 
@@ -367,9 +560,18 @@ extern "C"
         const char *forcedMode = std::getenv("HL_GS_MODE");
         if ((!forcedMode || !forcedMode[0]) && mode == "rr-vulkan" && isMaliGpu(a->root))
         {
-            mode = "soft";
-            HLGS_LOGW("Mali GPU detected in gpu_name.txt: skipping rr-vulkan to prevent driver hang, using soft CPU backend");
-            bootLog("Mali GPU detected -> skipping rr-vulkan, using soft CPU backend");
+            const int cached = readVkProbeCache(a->root);
+            if (cached < 0)
+            {
+                mode = "soft";
+                HLGS_LOGW("Mali GPU: previous rr-vulkan probe failed (cached in vk_probe_v6.txt), using soft CPU backend immediately");
+                bootLog("Mali GPU: cached vk_probe=fail -> using soft CPU backend");
+            }
+            else
+            {
+                HLGS_LOGI("Mali GPU detected: attempting rr-vulkan with 20s probe timeout (cache=%d)", cached);
+                bootLog("Mali GPU: attempting rr-vulkan probe (20s timeout)");
+            }
         }
         HLGS_LOGI("starting standalone GS (mode=%s, %dx%d, scale=%.2f, dynres=%d, fif=%d)",
                   mode.c_str(), a->width, a->height, static_cast<double>(requestedScale),
@@ -392,6 +594,7 @@ extern "C"
         bootLog("backend created, entering GS ring stream loop");
         HLGS_LOGI("entering GS ring stream loop");
         unsigned long long shown = 0;
+        unsigned long long lastDrawn = 0;
         auto lastFrameAt = std::chrono::steady_clock::now();
         auto lastDiagAt = lastFrameAt;
         int diagCount = 0;
@@ -468,11 +671,16 @@ extern "C"
             if (soft && fe.stats().vsyncs != shown)
             {
                 shown = fe.stats().vsyncs;
-                if (hlgs::present::hasWindow())
+                const unsigned long long curDrawn = static_cast<unsigned long long>(fe.stats().drawCalls);
+                if (curDrawn != lastDrawn || hlgs::present::frameCount() == 0)
                 {
-                    if (const auto *fb = soft->displayBuffer())
+                    lastDrawn = curDrawn;
+                    if (hlgs::present::hasWindow())
                     {
-                        hlgs::present::frame(fb->rgba.data(), fb->w, fb->h);
+                        if (const auto *fb = soft->displayBuffer())
+                        {
+                            hlgs::present::frame(fb->rgba.data(), fb->w, fb->h, soft->displayActiveWidth(fb));
+                        }
                     }
                 }
                 const auto now = std::chrono::steady_clock::now();

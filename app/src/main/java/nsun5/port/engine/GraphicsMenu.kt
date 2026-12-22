@@ -78,7 +78,7 @@ class GraphicsMenuHost(
         scroll.addView(content, FrameLayout.LayoutParams(-1, -2))
         card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        addView(card, LayoutParams(dp(460), LayoutParams.MATCH_PARENT, Gravity.CENTER).apply {
+        addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER).apply {
             setMargins(dp(20), dp(22), dp(20), dp(22))
         })
         setOnClickListener { close() }
