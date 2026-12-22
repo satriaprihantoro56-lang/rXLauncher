@@ -171,12 +171,13 @@ def default_return_stmt(ret_type: str) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
-        print("Usage: gen_rr_compat.py <rr-engine/ps2xRuntime> <out.cpp>", file=sys.stderr)
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "--texcount-only"):
+        print("Usage: gen_rr_compat.py <rr-engine/ps2xRuntime> <out.cpp> [--texcount-only]", file=sys.stderr)
         return 2
 
     rr_engine = pathlib.Path(sys.argv[1])
     out_cpp = pathlib.Path(sys.argv[2])
+    texcount_only = len(sys.argv) == 4 and sys.argv[3] == "--texcount-only"
     inc_dir = rr_engine / "include" / "runtime" / "gs"
     src_dir = rr_engine / "src" / "lib" / "gs"
 
@@ -210,16 +211,17 @@ def main() -> int:
         lines.append(f"{tc_ret} gsTexCount(const GSPrimitiveBatch &, unsigned int) {{ {ret_stmt} }}")
         print(f"[gen_rr_compat] Using fallback gsTexCount ({tc_ret})")
 
-    lines.append("")
-    rt_stmt = default_return_stmt(rt_ret)
-    lines.append(
-        "// Safe no-op to avoid touching GSCpuBackend fields across PS2Recomp vs rr-engine layouts."
-    )
-    lines.append(f"// (decl: {rt_decl or 'unknown'})")
-    lines.append(
-        f"{rt_ret} GSCpuBackend::RecordExternalLocalTransfer(const GSTransferCommand &) {{ {rt_stmt} }}"
-    )
-    lines.append("")
+    if not texcount_only:
+        lines.append("")
+        rt_stmt = default_return_stmt(rt_ret)
+        lines.append(
+            "// Safe no-op to avoid touching GSCpuBackend fields across PS2Recomp vs rr-engine layouts."
+        )
+        lines.append(f"// (decl: {rt_decl or 'unknown'})")
+        lines.append(
+            f"{rt_ret} GSCpuBackend::RecordExternalLocalTransfer(const GSTransferCommand &) {{ {rt_stmt} }}"
+        )
+        lines.append("")
 
     out_cpp.parent.mkdir(parents=True, exist_ok=True)
     out_cpp.write_text("\n".join(lines), encoding="utf-8")
