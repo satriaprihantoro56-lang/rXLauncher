@@ -7,6 +7,7 @@
 //   - Logging Android logcat lengkap untuk diagnosa black screen
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -102,6 +103,36 @@ namespace
             return currentScale;
         }
     };
+
+    std::string g_bootLogPath;
+    std::mutex g_bootLogMtx;
+
+    void bootLog(const char *msg)
+    {
+        if (g_bootLogPath.empty() || !msg) return;
+        std::lock_guard<std::mutex> lk(g_bootLogMtx);
+        if (FILE *fp = std::fopen(g_bootLogPath.c_str(), "a"))
+        {
+            std::fprintf(fp, "[hlgs] %s\n", msg);
+            std::fflush(fp);
+            std::fclose(fp);
+        }
+    }
+
+    bool isMaliGpu(const char *root)
+    {
+        if (!root || !root[0]) return false;
+        const std::string p = std::string(root) + "/gpu_name.txt";
+        FILE *fp = std::fopen(p.c_str(), "r");
+        if (!fp) return false;
+        char buf[256] = {};
+        const size_t n = std::fread(buf, 1, sizeof(buf) - 1, fp);
+        std::fclose(fp);
+        if (n == 0) return false;
+        std::string s(buf, n);
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return s.find("mali") != std::string::npos;
+    }
 
     bool envFlag(const char *name, bool defaultVal)
     {
@@ -326,10 +357,28 @@ extern "C"
         DynResController dynRes;
         dynRes.configure(requestedScale, dynResOn);
 
-        const std::string mode = chooseMode();
+        if (a->root && a->root[0])
+        {
+            g_bootLogPath = std::string(a->root) + "/un5_boot.txt";
+        }
+        bootLog("Bt4Gsx_Run entered");
+
+        std::string mode = chooseMode();
+        const char *forcedMode = std::getenv("HL_GS_MODE");
+        if ((!forcedMode || !forcedMode[0]) && mode == "rr-vulkan" && isMaliGpu(a->root))
+        {
+            mode = "soft";
+            HLGS_LOGW("Mali GPU detected in gpu_name.txt: skipping rr-vulkan to prevent driver hang, using soft CPU backend");
+            bootLog("Mali GPU detected -> skipping rr-vulkan, using soft CPU backend");
+        }
         HLGS_LOGI("starting standalone GS (mode=%s, %dx%d, scale=%.2f, dynres=%d, fif=%d)",
                   mode.c_str(), a->width, a->height, static_cast<double>(requestedScale),
                   dynResOn ? 1 : 0, g_maxFramesInFlight.load(std::memory_order_relaxed));
+        {
+            char msg[192];
+            std::snprintf(msg, sizeof(msg), "mode=%s %dx%d scale=%.2f", mode.c_str(), a->width, a->height, static_cast<double>(requestedScale));
+            bootLog(msg);
+        }
 
         hlgs::present::setWindow(a->window);
         hlgs::VkBackend *vkRaw = nullptr;
@@ -340,6 +389,7 @@ extern "C"
             std::lock_guard<std::mutex> lock(g_vkLock);
             g_vk = vkRaw;
         }
+        bootLog("backend created, entering GS ring stream loop");
         HLGS_LOGI("entering GS ring stream loop");
         unsigned long long shown = 0;
         auto lastFrameAt = std::chrono::steady_clock::now();

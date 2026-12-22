@@ -57,6 +57,14 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             }
         }
         appendLine()
+        appendLine("===== un5_boot.txt (direct boot trace) =====")
+        val boot = File(paths.root, "un5_boot.txt")
+        if (boot.exists()) {
+            runCatching { boot.readLines().takeLast(300).forEach { appendLine(it) } }
+        } else {
+            appendLine("(none: GameActivity has not run yet)")
+        }
+        appendLine()
         appendLine("===== un5_log.txt (the game's last run) =====")
         val log = File(paths.root, "un5_log.txt")
         if (log.exists()) {

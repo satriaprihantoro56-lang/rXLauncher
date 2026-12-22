@@ -97,6 +97,13 @@ class GameActivity : Activity() {
         }
     }
 
+    private fun bootLog(msg: String) {
+        runCatching {
+            val f = File(paths.root, "un5_boot.txt")
+            f.appendText("[kt] ${java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())} $msg\n")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         if (processStarted) {
             super.onCreate(savedInstanceState)
@@ -107,6 +114,8 @@ class GameActivity : Activity() {
         }
         processStarted = true
         paths = GamePaths(this).also { it.ensure() }
+        runCatching { File(paths.root, "un5_boot.txt").writeText("=== NSUN5 boot ===\n") }
+        bootLog("onCreate start")
         es = EngineSettings(paths.settings)
         // Auto-detect low-end devices (<= 4 GB RAM) and apply PotatoRecomp-style playable defaults on first run
         runCatching {
@@ -149,11 +158,19 @@ class GameActivity : Activity() {
         super.onCreate(savedInstanceState)
         // the engine's library before anything calls its natives; the engine itself starts with the first surface
         NativePlatformBridge.attach(this)
-        NativePlatformBridge.load(engineLibrary())
+        val libName = engineLibrary()
+        bootLog("loading library: $libName")
+        NativePlatformBridge.load(libName)
+        bootLog("library loaded: $libName")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         contentRoot = FrameLayout(this)
-        gameSurface = GameSurfaceView(this) { NativePlatformBridge.start(engineArguments()) }
+        gameSurface = GameSurfaceView(this) {
+            val args = engineArguments()
+            bootLog("surface ready, starting engine (isoArg=${args.getOrNull(4).orEmpty().ifEmpty { "EMPTY" }})")
+            val ok = NativePlatformBridge.start(args)
+            bootLog("NativePlatformBridge.start returned $ok")
+        }
         contentRoot.addView(gameSurface, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(contentRoot)
         gameSurface.requestFocus()
