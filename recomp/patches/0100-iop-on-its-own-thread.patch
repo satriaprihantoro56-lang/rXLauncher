@@ -611,7 +611,7 @@
                  return;
              DIR *dir = opendir("/proc/self/task");
              if (!dir)
-@@ -89,7 +91,7 @@
+@@ -89,7 +91,13 @@
                      continue;
                  const bool ok = std::fgets(comm, sizeof(comm), f) != nullptr;
                  std::fclose(f);
@@ -619,8 +619,15 @@
 +                if (ok && (std::strcmp(comm, "GameThread\n") == 0 || std::strcmp(comm, "VuWorker\n") == 0 || std::strcmp(comm, "GS\n") == 0 || std::strcmp(comm, "IopWorker\n") == 0))
                  {
                      const int r = setpriority(PRIO_PROCESS, static_cast<id_t>(std::atoi(entry->d_name)), std::atoi(value));
-                     std::fprintf(stderr, "[perf] nice %s tid %s: %d (errno %d)\n", comm, entry->d_name, r, r ? errno : 0);
-@@ -118,8 +120,8 @@
+-                    std::fprintf(stderr, "[perf] nice %s tid %s: %d (errno %d)\n", comm, entry->d_name, r, r ? errno : 0);
++                    static char s_lastNice[4][32] = {};
++                    const int nidx = std::strcmp(comm, "GameThread\n") == 0 ? 0 : std::strcmp(comm, "VuWorker\n") == 0 ? 1 : std::strcmp(comm, "IopWorker\n") == 0 ? 2 : 3;
++                    if (std::strcmp(s_lastNice[nidx], entry->d_name) != 0)
++                    {
++                        std::snprintf(s_lastNice[nidx], sizeof(s_lastNice[nidx]), "%s", entry->d_name);
++                        std::fprintf(stderr, "[perf] nice %s tid %s: %d (errno %d)\n", comm, entry->d_name, r, r ? errno : 0);
++                    }
+@@ -118,8 +126,8 @@
                          for (int i = count - 1; i >= 0; --i)
                              if (capacity[i] > lowest)
                                  big[nbig++] = i;
@@ -631,7 +638,7 @@
                          {
                              cpu_set_t one;
                              CPU_ZERO(&one);
-@@ -130,7 +132,7 @@
+@@ -130,7 +138,7 @@
                              continue;
                          }
                      }

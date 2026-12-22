@@ -151,6 +151,7 @@ namespace hlgs
             int32_t scissorY1 = 512;
             uint32_t texUploadIdx = UINT32_MAX; // index into pendingUploads if new/updated
             uint32_t fbp = 0;
+            bool textured = false;
         };
 
         struct PendingTexUpload
@@ -570,6 +571,9 @@ namespace hlgs
         uint32_t seenDisplayFbps[4] = {};
         uint32_t seenDisplayFbpCount = 0;
         uint64_t statSkippedOffscreen = 0;
+        uint64_t statSkippedMissingTex = 0;
+        uint32_t seenDrawFbps[4] = {};
+        uint32_t seenDrawFbpCount = 0;
         uint64_t lastDrawTex0 = 0;
         uint32_t lastDrawTexaKey = 0;
         uint64_t lastDrawUploadSeq = 0;
@@ -598,6 +602,14 @@ namespace hlgs
             for (uint32_t i = 0; i < seenDisplayFbpCount; ++i)
                 if (seenDisplayFbps[i] == fbp) return true;
             return false;
+        }
+
+        void recordDrawFbp(uint32_t fbp)
+        {
+            for (uint32_t i = 0; i < seenDrawFbpCount; ++i)
+                if (seenDrawFbps[i] == fbp) return;
+            if (seenDrawFbpCount < 4)
+                seenDrawFbps[seenDrawFbpCount++] = fbp;
         }
         uint64_t presentedFrames = 0;
         uint64_t frameCounter = 1;
@@ -1708,10 +1720,38 @@ namespace hlgs
 
                 for (const auto &d : pendingDraws)
                 {
+                    recordDrawFbp(d.fbp);
                     if (filterOffscreen && !isDisplayFbp(d.fbp))
                     {
                         ++statSkippedOffscreen;
                         continue;
+                    }
+
+                    // Never substitute solid pure-white whiteTex for a missing/unresolved textured draw
+                    // (prevents giant white overlays on VS loading and white character silhouettes).
+                    if (d.textured && d.texKey == 0)
+                    {
+                        ++statSkippedMissingTex;
+                        continue;
+                    }
+
+                    const bool useLinear = (liveFilter == 1) ? false : d.texBilinear;
+                    VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
+                    if (d.textured)
+                    {
+                        if (d.texKey != lastTexKey)
+                        {
+                            lastTexKey = d.texKey;
+                            auto it = gpuTextures.find(d.texKey);
+                            lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
+                        }
+                        if (!lastGpuTex)
+                        {
+                            ++statSkippedMissingTex;
+                            continue;
+                        }
+                        lastGpuTex->lastUsedFrame = frameCounter;
+                        ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
                     }
 
                     VkPipeline pipe = lastPipe;
@@ -1726,23 +1766,6 @@ namespace hlgs
                     {
                         vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
                         lastPipe = pipe;
-                    }
-
-                    const bool useLinear = (liveFilter == 1) ? false : d.texBilinear;
-                    VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
-                    if (d.texKey != 0)
-                    {
-                        if (d.texKey != lastTexKey)
-                        {
-                            lastTexKey = d.texKey;
-                            auto it = gpuTextures.find(d.texKey);
-                            lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
-                        }
-                        if (lastGpuTex)
-                        {
-                            lastGpuTex->lastUsedFrame = frameCounter;
-                            ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
-                        }
                     }
                     if (ds != VK_NULL_HANDLE && ds != lastDesc)
                     {
@@ -1887,12 +1910,20 @@ namespace hlgs
             statUploadBytes += pendingTexBytes.size();
             if (++statFrames == 300)
             {
-                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f), "
+                char dispBuf[48] = {};
+                for (uint32_t i = 0, n = 0; i < seenDisplayFbpCount && n < 40; ++i)
+                    n += std::snprintf(dispBuf + n, sizeof(dispBuf) - n, "%s%u", i ? "," : "", seenDisplayFbps[i]);
+                char drawBuf[48] = {};
+                for (uint32_t i = 0, n = 0; i < seenDrawFbpCount && n < 40; ++i)
+                    n += std::snprintf(drawBuf + n, sizeof(drawBuf) - n, "%s%u", i ? "," : "", seenDrawFbps[i]);
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f, disp=[%s], draw=[%s]), "
                                      "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
-                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statUploads / 300.0,
+                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statSkippedMissingTex / 300.0,
+                             dispBuf, drawBuf, statUploads / 300.0,
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
-                statDraws = statSkippedOffscreen = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                statDraws = statSkippedOffscreen = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                seenDrawFbpCount = 0;
             }
             // (the game ends with _exit: the cache is written while it runs, at most every 600 frames)
             if (pipelineCacheDirty && frameCounter - lastCacheSave >= 600)
@@ -2290,6 +2321,7 @@ namespace hlgs
         d.scissorY1 = p.scissor.y1;
         d.texBilinear = p.tex.bilinear;
         d.fbp = p.frame.fbp;
+        d.textured = p.key.tme;
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
         m_impl->logicalW = targetW;
