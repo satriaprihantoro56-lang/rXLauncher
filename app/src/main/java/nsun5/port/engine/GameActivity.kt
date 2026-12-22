@@ -65,7 +65,10 @@ class GameActivity : Activity() {
 
     private fun readActiveRendererLabel(): String {
         val raw = runCatching {
-            File(paths.root, "active_renderer.txt").takeIf { it.isFile }?.readText()?.trim()
+            listOf(
+                File(paths.root, "active_renderer.txt"),
+                File(paths.root, "gsx/active_renderer.txt"),
+            ).firstOrNull { it.isFile }?.readText()?.trim()
         }.getOrNull()
         return if (!raw.isNullOrEmpty()) raw else "Vulkan"
     }

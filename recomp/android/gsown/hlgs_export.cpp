@@ -120,10 +120,22 @@ namespace
         }
     }
 
+    std::string baseRoot(const char *root)
+    {
+        if (!root || !root[0]) return {};
+        std::string s(root);
+        while (s.size() > 1 && s.back() == '/') s.pop_back();
+        const std::string suffix = "/gsx";
+        if (s.size() > suffix.size() && s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0)
+            s.resize(s.size() - suffix.size());
+        return s;
+    }
+
     void writeActiveRenderer(const char *root, const char *label)
     {
-        if (!root || !root[0] || !label) return;
-        const std::string path = std::string(root) + "/active_renderer.txt";
+        const std::string base = baseRoot(root);
+        if (base.empty() || !label) return;
+        const std::string path = base + "/active_renderer.txt";
         if (FILE *fp = std::fopen(path.c_str(), "w"))
         {
             std::fputs(label, fp);
@@ -134,7 +146,7 @@ namespace
     int readVkProbeCache(const char *root)
     {
         if (!root || !root[0]) return 0; // unknown
-        const std::string path = std::string(root) + "/vk_probe.txt";
+        const std::string base = baseRoot(root); if (base.empty()) return 0; const std::string path = base + "/vk_probe.txt";
         if (FILE *fp = std::fopen(path.c_str(), "r"))
         {
             char buf[32] = {};
@@ -152,7 +164,7 @@ namespace
     void writeVkProbeCache(const char *root, bool ok)
     {
         if (!root || !root[0]) return;
-        const std::string path = std::string(root) + "/vk_probe.txt";
+        const std::string base = baseRoot(root); if (base.empty()) return; const std::string path = base + "/vk_probe.txt";
         if (FILE *fp = std::fopen(path.c_str(), "w"))
         {
             std::fputs(ok ? "ok" : "fail", fp);
@@ -162,9 +174,11 @@ namespace
 
     bool isMaliGpu(const char *root)
     {
-        if (root && root[0])
+        const std::string candidates[2] = {baseRoot(root), root && root[0] ? std::string(root) : std::string()};
+        for (const auto &dir : candidates)
         {
-            const std::string p = std::string(root) + "/gpu_name.txt";
+            if (dir.empty()) continue;
+            const std::string p = dir + "/gpu_name.txt";
             if (FILE *fp = std::fopen(p.c_str(), "r"))
             {
                 char buf[256] = {};
@@ -179,12 +193,16 @@ namespace
             }
         }
 #if defined(__ANDROID__)
-        char prop[PROP_VALUE_MAX] = {};
-        if (__system_property_get("ro.hardware.egl", prop) > 0)
+        const char *props[2] = {"ro.hardware.egl", "ro.hardware.vulkan"};
+        for (const char *pn : props)
         {
-            std::string s(prop);
-            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (s.find("mali") != std::string::npos) return true;
+            char prop[PROP_VALUE_MAX] = {};
+            if (__system_property_get(pn, prop) > 0)
+            {
+                std::string s(prop);
+                std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (s.find("mali") != std::string::npos) return true;
+            }
         }
 #endif
         return false;
@@ -269,7 +287,7 @@ namespace
                 }).detach();
 
                 const auto tProbeStart = std::chrono::steady_clock::now();
-                const int timeoutMs = isMaliGpu(root) ? 15000 : 10000;
+                const int timeoutMs = isMaliGpu(root) ? 20000 : 10000;
                 if (fut.wait_for(std::chrono::milliseconds(timeoutMs)) == std::future_status::ready && fut.get())
                 {
                     std::lock_guard<std::mutex> lk(sharedRes->mtx);
@@ -278,6 +296,7 @@ namespace
                         writeVkProbeCache(root, true);
                         writeActiveRenderer(root, "Vulkan (GPU)");
                         HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan, init %.0f ms)", ms);
+                        bootLog("rr-vulkan active (GPU)");
                         return std::move(sharedRes->backend);
                     }
                 }
@@ -287,6 +306,7 @@ namespace
                 }
                 writeVkProbeCache(root, false);
                 HLGS_LOGW("rr-vulkan Initialize() timed out/failed (>%dms); cached fail & falling back to soft CPU renderer", timeoutMs);
+                bootLog("rr-vulkan timed out/failed -> SoftBackend CPU");
                 // Fall straight through to SoftBackend (avoids stubbed GSCpuBackend paths & blank screen)
                 const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
                 const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 512);
@@ -423,7 +443,7 @@ extern "C"
 
         if (a->root && a->root[0])
         {
-            g_bootLogPath = std::string(a->root) + "/un5_boot.txt";
+            g_bootLogPath = baseRoot(a->root) + "/un5_boot.txt";
         }
         bootLog("Bt4Gsx_Run entered");
 
@@ -440,8 +460,8 @@ extern "C"
             }
             else
             {
-                HLGS_LOGI("Mali GPU detected: attempting rr-vulkan with 15s probe timeout (cache=%d)", cached);
-                bootLog("Mali GPU: attempting rr-vulkan probe (15s timeout)");
+                HLGS_LOGI("Mali GPU detected: attempting rr-vulkan with 20s probe timeout (cache=%d)", cached);
+                bootLog("Mali GPU: attempting rr-vulkan probe (20s timeout)");
             }
         }
         HLGS_LOGI("starting standalone GS (mode=%s, %dx%d, scale=%.2f, dynres=%d, fif=%d)",
