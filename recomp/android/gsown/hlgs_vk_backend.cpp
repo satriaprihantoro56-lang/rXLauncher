@@ -1485,6 +1485,8 @@ namespace hlgs
             pendingDraws.clear();
             pendingTexBytes.clear();
             pendingUploads.clear();
+            maxDrawnX = 0;
+            maxDrawnY = 0;
             pendingUploadByKey.clear();
         }
 
@@ -1624,8 +1626,8 @@ namespace hlgs
             VkViewport vp{vpX, vpY, vpW, vpH, 0.0f, 1.0f};
             vk.vkCmdSetViewport(cmd, 0, 1, &vp);
 
-            const int32_t activeW = (maxDrawnX > 0 && maxDrawnX <= 520) ? 512 : std::max(512, logicalW);
-            const int32_t activeH = (maxDrawnY > 0 && maxDrawnY <= 460) ? 448 : std::max(448, logicalH);
+            const int32_t activeW = 512;
+            const int32_t activeH = 448;
             const float invActiveW = 1.0f / static_cast<float>(activeW);
             const float invActiveH = 1.0f / static_cast<float>(activeH);
             const float sx = vpW * invActiveW;
@@ -1669,10 +1671,14 @@ namespace hlgs
                         lastDesc = ds;
                     }
 
-                    const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), 0, static_cast<int32_t>(swapExtent.width));
-                    const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), 0, static_cast<int32_t>(swapExtent.height));
-                    const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, static_cast<int32_t>(swapExtent.width));
-                    const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, static_cast<int32_t>(swapExtent.height));
+                    const int32_t vpMinX = std::max(0, static_cast<int32_t>(vpX));
+                    const int32_t vpMinY = std::max(0, static_cast<int32_t>(vpY));
+                    const int32_t vpMaxX = std::min(static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(vpX + vpW));
+                    const int32_t vpMaxY = std::min(static_cast<int32_t>(swapExtent.height), static_cast<int32_t>(vpY + vpH));
+                    const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), vpMinX, vpMaxX);
+                    const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), vpMinY, vpMaxY);
+                    const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, vpMaxX);
+                    const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, vpMaxY);
                     VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(std::max(1, x1 - x0)), static_cast<uint32_t>(std::max(1, y1 - y0))}};
                     if (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
                         sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height)
@@ -2177,8 +2183,8 @@ namespace hlgs
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) return;
 
-        const int32_t targetW = std::max(512, static_cast<int32_t>(p.frame.fbw));
-        const int32_t targetH = (m_impl->maxDrawnY > 460) ? 512 : 448;
+        const int32_t targetW = 512;
+        const int32_t targetH = 448;
 
         PendingDraw d{};
         d.key = p.key;
