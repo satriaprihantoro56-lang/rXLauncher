@@ -3,6 +3,7 @@
 // registers, DMA channels 4 and 7, its interrupts, its clock. Everything runs on the thread of the IOP.
 // HL_SPU2=0 leaves the IOP's old stand-in (no sound).
 #include <atomic>
+#include "Config.h"
 #include "SPU2/defs.h"
 #include "SPU2/spu2.h"
 #include "SPU2/Dma.h"
@@ -11,7 +12,6 @@
 #include "IopDma.h"
 #include "IopHw.h"
 #include "IopCounters.h"
-#include "Config.h"
 #include "common/ARCADE.h"
 #include "common/Console.h"
 
