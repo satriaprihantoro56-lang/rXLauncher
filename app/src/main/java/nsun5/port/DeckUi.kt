@@ -442,6 +442,16 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.ASPECT, aspectVals[idx])
         })
 
+        val fpsVals = listOf(30, 60, 90, 120)
+        val fpsIdx = fpsVals.indexOfFirst { it == es.get(EngineSettings.FPS_MODE, 60) }.let { if (it >= 0) it else 1 }
+        box.addView(choiceRow(
+            act.t("Batas FPS", "FPS Limit"),
+            listOf("30", "60", "90", "120"),
+            fpsIdx
+        ) { idx ->
+            es.set(EngineSettings.FPS_MODE, fpsVals[idx])
+        })
+
         box.addView(choiceRow(
             act.t("Penghitung FPS", "FPS Meter"),
             listOf(act.t("Mati", "Off"), "FPS", "FPS+ms", "Detail"),

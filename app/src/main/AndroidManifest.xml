@@ -40,7 +40,7 @@
         android:theme="@style/Theme.NSUN5.Full"
         android:localeConfig="@xml/locales_config">
 
-        <meta-data android:name="android.max_aspect" android:value="2.5"/>
+        <meta-data android:name="android.max_aspect" android:value="3.0"/>
         <meta-data android:name="notch.config" android:value="landscape"/>
         <meta-data android:name="android.notch_support" android:value="true"/>
 
@@ -68,7 +68,7 @@
             android:process=":game"
             android:exported="false"
             android:label="@string/app_name"
-            android:theme="@style/Theme.NSUN5.Full"
+            android:theme="@style/Theme.NSUN5.Game"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"

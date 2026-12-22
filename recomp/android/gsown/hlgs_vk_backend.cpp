@@ -508,6 +508,10 @@ namespace hlgs
         VkImageView depthView = VK_NULL_HANDLE;
 
         VkRenderPass renderPass = VK_NULL_HANDLE;
+        VkFormat renderPassColorFmt = VK_FORMAT_UNDEFINED;
+        VkFormat renderPassDepthFmt = VK_FORMAT_UNDEFINED;
+        bool renderPassHasDepth = false;
+        bool suboptimalLogged = false;
         VkCommandPool cmdPool = VK_NULL_HANDLE;
         std::array<VkCommandBuffer, kMaxFramesInFlight> cmdBufs{};
         std::array<VkSemaphore, kMaxFramesInFlight> imgAvailable{};
@@ -1126,7 +1130,7 @@ namespace hlgs
 
         void destroySurface()
         {
-            destroySwapchain();
+            destroySwapchain(false);
             if (surface != VK_NULL_HANDLE && instance != VK_NULL_HANDLE)
             {
                 vk.vkDestroySurfaceKHR(instance, surface, nullptr);
@@ -1254,7 +1258,7 @@ namespace hlgs
                 return false;
 
             vk.vkDeviceWaitIdle(device);
-            destroySwapchain();
+            destroySwapchain(true);
 
             VkBool32 presentSupport = VK_FALSE;
             vk.vkGetPhysicalDeviceSurfaceSupportKHR(phys, queueFamily, surface, &presentSupport);
@@ -1393,10 +1397,23 @@ namespace hlgs
                 destroyDepthResources();
             }
 
-            if (!createRenderPass())
+            const bool wantDepth = (depthView != VK_NULL_HANDLE && depthFormat != VK_FORMAT_UNDEFINED);
+            const bool rpCompatible = (renderPass != VK_NULL_HANDLE &&
+                                       renderPassColorFmt == swapFormat &&
+                                       renderPassDepthFmt == depthFormat &&
+                                       renderPassHasDepth == wantDepth);
+            if (!rpCompatible)
             {
-                destroySwapchain();
-                return false;
+                destroyPipelines();
+                if (renderPass) { vk.vkDestroyRenderPass(device, renderPass, nullptr); renderPass = VK_NULL_HANDLE; }
+                if (!createRenderPass())
+                {
+                    destroySwapchain(false);
+                    return false;
+                }
+                renderPassColorFmt = swapFormat;
+                renderPassDepthFmt = depthFormat;
+                renderPassHasDepth = wantDepth;
             }
 
             framebuffers.resize(scCount, VK_NULL_HANDLE);
@@ -1419,6 +1436,7 @@ namespace hlgs
             }
 
             swapchainDirty = false;
+            suboptimalLogged = false;
             HLGS_VK_LOGI("swapchain ready: %ux%u, %u images, fmt=%d, pm=%d, xform=%u (cur=%u)",
                          swapExtent.width, swapExtent.height, scCount, static_cast<int>(swapFormat),
                          static_cast<int>(presentMode), static_cast<unsigned>(preTransform),
@@ -1426,14 +1444,22 @@ namespace hlgs
             return true;
         }
 
-        void destroySwapchain()
+        void destroySwapchain(bool keepPipelines = false)
         {
             if (device == VK_NULL_HANDLE) return;
-            destroyPipelines();
+            if (!keepPipelines)
+                destroyPipelines();
             for (VkFramebuffer fb : framebuffers)
                 if (fb) vk.vkDestroyFramebuffer(device, fb, nullptr);
             framebuffers.clear();
-            if (renderPass) { vk.vkDestroyRenderPass(device, renderPass, nullptr); renderPass = VK_NULL_HANDLE; }
+            if (!keepPipelines && renderPass)
+            {
+                vk.vkDestroyRenderPass(device, renderPass, nullptr);
+                renderPass = VK_NULL_HANDLE;
+                renderPassColorFmt = VK_FORMAT_UNDEFINED;
+                renderPassDepthFmt = VK_FORMAT_UNDEFINED;
+                renderPassHasDepth = false;
+            }
             destroyDepthResources();
             for (VkImageView iv : swapViews)
                 if (iv) vk.vkDestroyImageView(device, iv, nullptr);
@@ -1697,16 +1723,21 @@ namespace hlgs
             pi.pImageIndices = &imageIndex;
 
             const VkResult pres = vk.vkQueuePresentKHR(queue, &pi);
-            if (pres == VK_ERROR_OUT_OF_DATE_KHR || pres == VK_SUBOPTIMAL_KHR)
+            if (pres == VK_ERROR_OUT_OF_DATE_KHR)
             {
                 swapchainDirty = true;
             }
-            else if (pres != VK_SUCCESS)
+            else if (pres != VK_SUCCESS && pres != VK_SUBOPTIMAL_KHR)
             {
                 HLGS_VK_LOGW("vkQueuePresentKHR failed: %d", static_cast<int>(pres));
             }
             else
             {
+                if (pres == VK_SUBOPTIMAL_KHR && !suboptimalLogged)
+                {
+                    suboptimalLogged = true;
+                    HLGS_VK_LOGI("vkQueuePresentKHR returned VK_SUBOPTIMAL_KHR (expected with IDENTITY preTransform on rotated displays); keeping swapchain");
+                }
                 ++presentedFrames;
                 const auto fpsNow = std::chrono::steady_clock::now();
                 if (fpsWindowStart.time_since_epoch().count() == 0)
@@ -1726,7 +1757,7 @@ namespace hlgs
                 }
             }
 
-            // Honor in-game FPS limit (0 = Bebas / unlocked, 30 / 50 / 60 = paced)
+            // Honor in-game FPS limit (30 / 60 / 90 / 120 = paced)
             const int fpsLimit = targetFps.load(std::memory_order_relaxed);
             if (fpsLimit > 0)
             {

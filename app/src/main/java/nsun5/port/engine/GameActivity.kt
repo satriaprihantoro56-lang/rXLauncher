@@ -125,6 +125,7 @@ class GameActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         if (processStarted) {
             super.onCreate(savedInstanceState)
+        applyFullscreen()
             android.util.Log.w("un5", "GameActivity: stale :game process detected, restarting cleanly")
             restartIntoMatch()
             finish()
@@ -237,7 +238,7 @@ class GameActivity : Activity() {
                 }
             } ?: return
             window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
-            android.util.Log.i("un5", "display: zero_fg=$fg fps_mode=$fpsMode -> mode ${best.modeId} at ${best.refreshRate} Hz")
+            android.util.Log.i("nsun5", "display: zero_fg=$fg fps_mode=$fpsMode -> mode ${best.modeId} at ${best.refreshRate} Hz")
         }
     }
 
@@ -379,7 +380,7 @@ class GameActivity : Activity() {
         return true
     }
 
-    // ---- the native-styled UN5 Graphics menu (GraphicsMenu.kt): live game behind it, wooden boards
+    // ---- the native-styled NSUN5 Graphics menu (GraphicsMenu.kt): live game behind it, wooden boards
     private var graphicsMenu: GraphicsMenuHost? = null
 
     private var trainingQueue: TrainingQueueOverlay? = null
@@ -626,6 +627,7 @@ class GameActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        applyFullscreen()
         NativePlatformBridge.lifecycle(NativePlatformBridge.LIFE_FOREGROUND)
         pad?.let { it.config = store.load() }
         handler.post(watchMenu)
@@ -646,9 +648,24 @@ class GameActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
+        applyFullscreen()
+    }
+
+    private fun applyFullscreen() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R)
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    else
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
+            hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         }
     }
 

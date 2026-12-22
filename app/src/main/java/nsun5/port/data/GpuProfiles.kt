@@ -16,7 +16,7 @@ object GpuProfiles {
         val gpu: String,
         val tier: Int,
         val scale4: Int,        // internal resolution in quarters (4 = 1x)
-        val fpsMode: Int,       // 50 (the game's own) or 60 (interpolated)
+        val fpsMode: Int,       // 30, 60, 90 or 120
         val lightMode: Int,     // 1: Nominum VU1 + GS split on weak SoCs
         val filter: Int,        // screen filter: 0 bilinear, 1 sharp bilinear
     )
@@ -71,11 +71,11 @@ object GpuProfiles {
     fun profile(gpu: String): Profile? {
         val t = tierOf(gpu)
         return when (t) {
-            0 -> Profile(gpu, 0, scale4 = 4, fpsMode = 50, lightMode = 1, filter = 0)
-            1 -> Profile(gpu, 1, scale4 = 5, fpsMode = 50, lightMode = 1, filter = 0)
-            2 -> Profile(gpu, 2, scale4 = 6, fpsMode = 50, lightMode = 0, filter = 0)
-            3 -> Profile(gpu, 3, scale4 = 8, fpsMode = 50, lightMode = 0, filter = 0)
-            4 -> Profile(gpu, 4, scale4 = 12, fpsMode = 50, lightMode = 0, filter = 0)
+            0 -> Profile(gpu, 0, scale4 = 4, fpsMode = 60, lightMode = 1, filter = 0)
+            1 -> Profile(gpu, 1, scale4 = 5, fpsMode = 60, lightMode = 1, filter = 0)
+            2 -> Profile(gpu, 2, scale4 = 6, fpsMode = 60, lightMode = 0, filter = 0)
+            3 -> Profile(gpu, 3, scale4 = 8, fpsMode = 60, lightMode = 0, filter = 0)
+            4 -> Profile(gpu, 4, scale4 = 12, fpsMode = 60, lightMode = 0, filter = 0)
             else -> null
         }
     }
