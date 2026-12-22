@@ -1148,9 +1148,10 @@ class MainActivity : Activity() {
         ) {
             Thread {
                 runCatching {
-                    val (_, fname) = LogExport(this@MainActivity, paths).saveToDownloads()
+                    val (_, fname, size) = LogExport(this@MainActivity, paths).saveToDownloads()
+                    val kb = (size + 1023) / 1024
                     runOnUiThread {
-                        toast(t("Log disimpan: Download/$fname", "Log saved: Download/$fname"))
+                        toast(t("Log disimpan: Download/$fname (${kb} KB)", "Log saved: Download/$fname (${kb} KB)"))
                     }
                 }.onFailure {
                     runOnUiThread {

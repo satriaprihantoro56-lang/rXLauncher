@@ -10,6 +10,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * One text file for a bug report, saved in Downloads: the device, the game's own log of its last run (bt3_log.txt,
@@ -89,17 +90,33 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
     }
 
     private fun logcat(buffers: String, lines: Int): String = runCatching {
-        val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-b", buffers, "-t", lines.toString()).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText()
-        p.waitFor()
-        out
+        val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-b", buffers, "-t", lines.toString())
+            .redirectErrorStream(true)
+            .start()
+        val sb = StringBuilder()
+        val reader = Thread {
+            runCatching {
+                p.inputStream.bufferedReader().useLines { seq ->
+                    seq.forEach { sb.appendLine(it) }
+                }
+            }
+        }
+        reader.start()
+        val done = p.waitFor(3, TimeUnit.SECONDS)
+        if (!done) {
+            p.destroyForcibly()
+            sb.appendLine("(logcat timed out after 3s)")
+        }
+        reader.join(500)
+        sb.toString()
     }.getOrElse { "(logcat could not be read: ${it.message})\n" }
 
     /** Writes the report to Downloads; returns its address (for sharing) and its name. */
-    fun saveToDownloads(): Pair<Uri, String> {
+    fun saveToDownloads(): Triple<Uri, String, Int> {
+        // Build content BEFORE inserting MediaStore entry so we never leave a 0 KB file.
+        val bytes = build().toByteArray(Charsets.UTF_8)
         val name = "nsun5.log"
         val resolver = context.contentResolver
-        // Remove previous nsun5.log so the file stays cleanly named nsun5.log
         runCatching {
             val sel = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
             resolver.delete(
@@ -115,7 +132,12 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: throw IllegalStateException("Downloads is not available")
-        context.contentResolver.openOutputStream(uri)?.use { it.write(build().toByteArray()) }
-        return uri to name
+        val os = resolver.openOutputStream(uri, "w")
+            ?: throw IllegalStateException("Cannot open Download/$name for writing")
+        os.use {
+            it.write(bytes)
+            it.flush()
+        }
+        return Triple(uri, name, bytes.size)
     }
 }

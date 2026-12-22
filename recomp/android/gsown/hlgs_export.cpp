@@ -427,13 +427,19 @@ extern "C"
                 {
                     lastDiagAt = nowD;
                     ++diagCount;
-                    HLGS_LOGI("diag #%d: res=%d tags=%llu kicks=%llu draws=%llu vsyncs=%llu presented=%llu",
-                              diagCount, static_cast<int>(res),
-                              static_cast<unsigned long long>(fe.stats().tags),
-                              static_cast<unsigned long long>(fe.stats().kicks),
-                              static_cast<unsigned long long>(fe.stats().drawCalls),
-                              static_cast<unsigned long long>(fe.stats().vsyncs),
-                              hlgs::present::frameCount());
+                    {
+                        char dmsg[256];
+                        std::snprintf(dmsg, sizeof(dmsg),
+                                      "diag #%d: res=%d tags=%llu kicks=%llu draws=%llu vsyncs=%llu presented=%llu",
+                                      diagCount, static_cast<int>(res),
+                                      static_cast<unsigned long long>(fe.stats().tags),
+                                      static_cast<unsigned long long>(fe.stats().kicks),
+                                      static_cast<unsigned long long>(fe.stats().drawCalls),
+                                      static_cast<unsigned long long>(fe.stats().vsyncs),
+                                      hlgs::present::frameCount());
+                        bootLog(dmsg);
+                        HLGS_LOGI("%s", dmsg);
+                    }
                 }
             }
             if (soft && fe.stats().vsyncs != shown)

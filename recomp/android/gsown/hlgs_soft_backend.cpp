@@ -257,7 +257,9 @@ namespace hlgs
 
     const SoftBuffer *SoftBackend::displayBuffer() const
     {
-        return findBuffer(m_lastFbp);
+        if (const SoftBuffer *b = findBuffer(m_lastFbp))
+            return b;
+        return m_fbs.empty() ? nullptr : &m_fbs.begin()->second;
     }
 
     bool SoftBackend::writePpm(uint32_t fbp, const std::string &path) const

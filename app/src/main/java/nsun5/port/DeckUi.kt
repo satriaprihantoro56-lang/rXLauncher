@@ -550,7 +550,7 @@ class DeckUi(private val act: MainActivity) {
             scope.launch {
                 try {
                     ActivityLog.info("log", "Exporting logs to Download/nsun5.log")
-                    val (_, fname) = withContext(Dispatchers.IO) {
+                    val (_, fname, _) = withContext(Dispatchers.IO) {
                         LogExport(act, paths).saveToDownloads()
                     }
                     Toast.makeText(
