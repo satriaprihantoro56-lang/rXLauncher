@@ -62,6 +62,21 @@ class GameActivity : Activity() {
     private val translator = PadTranslator(PadMap())
     /** What this start of the game draws with, for the menu ("Vulkan", "OpenGL ES"). */
     private var rendererInUse = "Vulkan"
+
+    private fun readActiveRendererLabel(): String {
+        val raw = runCatching {
+            File(paths.root, "active_renderer.txt").takeIf { it.isFile }?.readText()?.trim()
+        }.getOrNull()
+        return if (!raw.isNullOrEmpty()) raw else "Vulkan"
+    }
+
+    private fun refreshRendererLabel() {
+        runCatching {
+            rendererInUse = readActiveRendererLabel() +
+                (if (es.get(EngineSettings.NATIVE_RENDER, 0) == 1) " · " + getString(R.string.gm_renderer_native) else "") +
+                if (es.get(EngineSettings.LIGHT_MODE, 0) == 1) " · " + getString(R.string.light_mode_short) else ""
+        }
+    }
     /** An online match (the launcher's Online screen started this one): its line on screen and the room's relay. */
     private var online: OnlineGame? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -143,9 +158,7 @@ class GameActivity : Activity() {
         // the renderer for this start (Vulkan, or OpenGL ES for Mali when automatic): written before the engine reads it
         runCatching {
             Renderer.apply(es, paths)
-            rendererInUse = "Vulkan" +
-                (if (es.get(EngineSettings.NATIVE_RENDER, 0) == 1) " · " + getString(R.string.gm_renderer_native) else "") +
-                if (es.get(EngineSettings.LIGHT_MODE, 0) == 1) " · " + getString(R.string.light_mode_short) else ""
+            refreshRendererLabel()
             // the in-game menu's language: the launcher's (0 English, 1 Portuguese, 2 Spanish)
             val lang = 0
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
@@ -368,6 +381,7 @@ class GameActivity : Activity() {
         val layout = contentRoot
         releaseInputs()
         TouchBridge.setPadHeld(true)
+        refreshRendererLabel()
         val host = GraphicsMenuHost(
             this, es.snapshot(), rendererInUse,
             onSetting = { k, v -> applySetting(k, v) },
@@ -404,6 +418,7 @@ class GameActivity : Activity() {
     private fun menuHost(): GameMenuHost? {
         menu?.let { return it }
         val layout = contentRoot
+        refreshRendererLabel()
         val state = GameMenuState(
             es.snapshot(), pad?.config ?: store.load(), padMap, online = online != null,
             maxRefresh = DisplayCaps.maxRefresh(this), rendererInUse = rendererInUse,

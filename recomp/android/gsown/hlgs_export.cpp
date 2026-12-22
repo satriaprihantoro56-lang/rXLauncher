@@ -120,6 +120,46 @@ namespace
         }
     }
 
+    void writeActiveRenderer(const char *root, const char *label)
+    {
+        if (!root || !root[0] || !label) return;
+        const std::string path = std::string(root) + "/active_renderer.txt";
+        if (FILE *fp = std::fopen(path.c_str(), "w"))
+        {
+            std::fputs(label, fp);
+            std::fclose(fp);
+        }
+    }
+
+    int readVkProbeCache(const char *root)
+    {
+        if (!root || !root[0]) return 0; // unknown
+        const std::string path = std::string(root) + "/vk_probe.txt";
+        if (FILE *fp = std::fopen(path.c_str(), "r"))
+        {
+            char buf[32] = {};
+            const size_t n = std::fread(buf, 1, sizeof(buf) - 1, fp);
+            std::fclose(fp);
+            if (n > 0)
+            {
+                if (std::strncmp(buf, "ok", 2) == 0) return 1;
+                if (std::strncmp(buf, "fail", 4) == 0) return -1;
+            }
+        }
+        return 0;
+    }
+
+    void writeVkProbeCache(const char *root, bool ok)
+    {
+        if (!root || !root[0]) return;
+        const std::string path = std::string(root) + "/vk_probe.txt";
+        if (FILE *fp = std::fopen(path.c_str(), "w"))
+        {
+            std::fputs(ok ? "ok" : "fail", fp);
+            std::fclose(fp);
+        }
+    }
+
     bool isMaliGpu(const char *root)
     {
         if (root && root[0])
@@ -228,11 +268,16 @@ namespace
                     }
                 }).detach();
 
-                if (fut.wait_for(std::chrono::milliseconds(5000)) == std::future_status::ready && fut.get())
+                const auto tProbeStart = std::chrono::steady_clock::now();
+                const int timeoutMs = isMaliGpu(root) ? 15000 : 10000;
+                if (fut.wait_for(std::chrono::milliseconds(timeoutMs)) == std::future_status::ready && fut.get())
                 {
                     std::lock_guard<std::mutex> lk(sharedRes->mtx);
                     if (sharedRes->backend) {
-                        HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan)");
+                        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tProbeStart).count();
+                        writeVkProbeCache(root, true);
+                        writeActiveRenderer(root, "Vulkan (GPU)");
+                        HLGS_LOGI("backend active: rr-vulkan (DiligentCore Vulkan, init %.0f ms)", ms);
                         return std::move(sharedRes->backend);
                     }
                 }
@@ -240,10 +285,12 @@ namespace
                     std::lock_guard<std::mutex> lk(sharedRes->mtx);
                     sharedRes->abandoned.store(true, std::memory_order_release);
                 }
-                HLGS_LOGW("rr-vulkan Initialize() timed out/failed (>5s, likely driver hang); falling back to soft CPU renderer");
+                writeVkProbeCache(root, false);
+                HLGS_LOGW("rr-vulkan Initialize() timed out/failed (>%dms); cached fail & falling back to soft CPU renderer", timeoutMs);
                 // Fall straight through to SoftBackend (avoids stubbed GSCpuBackend paths & blank screen)
                 const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
-                const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 448);
+                const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 512);
+                writeActiveRenderer(root, "Software (CPU)");
                 HLGS_LOGI("backend active: soft CPU fallback (%dx%d)", softW, softH);
                 auto softOwned = std::make_unique<hlgs::SoftBackend>(softW, softH);
                 if (softOut) *softOut = softOwned.get();
@@ -272,7 +319,8 @@ namespace
 
         // Safe visual fallback so we never end up silently black in survey mode.
         const int softW = std::clamp(static_cast<int>(w * std::min(upscale, 1.0f)), 320, 640);
-        const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 448);
+        const int softH = std::clamp(static_cast<int>(h * std::min(upscale, 1.0f)), 224, 512);
+        writeActiveRenderer(root, "Software (CPU)");
         HLGS_LOGI("backend active: soft CPU fallback (%dx%d)", softW, softH);
         auto softOwned = std::make_unique<hlgs::SoftBackend>(softW, softH);
         if (softOut) *softOut = softOwned.get();
@@ -383,9 +431,18 @@ extern "C"
         const char *forcedMode = std::getenv("HL_GS_MODE");
         if ((!forcedMode || !forcedMode[0]) && mode == "rr-vulkan" && isMaliGpu(a->root))
         {
-            mode = "soft";
-            HLGS_LOGW("Mali GPU detected in gpu_name.txt: skipping rr-vulkan to prevent driver hang, using soft CPU backend");
-            bootLog("Mali GPU detected -> skipping rr-vulkan, using soft CPU backend");
+            const int cached = readVkProbeCache(a->root);
+            if (cached < 0)
+            {
+                mode = "soft";
+                HLGS_LOGW("Mali GPU: previous rr-vulkan probe failed (cached in vk_probe.txt), using soft CPU backend immediately");
+                bootLog("Mali GPU: cached vk_probe=fail -> using soft CPU backend");
+            }
+            else
+            {
+                HLGS_LOGI("Mali GPU detected: attempting rr-vulkan with 15s probe timeout (cache=%d)", cached);
+                bootLog("Mali GPU: attempting rr-vulkan probe (15s timeout)");
+            }
         }
         HLGS_LOGI("starting standalone GS (mode=%s, %dx%d, scale=%.2f, dynres=%d, fif=%d)",
                   mode.c_str(), a->width, a->height, static_cast<double>(requestedScale),
