@@ -533,26 +533,16 @@ class GameActivity : Activity() {
     private fun updateSurfaceAspect() {
         if (!::contentRoot.isInitialized || !::gameSurface.isInitialized) return
         contentRoot.post {
-            val pw = contentRoot.width
-            val ph = contentRoot.height
-            if (pw <= 0 || ph <= 0) return@post
-            val aspMilli = es.get(EngineSettings.ASPECT, 0)
-            val lp = if (aspMilli <= 0) {
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER)
-            } else {
-                val targetRatio = (aspMilli / 1000f).coerceIn(1.0f, 3.6f)
-                val parentRatio = pw.toFloat() / ph.toFloat()
-                val (tw, th) = if (parentRatio > targetRatio) {
-                    (ph * targetRatio).toInt().coerceIn(1, pw) to ph
-                } else {
-                    pw to (pw / targetRatio).toInt().coerceIn(1, ph)
-                }
-                FrameLayout.LayoutParams(tw, th, android.view.Gravity.CENTER)
-            }
+            // Always keep SurfaceView full panel size (edge-to-edge ultrawide) so Android never shrinks or
+            // recreates the Vulkan swapchain on aspect changes. Aspect ratio is applied live inside Vulkan.
             val cur = gameSurface.layoutParams as? FrameLayout.LayoutParams
-            if (cur == null || cur.width != lp.width || cur.height != lp.height || cur.gravity != lp.gravity) {
-                gameSurface.layoutParams = lp
-                android.util.Log.i("un5", "aspect updated: aspect_milli=$aspMilli -> ${lp.width}x${lp.height} in ${pw}x${ph}")
+            if (cur == null || cur.width != ViewGroup.LayoutParams.MATCH_PARENT || cur.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                gameSurface.layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.Gravity.CENTER,
+                )
+                android.util.Log.i("nsun5", "surface kept full-screen MATCH_PARENT for aspect_milli=${es.get(EngineSettings.ASPECT, 0)}")
             }
         }
     }

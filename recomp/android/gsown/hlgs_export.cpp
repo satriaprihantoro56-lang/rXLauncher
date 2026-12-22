@@ -403,6 +403,8 @@ namespace
             if (vkOwned->init())
             {
                 vkOwned->setAspect(g_videoAspect.load(std::memory_order_relaxed));
+                vkOwned->setFilter(g_videoFilter.load(std::memory_order_relaxed));
+                vkOwned->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
                 writeActiveRenderer(root, "Vulkan Standalone (GPU)");
                 HLGS_LOGI("backend active: standalone Vulkan GPU (%dx%d)", w, h);
                 bootLog("standalone Vulkan GPU active");
@@ -481,6 +483,7 @@ extern "C"
             if (g_vk)
             {
                 g_vk->setAspect(v->aspect);
+                g_vk->setFilter(v->filter);
                 g_vk->setTargetFps(fpsMode);
             }
         }

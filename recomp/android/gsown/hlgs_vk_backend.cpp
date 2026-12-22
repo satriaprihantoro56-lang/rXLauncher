@@ -548,10 +548,12 @@ namespace hlgs
         std::vector<uint8_t> pendingTexBytes;
         std::vector<PendingTexUpload> pendingUploads;
         std::unordered_map<uint64_t, uint32_t> pendingUploadByKey;
-        int32_t logicalW = 640;
-        int32_t logicalH = 512;
+        int32_t logicalW = 512;
+        int32_t logicalH = 448;
         int32_t maxDrawnX = 0;
+        int32_t maxDrawnY = 0;
         float aspectRatio = 0.0f; // 0 = full screen / ultrawide
+        std::atomic<int> activeFilter{0}; // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
         std::atomic<int> targetFps{60}; // 30, 60, 90, or 120
         std::chrono::steady_clock::time_point lastPresentTime{};
         std::chrono::steady_clock::time_point fpsWindowStart{};
@@ -1623,8 +1625,11 @@ namespace hlgs
             vk.vkCmdSetViewport(cmd, 0, 1, &vp);
 
             const int32_t activeW = (maxDrawnX > 0 && maxDrawnX <= 520) ? 512 : std::max(512, logicalW);
-            const float sx = vpW / static_cast<float>(activeW);
-            const float sy = vpH / static_cast<float>(std::max(1, logicalH));
+            const int32_t activeH = (maxDrawnY > 0 && maxDrawnY <= 460) ? 448 : std::max(448, logicalH);
+            const float invActiveW = 1.0f / static_cast<float>(activeW);
+            const float invActiveH = 1.0f / static_cast<float>(activeH);
+            const float sx = vpW * invActiveW;
+            const float sy = vpH * invActiveH;
 
             if (!pendingDraws.empty() && vbs[slot].buf != VK_NULL_HANDLE && pipeLayout != VK_NULL_HANDLE)
             {
@@ -1646,14 +1651,16 @@ namespace hlgs
                         lastPipe = pipe;
                     }
 
-                    VkDescriptorSet ds = d.texBilinear ? whiteTex.descLinear : whiteTex.descNearest;
+                    const int liveFilter = activeFilter.load(std::memory_order_relaxed);
+                    const bool useLinear = (liveFilter == 1) ? false : d.texBilinear;
+                    VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
                     if (d.texKey != 0)
                     {
                         auto it = gpuTextures.find(d.texKey);
                         if (it != gpuTextures.end())
                         {
                             it->second.lastUsedFrame = frameCounter;
-                            ds = (d.texBilinear && it->second.descLinear) ? it->second.descLinear : it->second.descNearest;
+                            ds = (useLinear && it->second.descLinear) ? it->second.descLinear : it->second.descNearest;
                         }
                     }
                     if (ds != VK_NULL_HANDLE && ds != lastDesc)
@@ -1682,8 +1689,11 @@ namespace hlgs
                         lastBlendFix = fixAlpha;
                     }
 
+                    VkPushConstants pcDraw = d.pc;
+                    pcDraw.invTargetSize[0] = invActiveW;
+                    pcDraw.invTargetSize[1] = invActiveH;
                     vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                       0, sizeof(VkPushConstants), &d.pc);
+                                       0, sizeof(VkPushConstants), &pcDraw);
                     vk.vkCmdDraw(cmd, d.vertexCount, 1, d.firstVertex, 0);
                 }
             }
@@ -1767,9 +1777,19 @@ namespace hlgs
                 {
                     const auto nextAt = lastPresentTime + budget;
                     if (nowP < nextAt)
+                    {
                         std::this_thread::sleep_until(nextAt);
+                        lastPresentTime = nextAt;
+                    }
+                    else
+                    {
+                        lastPresentTime = nowP;
+                    }
                 }
-                lastPresentTime = std::chrono::steady_clock::now();
+                else
+                {
+                    lastPresentTime = nowP;
+                }
             }
             else
             {
@@ -2129,6 +2149,11 @@ namespace hlgs
         m_impl->aspectRatio = (aspect > 0.1f) ? aspect : 0.0f;
     }
 
+    void VkBackend::setFilter(int filter)
+    {
+        m_impl->activeFilter.store(filter, std::memory_order_relaxed);
+    }
+
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
@@ -2152,8 +2177,8 @@ namespace hlgs
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) return;
 
-        const int32_t targetW = std::max(512, std::max(static_cast<int32_t>(p.frame.fbw), m_impl->logicalW));
-        const int32_t targetH = 512;
+        const int32_t targetW = std::max(512, static_cast<int32_t>(p.frame.fbw));
+        const int32_t targetH = (m_impl->maxDrawnY > 460) ? 512 : 448;
 
         PendingDraw d{};
         d.key = p.key;
@@ -2171,6 +2196,8 @@ namespace hlgs
         const bool isBlackSolid = !p.key.tme && m_verts[0].r < 1.0f && m_verts[0].g < 1.0f && m_verts[0].b < 1.0f;
         if (!isBlackSolid && (p.scissor.x1 + 1) > m_impl->maxDrawnX)
             m_impl->maxDrawnX = p.scissor.x1 + 1;
+        if (!isBlackSolid && (p.scissor.y1 + 1) > m_impl->maxDrawnY)
+            m_impl->maxDrawnY = p.scissor.y1 + 1;
 
         if (p.key.tme)
         {
@@ -2247,6 +2274,7 @@ namespace hlgs
     void VkBackend::surfaceChanged(void *w, int32_t width, int32_t height) { m_cfg.nativeWindow = w; m_cfg.width = width; m_cfg.height = height; }
     void VkBackend::surfaceDestroyed() { m_cfg.nativeWindow = nullptr; }
     void VkBackend::setAspect(float) {}
+    void VkBackend::setFilter(int) {}
     void VkBackend::setTargetFps(int) {}
     int VkBackend::measuredPresentFps() const { return 0; }
     void VkBackend::draw(const DrawCall &call)

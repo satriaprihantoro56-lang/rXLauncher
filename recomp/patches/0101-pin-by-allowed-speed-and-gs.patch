@@ -61,7 +61,7 @@
 +                        const char *pinIop = std::getenv("HL_PIN_IOP");
 +                        if (std::strcmp(comm, "GS\n") == 0 && !(pinGs ? pinGs[0] == '1' : nfast >= 3))
 +                            CPU_ZERO(&set);
-+                        if (std::strcmp(comm, "IopWorker\n") == 0 && (pinIop ? pinIop[0] == 'r' : nfast == 3))
++                        if (std::strcmp(comm, "IopWorker\n") == 0 && (pinIop ? pinIop[0] == 'r' : nfast >= 2))
 +                        {
 +                            cpu_set_t rest;
 +                            CPU_ZERO(&rest);
