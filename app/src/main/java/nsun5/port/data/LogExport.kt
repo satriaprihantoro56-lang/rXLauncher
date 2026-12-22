@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
+import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -61,7 +62,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine("===== un5_boot.txt (direct boot trace) =====")
         val boot = File(paths.root, "un5_boot.txt")
         if (boot.exists()) {
-            runCatching { boot.readLines().takeLast(300).forEach { appendLine(it) } }
+            append(headAndTail(boot, headBytes = 16_384, tailBytes = 65_536))
         } else {
             appendLine("(none: GameActivity has not run yet)")
         }
@@ -69,9 +70,8 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine("===== un5_log.txt (the game's last run) =====")
         val log = File(paths.root, "un5_log.txt")
         if (log.exists()) {
-            val lines = log.readLines()
-            if (lines.size > 3000) appendLine("(${lines.size - 3000} earlier lines left out)")
-            lines.takeLast(3000).forEach { appendLine(it) }
+            appendLine("(file size: ${log.length()} bytes)")
+            append(headAndTail(log, headBytes = 24_576, tailBytes = 196_608))
         } else {
             appendLine("(none: the game has not been started yet)")
         }
@@ -79,15 +79,37 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             val f = File(paths.root, name)
             if (!f.exists()) continue
             appendLine()
-            appendLine("===== $name ($label, ${java.text.DateFormat.getDateTimeInstance().format(Date(f.lastModified()))}) =====")
-            val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
-            if (lines.size > 600) appendLine("(${lines.size - 600} earlier lines left out)")
-            lines.takeLast(600).forEach { appendLine(it) }
+            appendLine("===== $name ($label, ${f.length()} bytes, ${java.text.DateFormat.getDateTimeInstance().format(Date(f.lastModified()))}) =====")
+            append(headAndTail(f, headBytes = 8_192, tailBytes = 65_536))
         }
         appendLine()
         appendLine("===== logcat (this app) =====")
         append(logcat("main,system,crash", 4000))
     }
+
+    private fun headAndTail(file: File, headBytes: Int, tailBytes: Int): String = runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            val len = raf.length()
+            if (len <= headBytes + tailBytes) {
+                val buf = ByteArray(len.toInt())
+                raf.readFully(buf)
+                return@use String(buf, Charsets.UTF_8) + "\n"
+            }
+            val head = ByteArray(headBytes)
+            raf.seek(0)
+            raf.readFully(head)
+            val tail = ByteArray(tailBytes)
+            raf.seek(len - tailBytes)
+            raf.readFully(tail)
+            val skipped = len - headBytes - tailBytes
+            buildString(headBytes + tailBytes + 128) {
+                append(String(head, Charsets.UTF_8))
+                appendLine("\n... ($skipped bytes skipped in middle) ...\n")
+                append(String(tail, Charsets.UTF_8))
+                appendLine()
+            }
+        }
+    }.getOrElse { "(could not read ${file.name}: ${it.message})\n" }
 
     private fun logcat(buffers: String, lines: Int): String = runCatching {
         val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "-b", buffers, "-t", lines.toString())
@@ -97,7 +119,13 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         val reader = Thread {
             runCatching {
                 p.inputStream.bufferedReader().useLines { seq ->
-                    seq.forEach { sb.appendLine(it) }
+                    for (line in seq) {
+                        if (sb.length > 200_000) {
+                            sb.appendLine("(logcat truncated at 200 KB)")
+                            break
+                        }
+                        sb.appendLine(line)
+                    }
                 }
             }
         }

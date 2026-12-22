@@ -396,6 +396,7 @@ extern "C"
         auto lastDiagAt = lastFrameAt;
         int diagCount = 0;
         bool errLogged = false;
+        bool headerReady = false;
 
         hlgs::Frontend fe(*owned);
         hlgs::RingSource src(ring);
@@ -410,15 +411,37 @@ extern "C"
                 usleep(2000);
                 continue;
             }
-            const auto res = stream.step();
-            if (res == hlgs::Stream::Result::Error && !errLogged)
+            if (!headerReady)
             {
-                errLogged = true;
-                HLGS_LOGE("stream.step() returned Error (tags=%llu kicks=%llu draws=%llu vsyncs=%llu)",
-                          static_cast<unsigned long long>(fe.stats().tags),
-                          static_cast<unsigned long long>(fe.stats().kicks),
-                          static_cast<unsigned long long>(fe.stats().drawCalls),
-                          static_cast<unsigned long long>(fe.stats().vsyncs));
+                headerReady = stream.readHeader();
+                if (headerReady)
+                {
+                    bootLog("GS stream header parsed OK");
+                    HLGS_LOGI("GS stream header parsed OK");
+                }
+                else
+                {
+                    continue;
+                }
+            }
+            const auto res = stream.step();
+            if (res == hlgs::Stream::Result::Error)
+            {
+                if (!errLogged)
+                {
+                    errLogged = true;
+                    char emsg[256];
+                    std::snprintf(emsg, sizeof(emsg),
+                                  "stream.step() returned Error (tags=%llu kicks=%llu draws=%llu vsyncs=%llu)",
+                                  static_cast<unsigned long long>(fe.stats().tags),
+                                  static_cast<unsigned long long>(fe.stats().kicks),
+                                  static_cast<unsigned long long>(fe.stats().drawCalls),
+                                  static_cast<unsigned long long>(fe.stats().vsyncs));
+                    bootLog(emsg);
+                    HLGS_LOGE("%s", emsg);
+                }
+                usleep(10000);
+                continue;
             }
             if (hlgs::present::frameCount() == 0 && diagCount < 6)
             {

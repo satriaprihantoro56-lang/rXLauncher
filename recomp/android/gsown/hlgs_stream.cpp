@@ -101,8 +101,16 @@ namespace hlgs
             break;
         }
         default:
-            std::fprintf(stderr, "hlgs: pacote desconhecido 0x%02X no stream do GS\n", type);
+        {
+            static int s_unkLogged = 0;
+            if (s_unkLogged < 20)
+            {
+                ++s_unkLogged;
+                std::fprintf(stderr, "hlgs: pacote desconhecido 0x%02X no stream do GS (packets=%llu)\n",
+                             type, static_cast<unsigned long long>(m_packets));
+            }
             return Result::Error;
+        }
         }
         ++m_packets;
         return Result::Packet;
