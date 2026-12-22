@@ -53,7 +53,6 @@ namespace hlgs
         static uint64_t makeKey(uint64_t tex0, const hl::gfx::Texa &texa);
 
         hl::gfx::UploadTracker m_tracker;
-        uint64_t m_generation = 1;
         size_t m_maxBytes;
         size_t m_bytesUsed = 0;
         uint64_t m_hits = 0, m_misses = 0;

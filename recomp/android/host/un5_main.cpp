@@ -188,7 +188,7 @@ namespace
         int scale4 = 4;      // internal resolution in quarters: 4 = 1x
         int filter = 0;      // on the way to the screen: 0 bilinear, 1 sharp bilinear, 2 FXAA, 3 CAS
         int aspectMilli = 0; // the shape of the picture: 0 the screen's, 1333 the game's, or width/height*10000
-        int fpsMode = 50;    // 30 or 50 (the game's original rate)
+        int fpsMode = 60;    // 30 / 60 / 90 / 120
         int zeroFg = 0;      // ZeroFG 1.2 Vulkan frame generation (OFFLINE ONLY): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
     };
     Settings g_settings;
@@ -218,7 +218,7 @@ namespace
             else if (!std::strcmp(line, "aspect_milli"))
                 g_settings.aspectMilli = v;
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 30) ? 30 : 50; // legacy 60/90/120 interpolated removed
+                g_settings.fpsMode = (v == 30 || v == 60 || v == 90 || v == 120) ? v : 60;
             else if (!std::strcmp(line, "zero_fg"))
                 g_settings.zeroFg = (v == 2 || v == 3 || v == 4) ? v : 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
@@ -533,7 +533,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
-    g_settings.fpsMode = (fpsMode == 30) ? 30 : 50;
+    g_settings.fpsMode = (fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120) ? fpsMode : 60;
     applyVideo();
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)

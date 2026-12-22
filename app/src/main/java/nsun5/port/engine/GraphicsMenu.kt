@@ -126,6 +126,14 @@ class GraphicsMenuHost(
             setVal(EngineSettings.ASPECT, aspVals[i])
         })
 
+        val fpsVals = listOf(30, 60, 90, 120)
+        val fpsLbls = listOf("30", "60", "90", "120")
+        val curFps = values[EngineSettings.FPS_MODE] ?: 60
+        val fpsIdx = fpsVals.indexOf(curFps).let { if (it >= 0) it else 1 }
+        content.addView(choiceRow("Batas FPS", fpsLbls, fpsIdx) { i ->
+            setVal(EngineSettings.FPS_MODE, fpsVals[i])
+        })
+
         val meterLbls = listOf("Mati", "FPS", "FPS+ms", "Detail")
         content.addView(choiceRow("FPS Meter", meterLbls, (values[EngineSettings.METER] ?: 0).coerceIn(0, 3)) { i ->
             setVal(EngineSettings.METER, i)

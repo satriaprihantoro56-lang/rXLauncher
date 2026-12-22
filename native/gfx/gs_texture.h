@@ -28,6 +28,7 @@ namespace hl::gfx
         std::vector<uint8_t> bytes;
         uint32_t w = 0, h = 0, psm = 0;
         bool complete = false;
+        uint64_t hash = 0; // of the last completed data: the same bytes sent again keep the same value
     };
 
     class UploadTracker

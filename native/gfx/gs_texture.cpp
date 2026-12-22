@@ -67,6 +67,17 @@ namespace hl::gfx
         if (u.bytes.size() >= m_need)
         {
             u.complete = true;
+            // (8 bytes at a step: far cheaper than decoding and sending the texture to the GPU again)
+            uint64_t h = 0x9e3779b97f4a7c15ull ^ u.trxpos ^ (u.trxreg << 1) ^ (static_cast<uint64_t>(u.psm) << 56);
+            const size_t n = u.bytes.size();
+            for (size_t i = 0; i < n; i += 8)
+            {
+                uint64_t v = 0;
+                std::memcpy(&v, u.bytes.data() + i, n - i < 8 ? n - i : 8);
+                h = (h ^ v) * 0xff51afd7ed558ccdull;
+                h ^= h >> 29;
+            }
+            u.hash = h;
             m_current = nullptr;
             return true;
         }

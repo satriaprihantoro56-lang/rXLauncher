@@ -216,18 +216,28 @@ class GameActivity : Activity() {
         }
     }
 
-    /** ZeroFG frame generation: request the screen's fastest refresh mode so generated frames are shown. */
+    /** Match the display refresh rate to the in-game FPS setting (30 / 60 / 90 / 120) or ZeroFG. */
     private fun preferRefresh() {
         runCatching {
             val esNow = EngineSettings(paths.settings)
             val fg = esNow.get(EngineSettings.ZERO_FG, 0)
+            val fpsMode = esNow.get(EngineSettings.FPS_MODE, 60).let {
+                if (it == 30 || it == 60 || it == 90 || it == 120) it else 60
+            }
             val display = windowManager.defaultDisplay
             val now = display.mode
-            val best = display.supportedModes
+            val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
-                .maxByOrNull { if (fg >= 2) it.refreshRate else -kotlin.math.abs(it.refreshRate - 60f) } ?: return
+            val best = when {
+                fg >= 2 -> sameRes.maxByOrNull { it.refreshRate }
+                else -> {
+                    val target = fpsMode.toFloat()
+                    sameRes.filter { it.refreshRate + 0.5f >= target }.minByOrNull { it.refreshRate }
+                        ?: sameRes.maxByOrNull { it.refreshRate }
+                }
+            } ?: return
             window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
-            android.util.Log.i("un5", "display: zero_fg $fg, mode ${best.modeId} at ${best.refreshRate} Hz")
+            android.util.Log.i("un5", "display: zero_fg=$fg fps_mode=$fpsMode -> mode ${best.modeId} at ${best.refreshRate} Hz")
         }
     }
 
@@ -550,7 +560,7 @@ class GameActivity : Activity() {
         updateSurfaceAspect()
         TouchBridge.setVideo(
             es.get(EngineSettings.SCALE4, 4), es.get(EngineSettings.FILTER, 0),
-            es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 50),
+            es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 60),
         )
     }
 

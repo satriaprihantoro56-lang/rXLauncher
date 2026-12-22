@@ -65,7 +65,7 @@ namespace
     std::atomic<float> g_videoAspect{0.0f};
     std::atomic<float> g_videoHudScale{1.0f};
     std::atomic<int> g_videoFilter{0};
-    std::atomic<int> g_videoFpsMode{50};
+    std::atomic<int> g_videoFpsMode{60}; // 30 / 60 / 90 / 120
     std::atomic<int> g_maxFramesInFlight{2}; // PotatoRecomp cap: prevent Vulkan frame pileup
 
     std::mutex g_vkLock;
@@ -446,9 +446,15 @@ extern "C"
     __attribute__((visibility("default"))) void Bt4Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
     __attribute__((visibility("default"))) int Bt4Gsx_PresentRate()
     {
-        if (envFlag("HL_GS_LOW_END", false)) return 30;
-        const int fps = g_videoFpsMode.load(std::memory_order_relaxed);
-        return (fps == 30 || fps == 50) ? fps : 60;
+        {
+            std::lock_guard<std::mutex> lock(g_vkLock);
+            if (g_vk)
+            {
+                const int measured = g_vk->measuredPresentFps();
+                if (measured > 0) return measured;
+            }
+        }
+        return g_videoFpsMode.load(std::memory_order_relaxed);
     }
 
     struct GsxVideoCfg
@@ -468,12 +474,17 @@ extern "C"
             g_resScale.store(v->upscale, std::memory_order_release);
         g_videoFilter.store(v->filter, std::memory_order_release);
         g_videoAspect.store(v->aspect, std::memory_order_release);
+        const int fpsMode = (v->fpsMode == 30 || v->fpsMode == 60 || v->fpsMode == 90 || v->fpsMode == 120) ? v->fpsMode : 60;
+        g_videoFpsMode.store(fpsMode, std::memory_order_release);
         {
             std::lock_guard<std::mutex> lock(g_vkLock);
-            if (g_vk) g_vk->setAspect(v->aspect);
+            if (g_vk)
+            {
+                g_vk->setAspect(v->aspect);
+                g_vk->setTargetFps(fpsMode);
+            }
         }
         g_videoHudScale.store(v->hudScale, std::memory_order_release);
-        g_videoFpsMode.store(v->fpsMode == 30 ? 30 : 50, std::memory_order_release);
         HLGS_LOGI("SetVideo: scale=%.2f filter=%d aspect=%.3f hudScale=%.3f fps=%d wideCam=%d",
                   static_cast<double>(v->upscale), v->filter,
                   static_cast<double>(v->aspect), static_cast<double>(v->hudScale),
@@ -590,6 +601,8 @@ extern "C"
         {
             std::lock_guard<std::mutex> lock(g_vkLock);
             g_vk = vkRaw;
+            if (g_vk)
+                g_vk->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
         }
         bootLog("backend created, entering GS ring stream loop");
         HLGS_LOGI("entering GS ring stream loop");

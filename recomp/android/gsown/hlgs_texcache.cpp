@@ -45,18 +45,17 @@ namespace hlgs
 
     void TextureCache::upload(const uint8_t *data, uint32_t size)
     {
-        if (m_tracker.receive(data, size))
-            ++m_generation;
+        m_tracker.receive(data, size);
     }
 
     void TextureCache::endUpload()
     {
-        // Bila upload selesai sebelum semua byte terkirim, biarkan generation naik saat upload berikutnya.
+        // Upload yang belum lengkap ditolak oleh getOrDecode.
     }
 
     void TextureCache::flush()
     {
-        ++m_generation;
+        // TEXFLUSH only empties the GS's page buffer. Cache entries are keyed by content, so nothing goes stale here.
     }
 
     void TextureCache::markRenderTarget(uint32_t fbp)
@@ -97,9 +96,26 @@ namespace hlgs
 
     const CachedTexture *TextureCache::getOrDecode(uint64_t tex0, const hl::gfx::Texa &texa, hl::gfx::TexResult *status)
     {
-        const uint64_t key = makeKey(tex0, texa);
+        // Kunci = TEX0 + TEXA + isi upload (tekstur dan CLUT): isi sama tidak di-decode ulang, palet yang
+        // bergantian dalam satu frame mendapat entri sendiri-sendiri.
+        uint64_t key = makeKey(tex0, texa);
+        const uint32_t psm = (tex0 >> 20) & 63u;
+        const int cls = hl::gfx::UploadTracker::psmClass(psm);
+        const hl::gfx::Upload *src = cls < 0 ? nullptr : m_tracker.find(cls, tex0 & 0x3FFFu);
+        bool ready = src && src->complete;
+        if (ready)
+        {
+            key = (key ^ src->hash) * 0xc4ceb9fe1a85ec53ull;
+            if (cls >= 1 && cls <= 5)
+            {
+                const hl::gfx::Upload *clut = m_tracker.find(0, (tex0 >> 37) & 0x3FFFu);
+                ready = clut && clut->complete;
+                if (ready)
+                    key = (key ^ clut->hash) * 0x9e3779b97f4a7c15ull;
+            }
+        }
         auto it = m_entries.find(key);
-        if (it != m_entries.end() && it->second.tex.generation == m_generation)
+        if (ready && it != m_entries.end())
         {
             ++m_hits;
             m_lru.splice(m_lru.begin(), m_lru, it->second.lruIt);
@@ -112,7 +128,7 @@ namespace hlgs
         const hl::gfx::TexResult res = hl::gfx::resolveTexture(m_tracker, tex0, texa, decoded);
         if (status)
             *status = res;
-        if (res != hl::gfx::TexResult::Ok)
+        if (res != hl::gfx::TexResult::Ok || !ready)
             return nullptr;
 
         ++m_misses;
@@ -129,7 +145,7 @@ namespace hlgs
         e.tex.keyHash = key;
         e.tex.w = decoded.w;
         e.tex.h = decoded.h;
-        e.tex.generation = m_generation;
+        e.tex.generation = 1;
         e.tex.byteSize = sz;
         e.tex.rgba = std::move(decoded.rgba);
         e.lruIt = m_lru.begin();

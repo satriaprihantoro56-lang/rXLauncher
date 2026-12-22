@@ -1,11 +1,15 @@
 #include "hlgs_vk_backend.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <limits>
 #include <mutex>
+#include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 #include "hlgs_regs.h"
@@ -64,7 +68,7 @@ namespace hlgs
         constexpr VkDeviceSize kInitialVbBytes = 4u * 1024u * 1024u;      // 4 MB per frame slot
         constexpr VkDeviceSize kInitialStagingBytes = 8u * 1024u * 1024u; // 8 MB texture staging
         constexpr uint32_t kMaxGpuTextures = 512u;
-        constexpr uint32_t kMaxDescriptorSets = 1024u;
+        constexpr uint32_t kMaxDescriptorSets = 2u * kMaxGpuTextures + 2u; // (two per texture, and the white one)
 
         VkBlendFactor toVkBlendFactor(hl::gfx::BlendFactor f)
         {
@@ -198,6 +202,7 @@ namespace hlgs
             PFN_vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceSupportKHR = nullptr;
             PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR = nullptr;
             PFN_vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfaceFormatsKHR = nullptr;
+            PFN_vkGetPhysicalDeviceSurfacePresentModesKHR vkGetPhysicalDeviceSurfacePresentModesKHR = nullptr;
 #if defined(__ANDROID__)
             PFN_vkCreateAndroidSurfaceKHR vkCreateAndroidSurfaceKHR = nullptr;
 #endif
@@ -230,6 +235,9 @@ namespace hlgs
             PFN_vkCreateFence vkCreateFence = nullptr;
             PFN_vkCreateFramebuffer vkCreateFramebuffer = nullptr;
             PFN_vkCreateGraphicsPipelines vkCreateGraphicsPipelines = nullptr;
+            PFN_vkDestroyPipelineCache vkDestroyPipelineCache = nullptr;
+            PFN_vkGetPipelineCacheData vkGetPipelineCacheData = nullptr;
+            PFN_vkCreatePipelineCache vkCreatePipelineCache = nullptr;
             PFN_vkCreateImage vkCreateImage = nullptr;
             PFN_vkCreateImageView vkCreateImageView = nullptr;
             PFN_vkCreatePipelineLayout vkCreatePipelineLayout = nullptr;
@@ -311,6 +319,7 @@ namespace hlgs
                 vkGetPhysicalDeviceSurfaceSupportKHR = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceSupportKHR>(vkGetInstanceProcAddr(inst, "vkGetPhysicalDeviceSurfaceSupportKHR"));
                 vkGetPhysicalDeviceSurfaceCapabilitiesKHR = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR>(vkGetInstanceProcAddr(inst, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"));
                 vkGetPhysicalDeviceSurfaceFormatsKHR = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfaceFormatsKHR>(vkGetInstanceProcAddr(inst, "vkGetPhysicalDeviceSurfaceFormatsKHR"));
+                vkGetPhysicalDeviceSurfacePresentModesKHR = reinterpret_cast<PFN_vkGetPhysicalDeviceSurfacePresentModesKHR>(vkGetInstanceProcAddr(inst, "vkGetPhysicalDeviceSurfacePresentModesKHR"));
 #if defined(__ANDROID__)
                 vkCreateAndroidSurfaceKHR = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(vkGetInstanceProcAddr(inst, "vkCreateAndroidSurfaceKHR"));
 #endif
@@ -354,6 +363,9 @@ namespace hlgs
                 vkCreateFence = reinterpret_cast<PFN_vkCreateFence>(vkGetDeviceProcAddr(dev, "vkCreateFence"));
                 vkCreateFramebuffer = reinterpret_cast<PFN_vkCreateFramebuffer>(vkGetDeviceProcAddr(dev, "vkCreateFramebuffer"));
                 vkCreateGraphicsPipelines = reinterpret_cast<PFN_vkCreateGraphicsPipelines>(vkGetDeviceProcAddr(dev, "vkCreateGraphicsPipelines"));
+                vkDestroyPipelineCache = reinterpret_cast<PFN_vkDestroyPipelineCache>(vkGetDeviceProcAddr(dev, "vkDestroyPipelineCache"));
+                vkGetPipelineCacheData = reinterpret_cast<PFN_vkGetPipelineCacheData>(vkGetDeviceProcAddr(dev, "vkGetPipelineCacheData"));
+                vkCreatePipelineCache = reinterpret_cast<PFN_vkCreatePipelineCache>(vkGetDeviceProcAddr(dev, "vkCreatePipelineCache"));
                 vkCreateImage = reinterpret_cast<PFN_vkCreateImage>(vkGetDeviceProcAddr(dev, "vkCreateImage"));
                 vkCreateImageView = reinterpret_cast<PFN_vkCreateImageView>(vkGetDeviceProcAddr(dev, "vkCreateImageView"));
                 vkCreatePipelineLayout = reinterpret_cast<PFN_vkCreatePipelineLayout>(vkGetDeviceProcAddr(dev, "vkCreatePipelineLayout"));
@@ -502,8 +514,18 @@ namespace hlgs
         std::array<VkSemaphore, kMaxFramesInFlight> renderFinished{};
         std::array<VkFence, kMaxFramesInFlight> inFlight{};
         std::array<HostBuffer, kMaxFramesInFlight> vbs{};
-        HostBuffer staging{};
+        // One per frame in flight: the CPU must not overwrite pixels the GPU is still copying
+        std::array<HostBuffer, kMaxFramesInFlight> staging{};
         uint32_t frameSlot = 0;
+
+        VkPipelineCache pipelineCache = VK_NULL_HANDLE;
+        std::string pipelineCachePath;
+        bool pipelineCacheDirty = false;
+        uint64_t lastCacheSave = 0;
+
+        // Frame statistics, printed every 300 frames
+        double statFenceMs = 0.0, statAcquireMs = 0.0;
+        uint64_t statDraws = 0, statUploads = 0, statUploadBytes = 0, statNewPipes = 0, statFrames = 0;
 
         VkDescriptorSetLayout descLayout = VK_NULL_HANDLE;
         VkDescriptorPool descPool = VK_NULL_HANDLE;
@@ -526,6 +548,11 @@ namespace hlgs
         int32_t logicalH = 512;
         int32_t maxDrawnX = 0;
         float aspectRatio = 0.0f; // 0 = full screen / ultrawide
+        std::atomic<int> targetFps{60}; // 30, 60, 90, or 120
+        std::chrono::steady_clock::time_point lastPresentTime{};
+        std::chrono::steady_clock::time_point fpsWindowStart{};
+        uint32_t fpsWindowFrames = 0;
+        std::atomic<int> measuredFps{0};
 
         std::vector<VkImage> swapImages;
         std::vector<VkImageView> swapViews;
@@ -687,7 +714,7 @@ namespace hlgs
                 auto oldest = gpuTextures.end();
                 for (auto it = gpuTextures.begin(); it != gpuTextures.end(); ++it)
                 {
-                    if (it->second.lastUsedFrame < frameCounter)
+                    if (it->second.lastUsedFrame + kMaxFramesInFlight <= frameCounter) // (not in a frame the GPU still runs)
                     {
                         if (oldest == gpuTextures.end() || it->second.lastUsedFrame < oldest->second.lastUsedFrame)
                             oldest = it;
@@ -784,7 +811,7 @@ namespace hlgs
             region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
             region.imageSubresource.layerCount = 1;
             region.imageExtent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h), 1};
-            vk.vkCmdCopyBufferToImage(cmd, staging.buf, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+            vk.vkCmdCopyBufferToImage(cmd, staging[frameSlot].buf, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
             VkImageMemoryBarrier toShader{};
             toShader.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -808,10 +835,10 @@ namespace hlgs
                 return true;
             if (!createGpuImage2D(1, 1, whiteTex))
                 return false;
-            if (!ensureHostBuffer(staging, 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
+            if (!ensureHostBuffer(staging[frameSlot], 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
                 return false;
             const uint8_t px[4] = {255, 255, 255, 128}; // GS white (alpha 0x80 = 1.0)
-            std::memcpy(staging.mapped, px, 4);
+            std::memcpy(staging[frameSlot].mapped, px, 4);
 
             VkCommandBuffer cmd = cmdBufs[0];
             vk.vkResetCommandBuffer(cmd, 0);
@@ -1008,8 +1035,10 @@ namespace hlgs
                     return false;
                 if (!ensureHostBuffer(vbs[i], kInitialVbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT))
                     return false;
+                if (!ensureHostBuffer(staging[i], kInitialStagingBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
+                    return false;
             }
-            return ensureHostBuffer(staging, kInitialStagingBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            return true;
         }
 
         void destroySyncAndCommands()
@@ -1018,11 +1047,11 @@ namespace hlgs
             for (uint32_t i = 0; i < kMaxFramesInFlight; ++i)
             {
                 destroyHostBuffer(vbs[i]);
+                destroyHostBuffer(staging[i]);
                 if (imgAvailable[i]) { vk.vkDestroySemaphore(device, imgAvailable[i], nullptr); imgAvailable[i] = VK_NULL_HANDLE; }
                 if (renderFinished[i]) { vk.vkDestroySemaphore(device, renderFinished[i], nullptr); renderFinished[i] = VK_NULL_HANDLE; }
                 if (inFlight[i]) { vk.vkDestroyFence(device, inFlight[i], nullptr); inFlight[i] = VK_NULL_HANDLE; }
             }
-            destroyHostBuffer(staging);
             if (cmdPool)
             {
                 vk.vkDestroyCommandPool(device, cmdPool, nullptr);
@@ -1272,7 +1301,7 @@ namespace hlgs
                 swapExtent.height = std::clamp(h, caps.minImageExtent.height, caps.maxImageExtent.height);
             }
 
-            uint32_t imageCount = std::max(caps.minImageCount + 1u, 3u);
+            uint32_t imageCount = std::max(caps.minImageCount, 3u);
             if (caps.maxImageCount > 0 && imageCount > caps.maxImageCount)
                 imageCount = caps.maxImageCount;
 
@@ -1281,6 +1310,36 @@ namespace hlgs
             {
                 if (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR)
                     compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+            }
+
+            // Use IDENTITY preTransform so SurfaceFlinger handles display rotation cleanly.
+            // Using caps.currentTransform without rotating vertices draws landscape games sideways (90 deg).
+            VkSurfaceTransformFlagBitsKHR preTransform =
+                (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
+                    ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+                    : caps.currentTransform;
+
+            // Prefer low-latency MAILBOX or IMMEDIATE when supported; fallback to FIFO.
+            VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
+            if (vk.vkGetPhysicalDeviceSurfacePresentModesKHR)
+            {
+                uint32_t pmCount = 0;
+                vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, nullptr);
+                if (pmCount > 0)
+                {
+                    std::vector<VkPresentModeKHR> pms(pmCount);
+                    vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, pms.data());
+                    for (auto m : pms)
+                    {
+                        if (m == VK_PRESENT_MODE_MAILBOX_KHR)
+                        {
+                            presentMode = m;
+                            break;
+                        }
+                        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR && presentMode == VK_PRESENT_MODE_FIFO_KHR)
+                            presentMode = m;
+                    }
+                }
             }
 
             VkSwapchainCreateInfoKHR sci{};
@@ -1293,9 +1352,9 @@ namespace hlgs
             sci.imageArrayLayers = 1;
             sci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
             sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            sci.preTransform = caps.currentTransform;
+            sci.preTransform = preTransform;
             sci.compositeAlpha = compositeAlpha;
-            sci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+            sci.presentMode = presentMode;
             sci.clipped = VK_TRUE;
 
             const VkResult res = vk.vkCreateSwapchainKHR(device, &sci, nullptr, &swapchain);
@@ -1360,8 +1419,10 @@ namespace hlgs
             }
 
             swapchainDirty = false;
-            HLGS_VK_LOGI("swapchain ready: %ux%u, %u images, fmt=%d",
-                         swapExtent.width, swapExtent.height, scCount, static_cast<int>(swapFormat));
+            HLGS_VK_LOGI("swapchain ready: %ux%u, %u images, fmt=%d, pm=%d, xform=%u (cur=%u)",
+                         swapExtent.width, swapExtent.height, scCount, static_cast<int>(swapFormat),
+                         static_cast<int>(presentMode), static_cast<unsigned>(preTransform),
+                         static_cast<unsigned>(caps.currentTransform));
             return true;
         }
 
@@ -1401,6 +1462,12 @@ namespace hlgs
 
         void flushAndPresent()
         {
+            if (pendingDraws.empty() && presentedFrames > 0)
+            {
+                // Avoid clearing to black and flashing an empty frame between game ticks.
+                clearPendingFrame();
+                return;
+            }
             if (!ensureSwapchain())
             {
                 clearPendingFrame();
@@ -1408,10 +1475,14 @@ namespace hlgs
             }
 
             const uint32_t slot = frameSlot;
+            const auto t0 = std::chrono::steady_clock::now();
             vk.vkWaitForFences(device, 1, &inFlight[slot], VK_TRUE, UINT64_MAX);
+            const auto t1 = std::chrono::steady_clock::now();
 
             const VkResult acq = vk.vkAcquireNextImageKHR(
                 device, swapchain, UINT64_MAX, imgAvailable[slot], VK_NULL_HANDLE, &imageIndex);
+            statFenceMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+            statAcquireMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count();
             if (acq == VK_ERROR_OUT_OF_DATE_KHR)
             {
                 swapchainDirty = true;
@@ -1436,9 +1507,9 @@ namespace hlgs
             // Ensure staging buffer capacity for any pending texture uploads
             size_t totalTexUploadBytes = pendingTexBytes.size();
             bool canUploadTextures = false;
-            if (totalTexUploadBytes > 0 && ensureHostBuffer(staging, totalTexUploadBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
+            if (totalTexUploadBytes > 0 && ensureHostBuffer(staging[slot], totalTexUploadBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
             {
-                std::memcpy(staging.mapped, pendingTexBytes.data(), totalTexUploadBytes);
+                std::memcpy(staging[slot].mapped, pendingTexBytes.data(), totalTexUploadBytes);
                 canUploadTextures = true;
             }
 
@@ -1456,6 +1527,14 @@ namespace hlgs
             }
 
             // Phase 1: Batch texture uploads BEFORE opening the RenderPass (TBDR-friendly on Mali-G57)
+            // Mark this frame's textures first, so making room for new ones never throws out one about to be drawn
+            for (const auto &d : pendingDraws)
+            {
+                auto it = gpuTextures.find(d.texKey);
+                if (it != gpuTextures.end())
+                    it->second.lastUsedFrame = frameCounter;
+            }
+
             if (canUploadTextures)
             {
                 for (const auto &up : pendingUploads)
@@ -1528,6 +1607,8 @@ namespace hlgs
 
                 VkPipeline lastPipe = VK_NULL_HANDLE;
                 VkDescriptorSet lastDesc = VK_NULL_HANDLE;
+                VkRect2D lastScissor{{-1, -1}, {0, 0}};
+                float lastBlendFix = -1.0f;
 
                 for (const auto &d : pendingDraws)
                 {
@@ -1560,11 +1641,20 @@ namespace hlgs
                     const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, static_cast<int32_t>(swapExtent.width));
                     const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, static_cast<int32_t>(swapExtent.height));
                     VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(std::max(1, x1 - x0)), static_cast<uint32_t>(std::max(1, y1 - y0))}};
-                    vk.vkCmdSetScissor(cmd, 0, 1, &sc);
+                    if (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
+                        sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height)
+                    {
+                        vk.vkCmdSetScissor(cmd, 0, 1, &sc);
+                        lastScissor = sc;
+                    }
 
                     const float fixAlpha = std::clamp(d.blendFix / 128.0f, 0.0f, 1.0f);
-                    const float bc[4] = {fixAlpha, fixAlpha, fixAlpha, fixAlpha};
-                    vk.vkCmdSetBlendConstants(cmd, bc);
+                    if (fixAlpha != lastBlendFix)
+                    {
+                        const float bc[4] = {fixAlpha, fixAlpha, fixAlpha, fixAlpha};
+                        vk.vkCmdSetBlendConstants(cmd, bc);
+                        lastBlendFix = fixAlpha;
+                    }
 
                     vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                                        0, sizeof(VkPushConstants), &d.pc);
@@ -1618,12 +1708,58 @@ namespace hlgs
             else
             {
                 ++presentedFrames;
+                const auto fpsNow = std::chrono::steady_clock::now();
+                if (fpsWindowStart.time_since_epoch().count() == 0)
+                    fpsWindowStart = fpsNow;
+                ++fpsWindowFrames;
+                const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(fpsNow - fpsWindowStart).count();
+                if (elapsedMs >= 1000)
+                {
+                    measuredFps.store(static_cast<int>(fpsWindowFrames * 1000LL / elapsedMs), std::memory_order_relaxed);
+                    fpsWindowFrames = 0;
+                    fpsWindowStart = fpsNow;
+                }
                 if (presentedFrames == 1)
                 {
                     HLGS_VK_LOGI("first Vulkan frame presented (%ux%u, draws=%zu, verts=%zu)",
                                  swapExtent.width, swapExtent.height, pendingDraws.size(), pendingVerts.size());
                 }
             }
+
+            // Honor in-game FPS limit (0 = Bebas / unlocked, 30 / 50 / 60 = paced)
+            const int fpsLimit = targetFps.load(std::memory_order_relaxed);
+            if (fpsLimit > 0)
+            {
+                const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
+                const auto nowP = std::chrono::steady_clock::now();
+                if (lastPresentTime.time_since_epoch().count() > 0)
+                {
+                    const auto nextAt = lastPresentTime + budget;
+                    if (nowP < nextAt)
+                        std::this_thread::sleep_until(nextAt);
+                }
+                lastPresentTime = std::chrono::steady_clock::now();
+            }
+            else
+            {
+                lastPresentTime = std::chrono::steady_clock::now();
+            }
+
+            statDraws += pendingDraws.size();
+            statUploads += pendingUploads.size();
+            statUploadBytes += pendingTexBytes.size();
+            if (++statFrames == 300)
+            {
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f, "
+                                     "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
+                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statUploads / 300.0,
+                             statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
+                statFenceMs = statAcquireMs = 0.0;
+                statDraws = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+            }
+            // (the game ends with _exit: the cache is written while it runs, at most every 600 frames)
+            if (pipelineCacheDirty && frameCounter - lastCacheSave >= 600)
+                savePipelineCache();
 
             clearPendingFrame();
             frameSlot = (frameSlot + 1u) % kMaxFramesInFlight;
@@ -1788,10 +1924,56 @@ namespace hlgs
             gpi.renderPass = renderPass;
 
             VkPipeline pipe = VK_NULL_HANDLE;
-            if (vk.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gpi, nullptr, &pipe) != VK_SUCCESS)
+            if (vk.vkCreateGraphicsPipelines(device, pipelineCache, 1, &gpi, nullptr, &pipe) != VK_SUCCESS)
                 return VK_NULL_HANDLE;
             pipelines.emplace(key, pipe);
+            pipelineCacheDirty = true;
+            ++statNewPipes;
             return pipe;
+        }
+
+        // The driver's compiled shaders, kept between runs: without them every new blend/depth state stutters once per start
+        void createPipelineCache(const std::string &path)
+        {
+            if (!vk.vkCreatePipelineCache)
+                return;
+            pipelineCachePath = path;
+            std::vector<char> data;
+            if (!path.empty())
+                if (FILE *f = std::fopen(path.c_str(), "rb"))
+                {
+                    char chunk[4096];
+                    for (size_t n; (n = std::fread(chunk, 1, sizeof(chunk), f)) > 0;)
+                        data.insert(data.end(), chunk, chunk + n);
+                    std::fclose(f);
+                }
+            VkPipelineCacheCreateInfo ci{};
+            ci.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+            ci.initialDataSize = data.size(); // (the driver checks the header and ignores another driver's data)
+            ci.pInitialData = data.empty() ? nullptr : data.data();
+            if (vk.vkCreatePipelineCache(device, &ci, nullptr, &pipelineCache) != VK_SUCCESS)
+                pipelineCache = VK_NULL_HANDLE;
+        }
+
+        void savePipelineCache()
+        {
+            pipelineCacheDirty = false;
+            lastCacheSave = frameCounter;
+            if (!pipelineCache || pipelineCachePath.empty() || !vk.vkGetPipelineCacheData)
+                return;
+            size_t size = 0;
+            if (vk.vkGetPipelineCacheData(device, pipelineCache, &size, nullptr) != VK_SUCCESS || size == 0)
+                return;
+            std::vector<char> data(size);
+            if (vk.vkGetPipelineCacheData(device, pipelineCache, &size, data.data()) != VK_SUCCESS)
+                return;
+            const std::string tmp = pipelineCachePath + ".tmp";
+            if (FILE *f = std::fopen(tmp.c_str(), "wb"))
+            {
+                const bool ok = std::fwrite(data.data(), 1, size, f) == size;
+                if (std::fclose(f) == 0 && ok)
+                    std::rename(tmp.c_str(), pipelineCachePath.c_str());
+            }
         }
 
         void destroyPipelines()
@@ -1821,6 +2003,7 @@ namespace hlgs
             return false;
         }
         m_impl->createShadersAndLayout(m_cfg.shaderDir);
+        m_impl->createPipelineCache(m_cfg.shaderDir.empty() ? std::string() : m_cfg.shaderDir + ".pipecache");
 
         m_impl->createWhiteFallbackTexture();
 
@@ -1851,6 +2034,8 @@ namespace hlgs
             m_impl->destroySurface();
             m_impl->destroySamplersAndPool();
             m_impl->destroySyncAndCommands();
+            m_impl->savePipelineCache();
+            if (m_impl->pipelineCache && m_impl->vk.vkDestroyPipelineCache) { m_impl->vk.vkDestroyPipelineCache(m_impl->device, m_impl->pipelineCache, nullptr); m_impl->pipelineCache = VK_NULL_HANDLE; }
             if (m_impl->pipeLayout && m_impl->vk.vkDestroyPipelineLayout) { m_impl->vk.vkDestroyPipelineLayout(m_impl->device, m_impl->pipeLayout, nullptr); m_impl->pipeLayout = VK_NULL_HANDLE; }
             if (m_impl->descLayout && m_impl->vk.vkDestroyDescriptorSetLayout) { m_impl->vk.vkDestroyDescriptorSetLayout(m_impl->device, m_impl->descLayout, nullptr); m_impl->descLayout = VK_NULL_HANDLE; }
             if (m_impl->vertMod && m_impl->vk.vkDestroyShaderModule) { m_impl->vk.vkDestroyShaderModule(m_impl->device, m_impl->vertMod, nullptr); m_impl->vertMod = VK_NULL_HANDLE; }
@@ -1911,6 +2096,19 @@ namespace hlgs
     {
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
         m_impl->aspectRatio = (aspect > 0.1f) ? aspect : 0.0f;
+    }
+
+    void VkBackend::setTargetFps(int fps)
+    {
+        if (!m_impl) return;
+        const int clamped = (fps == 30 || fps == 60 || fps == 90 || fps == 120) ? fps : 60;
+        m_impl->targetFps.store(clamped, std::memory_order_relaxed);
+        HLGS_VK_LOGI("targetFps updated: %d Hz", clamped);
+    }
+
+    int VkBackend::measuredPresentFps() const
+    {
+        return m_impl ? m_impl->measuredFps.load(std::memory_order_relaxed) : 0;
     }
 
     void VkBackend::draw(const DrawCall &call)
@@ -2018,6 +2216,8 @@ namespace hlgs
     void VkBackend::surfaceChanged(void *w, int32_t width, int32_t height) { m_cfg.nativeWindow = w; m_cfg.width = width; m_cfg.height = height; }
     void VkBackend::surfaceDestroyed() { m_cfg.nativeWindow = nullptr; }
     void VkBackend::setAspect(float) {}
+    void VkBackend::setTargetFps(int) {}
+    int VkBackend::measuredPresentFps() const { return 0; }
     void VkBackend::draw(const DrawCall &call)
     {
         const DrawParams p = decodeDrawParams(call);
