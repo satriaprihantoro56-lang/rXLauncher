@@ -1896,7 +1896,8 @@ namespace hlgs
                     // FbOnly (1): write color always (no Z write), then write Z only where alpha passes.
                     // ZbOnly (2): write color only where alpha passes (no Z write), then write Z always.
                     // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
-                    const bool exactTwoPassAfail = (pendingDraws.size() <= 150);
+                    // Menus/transitions reach ~161 (Battle Settings) to ~180 (START BATTLE) draws; Fight is ~700-1000.
+                    const bool exactTwoPassAfail = (pendingDraws.size() <= 300);
                     if (exactTwoPassAfail && d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
                     {
                         const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;

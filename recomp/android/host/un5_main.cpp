@@ -249,15 +249,11 @@ namespace
         // PCSX2's GS on Vulkan or OpenGL ES, as chosen in the launcher (a value of hl_env.txt wins; without a line, Vulkan)
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
-        // Default 60 Hz target, selectable 30 (native PAL) / 60 / 90 / 120 Hz via fps_mode.
-        // Unlock gfx divider to 1 for fps_mode >= 60 so battle/menus don't get halved to 30 fps (60 Hz / 2).
+        // Keep PS2 vblank real-time (never 8333/11111 us, which runs game logic & audio at 1.5x-2x speed!).
+        // Higher fps_mode (60/90/120) controls present/interpolation pacing without accelerating the PS2 clock.
         if (std::getenv("HL_VBLANK_US") == nullptr)
         {
-            if (g_settings.fpsMode == 120)
-                setenv("HL_VBLANK_US", "8333", 0);
-            else if (g_settings.fpsMode == 90)
-                setenv("HL_VBLANK_US", "11111", 0);
-            else if (g_settings.fpsMode == 60)
+            if (g_settings.fpsMode >= 60)
                 setenv("HL_VBLANK_US", "16667", 0);
             // fps_mode == 30 leaves native PAL vblank (20000 us / 50 Hz).
         }
