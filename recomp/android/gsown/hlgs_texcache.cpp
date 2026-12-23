@@ -110,7 +110,9 @@ namespace hlgs
             key = (key ^ src->hash) * 0xc4ceb9fe1a85ec53ull;
             if (cls >= 1 && cls <= 5)
             {
-                const hl::gfx::Upload *clut = m_tracker.find(0, (tex0 >> 37) & 0x3FFFu);
+                const uint32_t cpsm = (tex0 >> 51) & 15u;
+                const int clutCls = (cpsm == hl::gfx::kPsmCt16 || cpsm == hl::gfx::kPsmCt16S) ? 7 : 0;
+                const hl::gfx::Upload *clut = m_tracker.find(clutCls, (tex0 >> 37) & 0x3FFFu);
                 ready = clut && clut->complete;
                 if (ready)
                     key = (key ^ clut->hash) * 0x9e3779b97f4a7c15ull;

@@ -134,17 +134,33 @@ namespace hl::gfx
             }
         }
 
-        // The indexed formats, as hl_native.cpp's decode(): the 8 bit CLUT's own order of blocks swaps bits 3 and 4 of the index.
-        void decodeIndexed(const Upload &tex, const Upload &clut, uint32_t psm, uint32_t csa, int w, int h, uint8_t *out)
+        // Decode a 16-bit CT16/CT16S CLUT entry into RGBA8888 (GS alpha 0x80 = 1.0).
+        inline uint32_t unpackClut16(const uint8_t *bytes, uint32_t idx, const Texa &texa)
         {
-            const uint32_t *palette = reinterpret_cast<const uint32_t *>(clut.bytes.data());
+            const uint16_t v = static_cast<uint16_t>(bytes[idx * 2u] | (bytes[idx * 2u + 1u] << 8));
+            const uint8_t r = static_cast<uint8_t>((v & 31u) << 3);
+            const uint8_t g = static_cast<uint8_t>(((v >> 5) & 31u) << 3);
+            const uint8_t b = static_cast<uint8_t>(((v >> 10) & 31u) << 3);
+            const uint8_t a = alphaFor((v >> 15) & 1u, v & 0x7FFFu, texa);
+            return static_cast<uint32_t>(r) | (static_cast<uint32_t>(g) << 8) |
+                   (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(a) << 24);
+        }
+
+        // The indexed formats, as hl_native.cpp's decode(): the 8 bit CLUT's own order of blocks swaps bits 3 and 4 of the index.
+        void decodeIndexed(const Upload &tex, const Upload &clut, uint32_t psm, uint32_t cpsm, uint32_t csa, const Texa &texa, int w, int h, uint8_t *out)
+        {
+            const bool is16 = (cpsm == kPsmCt16 || cpsm == kPsmCt16S);
+            const uint32_t *palette32 = reinterpret_cast<const uint32_t *>(clut.bytes.data());
+            auto entry = [&](uint32_t idx) -> uint32_t {
+                return is16 ? unpackClut16(clut.bytes.data(), idx, texa) : palette32[idx];
+            };
             uint32_t *to = reinterpret_cast<uint32_t *>(out);
             const uint8_t *from = tex.bytes.data();
             if (psm == kPsmT8 || psm == kPsmT8H)
             {
                 uint32_t map[256];
                 for (uint32_t i = 0; i < 256u; ++i)
-                    map[i] = palette[(i & 0xE7u) | ((i & 8u) << 1) | ((i & 16u) >> 1)];
+                    map[i] = entry((i & 0xE7u) | ((i & 8u) << 1) | ((i & 16u) >> 1));
                 for (int y = 0; y < h; ++y)
                 {
                     const uint8_t *row = from + static_cast<size_t>(y) * tex.w;
@@ -160,7 +176,7 @@ namespace hl::gfx
                     {
                         const size_t n = static_cast<size_t>(y) * tex.w + x;
                         const uint8_t b = from[n >> 1];
-                        *to++ = palette[base + ((n & 1u) ? (b >> 4) : (b & 15u))];
+                        *to++ = entry(base + ((n & 1u) ? (b >> 4) : (b & 15u)));
                     }
             }
         }
@@ -188,15 +204,18 @@ namespace hl::gfx
             decodeDirect(*tex, psm, w, h, texa, out.rgba.data());
             return TexResult::Ok;
         }
-        if (csm != 0u || cpsm != kPsmCt32)
-            return TexResult::NoClut; // CSM2 and 16 bit CLUTs: their layout is not read here
-        const Upload *clut = uploads.find(0, cbp);
+        const bool clut16 = (cpsm == kPsmCt16 || cpsm == kPsmCt16S);
+        if (csm != 0u || (cpsm != kPsmCt32 && !clut16))
+            return TexResult::NoClut; // CSM2 layout is not read here
+        const Upload *clut = uploads.find(clut16 ? 7 : 0, cbp);
         if (!clut)
             return TexResult::NoClut;
         const bool eight = psm == kPsmT8 || psm == kPsmT8H;
-        if (!clut->complete || clut->trxpos != 0u || clut->bytes.size() < (eight ? 1024u : (csa * 16u + 16u) * 4u))
+        const size_t bpe = clut16 ? 2u : 4u;
+        const size_t needClut = (eight ? 256u : (csa * 16u + 16u)) * bpe;
+        if (!clut->complete || clut->trxpos != 0u || clut->bytes.size() < needClut)
             return TexResult::Incomplete;
-        decodeIndexed(*tex, *clut, psm, csa, w, h, out.rgba.data());
+        decodeIndexed(*tex, *clut, psm, cpsm, csa, texa, w, h, out.rgba.data());
         return TexResult::Ok;
     }
 
