@@ -578,6 +578,9 @@ namespace hlgs
         uint64_t statTexMissNotUp = 0;
         uint64_t statTexMissIncomp = 0;
         uint64_t statTexMissNoClut = 0;
+        uint64_t statEarlyDrop = 0;
+        uint64_t statEarlyNoMask = 0;
+        uint64_t statEarlyEmptyVerts = 0;
         bool lastLoggedWideCam = false;
         bool hasLoggedWideCam = false;
 
@@ -1643,15 +1646,16 @@ namespace hlgs
             for (uint32_t i = 0; i < fbpUnique; ++i)
             {
                 recordDrawFbp(fbpKeys[i]);
-                if (fbpCounts[i] > mainFbpDraws)
+                if (fbpCounts[i] > mainFbpDraws || (fbpCounts[i] == mainFbpDraws && fbpKeys[i] == 0))
                 {
                     mainFbpDraws = fbpCounts[i];
                     mainFbp = fbpKeys[i];
                 }
             }
             // Keep mainFbp (e.g. 0) and any real display FBP; skip auxiliary offscreen FBPs (e.g. 384/448/480)
-            // only when a single dominant main framebuffer holds at least half of the frame's draws.
-            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws * 2 >= pendingDraws.size());
+            // only when a single dominant main framebuffer holds at least half of the frame's draws
+            // and the frame has >= 4 draws (so FMV draw=[112:1,0:1] never drops the fullscreen video quad on fbp=0).
+            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4) && (mainFbpDraws * 2 >= pendingDraws.size());
             auto isTargetFbp = [&](uint32_t fbp) -> bool {
                 return fbp == mainFbp;
             };
@@ -1892,7 +1896,8 @@ namespace hlgs
                     // FbOnly (1): write color always (no Z write), then write Z only where alpha passes.
                     // ZbOnly (2): write color only where alpha passes (no Z write), then write Z always.
                     // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
-                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
+                    const bool exactTwoPassAfail = (pendingDraws.size() <= 150);
+                    if (exactTwoPassAfail && d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
                     {
                         const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;
                         const bool hasRgba = hasRgb || d.key.maskA;
@@ -1951,7 +1956,18 @@ namespace hlgs
                     }
                     else
                     {
-                        emitPass(d.key, pcBase);
+                        if (d.key.alphaTestEnable && (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly || d.key.alphaFail == hl::gfx::AlphaFail::RgbOnly))
+                        {
+                            PipelineKey kFast = d.key;
+                            kFast.alphaTestEnable = false;
+                            VkPushConstants pcNoAt = pcBase;
+                            pcNoAt.flags &= ~(1u << 4);
+                            emitPass(kFast, pcNoAt);
+                        }
+                        else
+                        {
+                            emitPass(d.key, pcBase);
+                        }
                     }
                 }
                 flushRun();
@@ -2090,8 +2106,12 @@ namespace hlgs
                         if (md.key.depthOp != hl::gfx::CompareOp::Always) ++nZtest;
                         if (md.key.depthWrite) ++nZwrite;
                     }
-                    std::fprintf(stderr, "[hlgs::vk] menuDiag: total=%zu tex=%u at=%u afail=%u blend=%u ztest=%u zwrite=%u\n",
-                                 pendingDraws.size(), nTex, nAt, nAfail, nBlend, nZtest, nZwrite);
+                    std::fprintf(stderr, "[hlgs::vk] menuDiag: total=%zu tex=%u at=%u afail=%u blend=%u ztest=%u zwrite=%u drop=%llu nomask=%llu emptyv=%llu\n",
+                                 pendingDraws.size(), nTex, nAt, nAfail, nBlend, nZtest, nZwrite,
+                                 static_cast<unsigned long long>(statEarlyDrop),
+                                 static_cast<unsigned long long>(statEarlyNoMask),
+                                 static_cast<unsigned long long>(statEarlyEmptyVerts));
+                    statEarlyDrop = statEarlyNoMask = statEarlyEmptyVerts = 0;
                 }
                 statTexMissRt = statTexMissBadFmt = statTexMissNotUp = statTexMissIncomp = statTexMissNoClut = 0;
                 seenDrawFbpCount = 0;
@@ -2473,13 +2493,16 @@ namespace hlgs
     {
         if (!m_ready) return;
         const DrawParams p = decodeDrawParams(call);
-        if (p.drop) return;
+        if (p.drop) { ++m_impl->statEarlyDrop; return; }
         if (!p.key.maskR && !p.key.maskG && !p.key.maskB && !p.key.maskA && !p.key.depthWrite)
+        {
+            ++m_impl->statEarlyNoMask;
             return;
+        }
 
         m_tex.markRenderTarget(p.frame.fbp);
         expandVertices(call, p, m_verts);
-        if (m_verts.empty()) return;
+        if (m_verts.empty()) { ++m_impl->statEarlyEmptyVerts; return; }
 
         // Normalize 24-bit/16-bit GS Z values up to 32-bit range so gs_tfx.vert's /4294967295.0 keeps full depth precision.
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
