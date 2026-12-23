@@ -2391,18 +2391,42 @@ namespace hlgs
                         pcNoAt.flags &= ~(1u << 4);
                         if (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly)
                         {
-                            if (hasRgba)
+                            // For 3D depth-tested meshes (Mode Select Naruto, Orochimaru Hallway, etc.):
+                            // Pass 1 writes color + Z where alpha passes so front triangles occlude back
+                            // triangles inside the same draw call; Pass 2 fills soft/edge pixels (alpha fail)
+                            // with depthWrite=false while already-written front Z rejects hidden back faces.
+                            if (d.key.depthWrite && d.key.depthOp != hl::gfx::CompareOp::Always)
                             {
-                                PipelineKey k1 = d.key;
-                                k1.alphaTestEnable = false;
-                                k1.depthWrite = false;
-                                emitPass(k1, pcNoAt);
+                                if (hasRgba)
+                                {
+                                    emitPass(d.key, pcBase);
+                                    PipelineKey k2 = d.key;
+                                    k2.alphaTestEnable = false;
+                                    k2.depthWrite = false;
+                                    emitPass(k2, pcNoAt);
+                                }
+                                else
+                                {
+                                    PipelineKey k2 = d.key;
+                                    k2.maskR = k2.maskG = k2.maskB = k2.maskA = false;
+                                    emitPass(k2, pcBase);
+                                }
                             }
-                            if (d.key.depthWrite)
+                            else
                             {
-                                PipelineKey k2 = d.key;
-                                k2.maskR = k2.maskG = k2.maskB = k2.maskA = false;
-                                emitPass(k2, pcBase);
+                                if (hasRgba)
+                                {
+                                    PipelineKey k1 = d.key;
+                                    k1.alphaTestEnable = false;
+                                    k1.depthWrite = false;
+                                    emitPass(k1, pcNoAt);
+                                }
+                                if (d.key.depthWrite)
+                                {
+                                    PipelineKey k2 = d.key;
+                                    k2.maskR = k2.maskG = k2.maskB = k2.maskA = false;
+                                    emitPass(k2, pcBase);
+                                }
                             }
                         }
                         else if (d.key.alphaFail == hl::gfx::AlphaFail::ZbOnly)
@@ -3072,7 +3096,7 @@ namespace hlgs
                 if (!isFullFade)
                 {
                 ++m_impl->whiteTriLoggedCount;
-                HLGS_VK_LOGI("whiteTri[%u][v14]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
+                HLGS_VK_LOGI("whiteTri[%u][v15]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
                              m_impl->whiteTriLoggedCount - 1u, p.frame.fbp, static_cast<unsigned>(call.kind),
                              static_cast<unsigned>(m_verts.size()),
                              m_verts[0].r, m_verts[0].g, m_verts[0].b, m_verts[0].a,

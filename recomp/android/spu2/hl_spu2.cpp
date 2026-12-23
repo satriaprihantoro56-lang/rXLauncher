@@ -71,8 +71,8 @@ namespace
     std::atomic<bool> s_muted{false};
     constexpr uint32_t kChunkFrames = 256u;
     constexpr int kBytesPerFrame = 2 * static_cast<int>(sizeof(float));
-    constexpr int kStartBytes = 48000 * kBytesPerFrame * 70 / 1000;
-    constexpr int kMaxBytes = 48000 * kBytesPerFrame * 200 / 1000;
+    constexpr int kStartBytes = 48000 * kBytesPerFrame * 140 / 1000;
+    constexpr int kMaxBytes = 48000 * kBytesPerFrame * 300 / 1000;
     std::array<float, kChunkFrames * 2u> s_chunk;
     uint32_t s_chunkPos = 0;
     bool s_playing = false;
@@ -129,10 +129,21 @@ namespace
                 return;
             if (s_muted.load(std::memory_order_relaxed))
                 return;
+            static int s_dryChunks = 0;
             if (s_playing && queued == 0)
             {
-                s_aaudio->setPaused(true);
-                s_playing = false;
+                // Avoid slamming AAudio pause/start on brief single-chunk micro-underruns
+                // (causes harsh crackling during 30 fps FMV bursts).
+                if (++s_dryChunks >= 4)
+                {
+                    s_aaudio->setPaused(true);
+                    s_playing = false;
+                    s_dryChunks = 0;
+                }
+            }
+            else
+            {
+                s_dryChunks = 0;
             }
             s_aaudio->pushFrames(s_chunk.data(), kChunkFrames);
             if (!s_playing && static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame >= kStartBytes)
@@ -148,7 +159,7 @@ namespace
             }();
             if (s_driftAa && s_playing)
             {
-                constexpr float kTarget = 48000.0f * kBytesPerFrame * 80.0f / 1000.0f;
+                constexpr float kTarget = 48000.0f * kBytesPerFrame * 160.0f / 1000.0f;
                 static float s_avgAa = kTarget, s_ratioAa = 1.0f;
                 s_avgAa += (static_cast<float>(s_aaudio->queuedFrames()) * kBytesPerFrame - s_avgAa) * (1.0f / 190.0f);
                 const float ratio = 1.0f + std::clamp((s_avgAa - kTarget) / kTarget * 0.01f, -0.01f, 0.01f);

@@ -18,7 +18,7 @@ namespace hl::audio
     {
         // Lock-free SPSC ring buffer for 48 kHz interleaved stereo float. The producer is the IOP thread (pushFrames), the
         // consumer AAudio's data callback. Power-of-two frame count so wrapping uses a cheap bitmask.
-        constexpr size_t kRingFrames = 16384; // ~341 ms @ 48 kHz
+        constexpr size_t kRingFrames = 32768; // ~682 ms @ 48 kHz
         constexpr size_t kRingMask = kRingFrames - 1;
 
         class AAudioOutput final : public StreamOutput
@@ -204,6 +204,7 @@ namespace hl::audio
                 AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
                 AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
                 AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);
+                AAudioStreamBuilder_setBufferCapacityInFrames(builder, 4096);
                 AAudioStreamBuilder_setDataCallback(builder, &AAudioOutput::dataCallback, this);
                 AAudioStreamBuilder_setErrorCallback(builder, &AAudioOutput::errorCallback, this);
                 const aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &m_stream);

@@ -112,8 +112,13 @@ namespace hl::gfx
             const uint32_t reqW = std::max(m_stripDsax + m_stripW, (m_stripDbw > 0u ? m_stripDbw : m_stripW));
             const uint32_t reqH = m_stripDsay + m_stripH;
             const bool sameCanvas = u.complete && u.psm == m_stripPsm && u.w > 0u && u.h > 0u;
+            // Pre-grow FMV canvas height in 256px chunks (min 512 when tiling vertically) to avoid
+            // reallocating and memcpying the whole buffer on every 16x16 macroblock strip.
+            const uint32_t paddedReqH = (isTileOffset && m_stripH <= 32u && reqH > 16u)
+                ? std::max<uint32_t>(512u, ((reqH + 255u) / 256u) * 256u)
+                : reqH;
             const uint32_t newW = std::min<uint32_t>(2048u, sameCanvas ? std::max(u.w, reqW) : reqW);
-            const uint32_t newH = std::min<uint32_t>(2048u, sameCanvas ? std::max(u.h, reqH) : reqH);
+            const uint32_t newH = std::min<uint32_t>(2048u, sameCanvas ? std::max(u.h, paddedReqH) : paddedReqH);
 
             if (newW > 0u && newH > 0u)
             {
@@ -178,19 +183,35 @@ namespace hl::gfx
             u.complete = true;
         }
 
-        // Fast hash: full 8-byte step for normal uploads; coarse stride for large tiled FMV canvases
-        // (avoids hashing ~900 KB four times per frame on every FMV strip).
-        uint64_t h = 0x9e3779b97f4a7c15ull ^ u.trxpos ^ (u.trxreg << 1) ^ (static_cast<uint64_t>(u.psm) << 56);
-        const size_t n = u.bytes.size();
-        const size_t step = (u.tiled && n > 65536u) ? 64u : 8u;
-        for (size_t i = 0; i < n; i += step)
+        // Fast hash: incremental for small 16x16 tiled FMV strips so we never re-hash the entire
+        // canvas dozens of times per frame (major CPU reduction during FMV audio playback).
+        if (u.tiled && isTileOffset && m_stripW <= 32u && m_stripH <= 32u && m_stripBytes.size() <= 4096u)
         {
-            uint64_t v = 0;
-            std::memcpy(&v, u.bytes.data() + i, n - i < 8 ? n - i : 8);
-            h = (h ^ v) * 0xff51afd7ed558ccdull;
-            h ^= h >> 29;
+            uint64_t h = u.hash ^ (static_cast<uint64_t>(m_stripDsax) << 16) ^ (static_cast<uint64_t>(m_stripDsay) << 32) ^ u.trxreg;
+            const size_t sn = m_stripBytes.size();
+            for (size_t i = 0; i < sn; i += 8u)
+            {
+                uint64_t v = 0;
+                std::memcpy(&v, m_stripBytes.data() + i, sn - i < 8 ? sn - i : 8);
+                h = (h ^ v) * 0xff51afd7ed558ccdull;
+                h ^= h >> 29;
+            }
+            u.hash = h;
         }
-        u.hash = h;
+        else
+        {
+            uint64_t h = 0x9e3779b97f4a7c15ull ^ u.trxpos ^ (u.trxreg << 1) ^ (static_cast<uint64_t>(u.psm) << 56);
+            const size_t n = u.bytes.size();
+            const size_t step = (u.tiled && n > 65536u) ? 64u : 8u;
+            for (size_t i = 0; i < n; i += step)
+            {
+                uint64_t v = 0;
+                std::memcpy(&v, u.bytes.data() + i, n - i < 8 ? n - i : 8);
+                h = (h ^ v) * 0xff51afd7ed558ccdull;
+                h ^= h >> 29;
+            }
+            u.hash = h;
+        }
         m_current = nullptr;
         return true;
     }
