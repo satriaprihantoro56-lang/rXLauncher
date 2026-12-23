@@ -68,8 +68,7 @@ namespace hlgs
         constexpr VkDeviceSize kInitialVbBytes = 4u * 1024u * 1024u;      // 4 MB per frame slot
         constexpr VkDeviceSize kInitialStagingBytes = 8u * 1024u * 1024u; // 8 MB texture staging
         constexpr uint32_t kMaxGpuTextures = 512u;
-        constexpr uint32_t kMaxOffscreenRTs = 8u;
-        constexpr uint32_t kMaxDescriptorSets = 2u * kMaxGpuTextures + 2u * kMaxOffscreenRTs + 8u;
+        constexpr uint32_t kMaxDescriptorSets = 2u * kMaxGpuTextures + 2u; // (two per texture, and the white one)
 
         VkBlendFactor toVkBlendFactor(hl::gfx::BlendFactor f)
         {
@@ -152,7 +151,6 @@ namespace hlgs
             int32_t scissorY1 = 512;
             uint32_t texUploadIdx = UINT32_MAX; // index into pendingUploads if new/updated
             uint32_t fbp = 0;
-            uint32_t tbp = 0;
             bool textured = false;
         };
 
@@ -178,22 +176,6 @@ namespace hlgs
             int32_t h = 0;
             uint64_t generation = 0;
             uint64_t lastUsedFrame = 0;
-        };
-
-        struct OffscreenRT
-        {
-            uint32_t fbp = UINT32_MAX;
-            VkImage colorImage = VK_NULL_HANDLE;
-            VkDeviceMemory colorMemory = VK_NULL_HANDLE;
-            VkImageView colorView = VK_NULL_HANDLE;
-            VkImage depthImage = VK_NULL_HANDLE;
-            VkDeviceMemory depthMemory = VK_NULL_HANDLE;
-            VkImageView depthView = VK_NULL_HANDLE;
-            VkFramebuffer fb = VK_NULL_HANDLE;
-            VkDescriptorSet descNearest = VK_NULL_HANDLE;
-            VkDescriptorSet descLinear = VK_NULL_HANDLE;
-            uint64_t lastUsedFrame = 0;
-            bool valid = false;
         };
 
         struct HostBuffer
@@ -528,12 +510,9 @@ namespace hlgs
         VkImageView depthView = VK_NULL_HANDLE;
 
         VkRenderPass renderPass = VK_NULL_HANDLE;
-        VkRenderPass offscreenRenderPass = VK_NULL_HANDLE;
         VkFormat renderPassColorFmt = VK_FORMAT_UNDEFINED;
         VkFormat renderPassDepthFmt = VK_FORMAT_UNDEFINED;
         bool renderPassHasDepth = false;
-        std::unordered_map<uint32_t, OffscreenRT> offscreenRTs;
-        uint64_t statOffscreenRTs = 0;
         bool suboptimalLogged = false;
         VkCommandPool cmdPool = VK_NULL_HANDLE;
         std::array<VkCommandBuffer, kMaxFramesInFlight> cmdBufs{};
@@ -782,249 +761,8 @@ namespace hlgs
             gt.generation = 0;
         }
 
-        void destroyOffscreenRT(OffscreenRT &rt)
-        {
-            if (device == VK_NULL_HANDLE) return;
-            if (rt.fb) { vk.vkDestroyFramebuffer(device, rt.fb, nullptr); rt.fb = VK_NULL_HANDLE; }
-            if (descPool)
-            {
-                if (rt.descNearest) { vk.vkFreeDescriptorSets(device, descPool, 1, &rt.descNearest); rt.descNearest = VK_NULL_HANDLE; }
-                if (rt.descLinear) { vk.vkFreeDescriptorSets(device, descPool, 1, &rt.descLinear); rt.descLinear = VK_NULL_HANDLE; }
-            }
-            if (rt.depthView) { vk.vkDestroyImageView(device, rt.depthView, nullptr); rt.depthView = VK_NULL_HANDLE; }
-            if (rt.depthImage) { vk.vkDestroyImage(device, rt.depthImage, nullptr); rt.depthImage = VK_NULL_HANDLE; }
-            if (rt.depthMemory) { vk.vkFreeMemory(device, rt.depthMemory, nullptr); rt.depthMemory = VK_NULL_HANDLE; }
-            if (rt.colorView) { vk.vkDestroyImageView(device, rt.colorView, nullptr); rt.colorView = VK_NULL_HANDLE; }
-            if (rt.colorImage) { vk.vkDestroyImage(device, rt.colorImage, nullptr); rt.colorImage = VK_NULL_HANDLE; }
-            if (rt.colorMemory) { vk.vkFreeMemory(device, rt.colorMemory, nullptr); rt.colorMemory = VK_NULL_HANDLE; }
-            rt.valid = false;
-        }
-
-        void destroyAllOffscreenRTs()
-        {
-            for (auto &kv : offscreenRTs)
-                destroyOffscreenRT(kv.second);
-            offscreenRTs.clear();
-            if (device != VK_NULL_HANDLE && offscreenRenderPass)
-            {
-                vk.vkDestroyRenderPass(device, offscreenRenderPass, nullptr);
-                offscreenRenderPass = VK_NULL_HANDLE;
-            }
-        }
-
-        bool ensureOffscreenRenderPass()
-        {
-            if (offscreenRenderPass != VK_NULL_HANDLE)
-                return true;
-            if (device == VK_NULL_HANDLE || renderPass == VK_NULL_HANDLE)
-                return false;
-            std::vector<VkAttachmentDescription> atts;
-            VkAttachmentDescription colorAtt{};
-            colorAtt.format = swapFormat; // matches main renderPass for 100% pipeline compatibility
-            colorAtt.samples = VK_SAMPLE_COUNT_1_BIT;
-            colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-            colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            colorAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-            colorAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-            colorAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            colorAtt.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            atts.push_back(colorAtt);
-
-            VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-            VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-            const bool useDepth = renderPassHasDepth && depthFormat != VK_FORMAT_UNDEFINED;
-            if (useDepth)
-            {
-                VkAttachmentDescription depthAtt{};
-                depthAtt.format = depthFormat;
-                depthAtt.samples = VK_SAMPLE_COUNT_1_BIT;
-                depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-                depthAtt.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-                depthAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-                depthAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-                depthAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                depthAtt.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-                atts.push_back(depthAtt);
-            }
-
-            VkSubpassDescription subpass{};
-            subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-            subpass.colorAttachmentCount = 1;
-            subpass.pColorAttachments = &colorRef;
-            subpass.pDepthStencilAttachment = useDepth ? &depthRef : nullptr;
-
-            VkSubpassDependency deps[2]{};
-            deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-            deps[0].dstSubpass = 0;
-            deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-            deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                                   (useDepth ? VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT : 0u);
-            deps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-                                    (useDepth ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : 0u);
-            deps[1].srcSubpass = 0;
-            deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-            deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-            deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-            deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-            deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-
-            VkRenderPassCreateInfo rpci{};
-            rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-            rpci.attachmentCount = static_cast<uint32_t>(atts.size());
-            rpci.pAttachments = atts.data();
-            rpci.subpassCount = 1;
-            rpci.pSubpasses = &subpass;
-            rpci.dependencyCount = 2;
-            rpci.pDependencies = deps;
-            return vk.vkCreateRenderPass(device, &rpci, nullptr, &offscreenRenderPass) == VK_SUCCESS;
-        }
-
-        OffscreenRT *getOrCreateOffscreenRT(uint32_t fbp)
-        {
-            if (!ensureOffscreenRenderPass())
-                return nullptr;
-            auto it = offscreenRTs.find(fbp);
-            if (it != offscreenRTs.end() && it->second.valid)
-            {
-                it->second.lastUsedFrame = frameCounter;
-                return &it->second;
-            }
-            if (offscreenRTs.size() >= kMaxOffscreenRTs)
-            {
-                auto oldest = offscreenRTs.end();
-                for (auto oit = offscreenRTs.begin(); oit != offscreenRTs.end(); ++oit)
-                {
-                    if (oit->second.lastUsedFrame + kMaxFramesInFlight <= frameCounter)
-                    {
-                        if (oldest == offscreenRTs.end() || oit->second.lastUsedFrame < oldest->second.lastUsedFrame)
-                            oldest = oit;
-                    }
-                }
-                if (oldest == offscreenRTs.end())
-                    return nullptr;
-                destroyOffscreenRT(oldest->second);
-                offscreenRTs.erase(oldest);
-            }
-
-            OffscreenRT rt{};
-            rt.fbp = fbp;
-            const uint32_t rtW = 512u;
-            const uint32_t rtH = 448u;
-
-            VkImageCreateInfo ici{};
-            ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-            ici.imageType = VK_IMAGE_TYPE_2D;
-            ici.format = swapFormat;
-            ici.extent = {rtW, rtH, 1};
-            ici.mipLevels = 1;
-            ici.arrayLayers = 1;
-            ici.samples = VK_SAMPLE_COUNT_1_BIT;
-            ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-            ici.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-            ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-            ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            if (vk.vkCreateImage(device, &ici, nullptr, &rt.colorImage) != VK_SUCCESS)
-                return nullptr;
-            VkMemoryRequirements mr{};
-            vk.vkGetImageMemoryRequirements(device, rt.colorImage, &mr);
-            uint32_t memType = findMemoryType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            if (memType == UINT32_MAX) { destroyOffscreenRT(rt); return nullptr; }
-            VkMemoryAllocateInfo mai{};
-            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-            mai.allocationSize = mr.size;
-            mai.memoryTypeIndex = memType;
-            if (vk.vkAllocateMemory(device, &mai, nullptr, &rt.colorMemory) != VK_SUCCESS ||
-                vk.vkBindImageMemory(device, rt.colorImage, rt.colorMemory, 0) != VK_SUCCESS)
-            {
-                destroyOffscreenRT(rt);
-                return nullptr;
-            }
-            VkImageViewCreateInfo ivci{};
-            ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-            ivci.image = rt.colorImage;
-            ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-            ivci.format = swapFormat;
-            ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            ivci.subresourceRange.levelCount = 1;
-            ivci.subresourceRange.layerCount = 1;
-            if (vk.vkCreateImageView(device, &ivci, nullptr, &rt.colorView) != VK_SUCCESS)
-            {
-                destroyOffscreenRT(rt);
-                return nullptr;
-            }
-
-            if (renderPassHasDepth && depthFormat != VK_FORMAT_UNDEFINED)
-            {
-                VkImageCreateInfo dici{};
-                dici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-                dici.imageType = VK_IMAGE_TYPE_2D;
-                dici.format = depthFormat;
-                dici.extent = {rtW, rtH, 1};
-                dici.mipLevels = 1;
-                dici.arrayLayers = 1;
-                dici.samples = VK_SAMPLE_COUNT_1_BIT;
-                dici.tiling = VK_IMAGE_TILING_OPTIMAL;
-                dici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-                dici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-                dici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                if (vk.vkCreateImage(device, &dici, nullptr, &rt.depthImage) != VK_SUCCESS)
-                {
-                    destroyOffscreenRT(rt);
-                    return nullptr;
-                }
-                vk.vkGetImageMemoryRequirements(device, rt.depthImage, &mr);
-                memType = findMemoryType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-                if (memType == UINT32_MAX) { destroyOffscreenRT(rt); return nullptr; }
-                mai.allocationSize = mr.size;
-                mai.memoryTypeIndex = memType;
-                if (vk.vkAllocateMemory(device, &mai, nullptr, &rt.depthMemory) != VK_SUCCESS ||
-                    vk.vkBindImageMemory(device, rt.depthImage, rt.depthMemory, 0) != VK_SUCCESS)
-                {
-                    destroyOffscreenRT(rt);
-                    return nullptr;
-                }
-                ivci.image = rt.depthImage;
-                ivci.format = depthFormat;
-                ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
-                if (vk.vkCreateImageView(device, &ivci, nullptr, &rt.depthView) != VK_SUCCESS)
-                {
-                    destroyOffscreenRT(rt);
-                    return nullptr;
-                }
-            }
-
-            VkImageView views[2] = {rt.colorView, rt.depthView};
-            VkFramebufferCreateInfo fbci{};
-            fbci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-            fbci.renderPass = offscreenRenderPass;
-            fbci.attachmentCount = rt.depthView ? 2u : 1u;
-            fbci.pAttachments = views;
-            fbci.width = rtW;
-            fbci.height = rtH;
-            fbci.layers = 1;
-            if (vk.vkCreateFramebuffer(device, &fbci, nullptr, &rt.fb) != VK_SUCCESS)
-            {
-                destroyOffscreenRT(rt);
-                return nullptr;
-            }
-            rt.descNearest = allocTextureDescriptor(rt.colorView, samplerNearest);
-            rt.descLinear = allocTextureDescriptor(rt.colorView, samplerLinear);
-            if (!rt.descNearest)
-            {
-                destroyOffscreenRT(rt);
-                return nullptr;
-            }
-            rt.lastUsedFrame = frameCounter;
-            rt.valid = true;
-            auto [insIt, ok] = offscreenRTs.emplace(fbp, rt);
-            (void)ok;
-            return &insIt->second;
-        }
-
         void destroyAllGpuTextures()
         {
-            destroyAllOffscreenRTs();
             for (auto &kv : gpuTextures)
                 destroyGpuTex(kv.second);
             gpuTextures.clear();
@@ -1726,7 +1464,6 @@ namespace hlgs
                                        renderPassHasDepth == wantDepth);
             if (!rpCompatible)
             {
-                destroyAllOffscreenRTs();
                 destroyPipelines();
                 if (renderPass) { vk.vkDestroyRenderPass(device, renderPass, nullptr); renderPass = VK_NULL_HANDLE; }
                 if (!createRenderPass())
@@ -1775,8 +1512,6 @@ namespace hlgs
             for (VkFramebuffer fb : framebuffers)
                 if (fb) vk.vkDestroyFramebuffer(device, fb, nullptr);
             framebuffers.clear();
-            if (!keepPipelines)
-                destroyAllOffscreenRTs();
             if (!keepPipelines && renderPass)
             {
                 vk.vkDestroyRenderPass(device, renderPass, nullptr);
@@ -1919,14 +1654,17 @@ namespace hlgs
                     mainFbp = fbpKeys[i];
                 }
             }
-            // Anchor mainFbp to fbp=0 when fbp=0 has real scene draws so transition frames where
-            // auxiliary buffers (e.g. 448/480) draw masks/silhouettes never hijack the visible screen.
+            // Anchor mainFbp to fbp=0 when it has real scene draws so transition frames
+            // where auxiliary buffers (448/480) spike never hijack the visible screen.
             if (fbp0Draws >= 4 && fbp0Draws * 4 >= pendingDraws.size())
             {
                 mainFbp = 0;
                 mainFbpDraws = fbp0Draws;
             }
-            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4);
+            // Keep mainFbp (e.g. 0) and any real display FBP; skip auxiliary offscreen FBPs (e.g. 384/448/480)
+            // only when a single dominant main framebuffer holds at least half of the frame's draws
+            // and the frame has >= 4 draws (so FMV draw=[112:1,0:1] never drops the fullscreen video quad on fbp=0).
+            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4) && (mainFbpDraws * 2 >= pendingDraws.size());
             auto isTargetFbp = [&](uint32_t fbp) -> bool {
                 return fbp == mainFbp;
             };
@@ -1969,21 +1707,65 @@ namespace hlgs
                 }
             }
 
-            // Phase 1.5: Render auxiliary FBPs (e.g. 448/480/488) into their own offscreen VkImage RTs
-            // so character/effect passes never leak white masks onto the swapchain and can be sampled
-            // by main-scene draws when tbp == fbp * 32.
-            auto emitDrawList = [&](uint32_t targetFbp, bool onlyTarget, float vpX, float vpY, float vpW, float vpH,
-                                    int32_t clampMaxW, int32_t clampMaxH) {
-                const int32_t activeW = 512;
-                const int32_t activeH = 448;
-                const float invActiveW = 1.0f / static_cast<float>(activeW);
-                const float invActiveH = 1.0f / static_cast<float>(activeH);
-                const float sx = vpW * invActiveW;
-                const float sy = vpH * invActiveH;
+            // Phase 2: Single RenderPass across full ultrawide swapExtent
+            VkClearValue clears[2]{};
+            clears[0].color = {{0.0f, 0.0f, 0.0f, 1.0f}};
+            clears[1].depthStencil = {0.0f, 0};
 
-                VkViewport vp{vpX, vpY, vpW, vpH, 0.0f, 1.0f};
-                vk.vkCmdSetViewport(cmd, 0, 1, &vp);
+            VkRenderPassBeginInfo rpbi{};
+            rpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+            rpbi.renderPass = renderPass;
+            rpbi.framebuffer = framebuffers[imageIndex];
+            rpbi.renderArea.offset = {0, 0};
+            rpbi.renderArea.extent = swapExtent;
+            rpbi.clearValueCount = (depthView != VK_NULL_HANDLE) ? 2u : 1u;
+            rpbi.pClearValues = clears;
+            vk.vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 
+            // Compute target viewport inside swapExtent:
+            // - In 3D widescreen (wideCam=true): use full user aspectRatio (0 = full ultrawide).
+            // - In 2D menus (wideCam=false): clamp to 4:3 so circles, portraits, and text never stretch sideways.
+            const float sw = static_cast<float>(swapExtent.width);
+            const float sh = static_cast<float>(swapExtent.height);
+            float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
+            // Fill full screen when aspect_milli is wide/full (no forced 4:3 black bars on menus).
+            float effAspect = aspectRatio;
+            if (effAspect > 0.1f && sh > 1.0f)
+            {
+                const float screenAsp = sw / sh;
+                if (effAspect < screenAsp)
+                {
+                    vpW = sh * effAspect;
+                    vpX = (sw - vpW) * 0.5f;
+                }
+                else if (effAspect > screenAsp)
+                {
+                    vpH = sw / effAspect;
+                    vpY = (sh - vpH) * 0.5f;
+                }
+            }
+            const bool curWide = wideCam.load(std::memory_order_relaxed);
+            if (!hasLoggedWideCam || curWide != lastLoggedWideCam)
+            {
+                hasLoggedWideCam = true;
+                lastLoggedWideCam = curWide;
+                HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f (swap=%ux%u)",
+                             curWide ? 1 : 0, static_cast<double>(effAspect),
+                             static_cast<double>(vpW), static_cast<double>(vpH),
+                             swapExtent.width, swapExtent.height);
+            }
+            VkViewport vp{vpX, vpY, vpW, vpH, 0.0f, 1.0f};
+            vk.vkCmdSetViewport(cmd, 0, 1, &vp);
+
+            const int32_t activeW = 512;
+            const int32_t activeH = 448;
+            const float invActiveW = 1.0f / static_cast<float>(activeW);
+            const float invActiveH = 1.0f / static_cast<float>(activeH);
+            const float sx = vpW * invActiveW;
+            const float sy = vpH * invActiveH;
+
+            if (!pendingDraws.empty() && vbs[slot].buf != VK_NULL_HANDLE && pipeLayout != VK_NULL_HANDLE)
+            {
                 VkDeviceSize zeroOffset = 0;
                 vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &zeroOffset);
 
@@ -2009,62 +1791,50 @@ namespace hlgs
                 const int liveFilter = activeFilter.load(std::memory_order_relaxed);
                 const int32_t vpMinX = std::max(0, static_cast<int32_t>(vpX));
                 const int32_t vpMinY = std::max(0, static_cast<int32_t>(vpY));
-                const int32_t vpMaxX = std::min(clampMaxW, static_cast<int32_t>(vpX + vpW));
-                const int32_t vpMaxY = std::min(clampMaxH, static_cast<int32_t>(vpY + vpH));
-                const bool exactTwoPassAfail = (pendingDraws.size() <= 300);
+                const int32_t vpMaxX = std::min(static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(vpX + vpW));
+                const int32_t vpMaxY = std::min(static_cast<int32_t>(swapExtent.height), static_cast<int32_t>(vpY + vpH));
 
                 for (const auto &d : pendingDraws)
                 {
                     if (d.vertexCount == 0) continue;
-                    if (onlyTarget && d.fbp != targetFbp) continue;
-                    if (!onlyTarget && filterOffscreen && !isTargetFbp(d.fbp))
+                    if (filterOffscreen && !isTargetFbp(d.fbp))
                     {
                         ++statSkippedOffscreen;
                         continue;
                     }
 
+                    // Compute scissor first so zero-area/off-viewport draws skip texture, pipeline, and bind work on CPU.
                     const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), vpMinX, vpMaxX);
                     const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), vpMinY, vpMaxY);
                     const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, vpMaxX);
                     const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, vpMaxY);
                     if (x1 <= x0 || y1 <= y0) continue;
 
+                    // Never substitute solid pure-white whiteTex for a missing/unresolved textured draw
+                    // (prevents giant white overlays on VS loading and white character silhouettes).
+                    if (d.textured && d.texKey == 0)
+                    {
+                        ++statSkippedMissingTex;
+                        continue;
+                    }
+
                     const bool useLinear = (liveFilter == 1) ? false : d.texBilinear;
                     VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
                     if (d.textured)
                     {
-                        if (d.texKey != 0)
+                        if (d.texKey != lastTexKey)
                         {
-                            if (d.texKey != lastTexKey)
-                            {
-                                lastTexKey = d.texKey;
-                                auto it = gpuTextures.find(d.texKey);
-                                lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
-                            }
-                            if (!lastGpuTex)
-                            {
-                                ++statSkippedMissingTex;
-                                continue;
-                            }
-                            lastGpuTex->lastUsedFrame = frameCounter;
-                            ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
+                            lastTexKey = d.texKey;
+                            auto it = gpuTextures.find(d.texKey);
+                            lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
                         }
-                        else
+                        if (!lastGpuTex)
                         {
-                            // Try matching an offscreen render target (tbp == fbp * 32)
-                            const uint32_t rtFbp = d.tbp / 32u;
-                            auto rit = ((d.tbp % 32u) == 0u && rtFbp != targetFbp) ? offscreenRTs.find(rtFbp) : offscreenRTs.end();
-                            if (rit != offscreenRTs.end() && rit->second.valid)
-                            {
-                                rit->second.lastUsedFrame = frameCounter;
-                                ds = (useLinear && rit->second.descLinear) ? rit->second.descLinear : rit->second.descNearest;
-                            }
-                            else
-                            {
-                                ++statSkippedMissingTex;
-                                continue;
-                            }
+                            ++statSkippedMissingTex;
+                            continue;
                         }
+                        lastGpuTex->lastUsedFrame = frameCounter;
+                        ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
                     }
 
                     VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
@@ -2130,6 +1900,13 @@ namespace hlgs
                         runVertexCount = d.vertexCount;
                     };
 
+                    // Exact hardware PS2 GS AFAIL semantics using the existing embedded SPIR-V (no shader recompile needed):
+                    // Keep (0): discard both color & Z on alpha-test fail (1 pass).
+                    // FbOnly (1): write color always (no Z write), then write Z only where alpha passes.
+                    // ZbOnly (2): write color only where alpha passes (no Z write), then write Z always.
+                    // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
+                    // Menus/transitions reach ~161 (Battle Settings) to ~180 (START BATTLE) draws; Fight is ~700-1000.
+                    const bool exactTwoPassAfail = (pendingDraws.size() <= 300);
                     if (exactTwoPassAfail && d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
                     {
                         const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;
@@ -2154,6 +1931,7 @@ namespace hlgs
                         }
                         else if (d.key.alphaFail == hl::gfx::AlphaFail::ZbOnly)
                         {
+                            // Color-on-pass FIRST so Pass 2's unconditional Z write cannot reject Pass 1 under ZTST=GREATER.
                             if (hasRgba)
                             {
                                 PipelineKey k1 = d.key;
@@ -2203,87 +1981,7 @@ namespace hlgs
                     }
                 }
                 flushRun();
-            };
-
-            if (filterOffscreen && !pendingDraws.empty() && vbs[slot].buf != VK_NULL_HANDLE && pipeLayout != VK_NULL_HANDLE)
-            {
-                for (uint32_t i = 0; i < fbpUnique; ++i)
-                {
-                    const uint32_t auxFbp = fbpKeys[i];
-                    if (auxFbp == mainFbp) continue;
-                    OffscreenRT *rt = getOrCreateOffscreenRT(auxFbp);
-                    if (!rt) continue;
-                    VkClearValue rtClears[2]{};
-                    rtClears[0].color = {{0.0f, 0.0f, 0.0f, 0.0f}};
-                    rtClears[1].depthStencil = {0.0f, 0};
-                    VkRenderPassBeginInfo rrp{};
-                    rrp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-                    rrp.renderPass = offscreenRenderPass;
-                    rrp.framebuffer = rt->fb;
-                    rrp.renderArea.offset = {0, 0};
-                    rrp.renderArea.extent = {512u, 448u};
-                    rrp.clearValueCount = rt->depthView ? 2u : 1u;
-                    rrp.pClearValues = rtClears;
-                    vk.vkCmdBeginRenderPass(cmd, &rrp, VK_SUBPASS_CONTENTS_INLINE);
-                    emitDrawList(auxFbp, true, 0.0f, 0.0f, 512.0f, 448.0f, 512, 448);
-                    vk.vkCmdEndRenderPass(cmd);
-                    ++statOffscreenRTs;
-                }
             }
-
-            // Phase 2: Single RenderPass across full ultrawide swapExtent
-            VkClearValue clears[2]{};
-            clears[0].color = {{0.0f, 0.0f, 0.0f, 1.0f}};
-            clears[1].depthStencil = {0.0f, 0};
-
-            VkRenderPassBeginInfo rpbi{};
-            rpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-            rpbi.renderPass = renderPass;
-            rpbi.framebuffer = framebuffers[imageIndex];
-            rpbi.renderArea.offset = {0, 0};
-            rpbi.renderArea.extent = swapExtent;
-            rpbi.clearValueCount = (depthView != VK_NULL_HANDLE) ? 2u : 1u;
-            rpbi.pClearValues = clears;
-            vk.vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
-
-            // Compute target viewport inside swapExtent:
-            // - In 3D widescreen (wideCam=true): use full user aspectRatio (0 = full ultrawide).
-            // - In 2D menus (wideCam=false): clamp to 4:3 so circles, portraits, and text never stretch sideways.
-            const float sw = static_cast<float>(swapExtent.width);
-            const float sh = static_cast<float>(swapExtent.height);
-            float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
-            // Fill full screen when aspect_milli is wide/full (no forced 4:3 black bars on menus).
-            float effAspect = aspectRatio;
-            if (effAspect > 0.1f && sh > 1.0f)
-            {
-                const float screenAsp = sw / sh;
-                if (effAspect < screenAsp)
-                {
-                    vpW = sh * effAspect;
-                    vpX = (sw - vpW) * 0.5f;
-                }
-                else if (effAspect > screenAsp)
-                {
-                    vpH = sw / effAspect;
-                    vpY = (sh - vpH) * 0.5f;
-                }
-            }
-            const bool curWide = wideCam.load(std::memory_order_relaxed);
-            if (!hasLoggedWideCam || curWide != lastLoggedWideCam)
-            {
-                hasLoggedWideCam = true;
-                lastLoggedWideCam = curWide;
-                HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f (swap=%ux%u)",
-                             curWide ? 1 : 0, static_cast<double>(effAspect),
-                             static_cast<double>(vpW), static_cast<double>(vpH),
-                             swapExtent.width, swapExtent.height);
-            }
-            VkViewport vp{vpX, vpY, vpW, vpH, 0.0f, 1.0f};
-            vk.vkCmdSetViewport(cmd, 0, 1, &vp);
-
-            if (!pendingDraws.empty() && vbs[slot].buf != VK_NULL_HANDLE && pipeLayout != VK_NULL_HANDLE)
-                emitDrawList(mainFbp, filterOffscreen, vpX, vpY, vpW, vpH,
-                             static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(swapExtent.height));
 
             vk.vkCmdEndRenderPass(cmd);
             if (vk.vkEndCommandBuffer(cmd) != VK_SUCCESS)
@@ -2394,9 +2092,9 @@ namespace hlgs
                 char drawBuf[96] = {};
                 for (uint32_t i = 0, n = 0; i < fbpUnique && n < 80; ++i)
                     n += std::snprintf(drawBuf + n, sizeof(drawBuf) - n, "%s%u:%u", i ? "," : "", fbpKeys[i], fbpCounts[i]);
-                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, offRT %.1f, skipTex %.0f [rt=%llu bad=%llu nup=%llu inc=%llu clut=%llu], main=%u, disp=[%s], draw=[%s]), "
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f [rt=%llu bad=%llu nup=%llu inc=%llu clut=%llu], main=%u, disp=[%s], draw=[%s]), "
                                      "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
-                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statOffscreenRTs / 300.0, statSkippedMissingTex / 300.0,
+                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statSkippedMissingTex / 300.0,
                              static_cast<unsigned long long>(statTexMissRt),
                              static_cast<unsigned long long>(statTexMissBadFmt),
                              static_cast<unsigned long long>(statTexMissNotUp),
@@ -2405,7 +2103,7 @@ namespace hlgs
                              mainFbp, dispBuf, drawBuf, statUploads / 300.0,
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
-                statDraws = statSkippedOffscreen = statOffscreenRTs = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                statDraws = statSkippedOffscreen = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
                 if (pendingDraws.size() <= 150)
                 {
                     uint32_t nTex = 0, nAt = 0, nAfail = 0, nBlend = 0, nZtest = 0, nZwrite = 0;
@@ -2837,7 +2535,6 @@ namespace hlgs
         d.scissorY1 = p.scissor.y1;
         d.texBilinear = p.tex.bilinear;
         d.fbp = p.frame.fbp;
-        d.tbp = p.tex.tbp;
         d.textured = p.key.tme;
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
