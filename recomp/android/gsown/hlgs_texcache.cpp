@@ -103,7 +103,10 @@ namespace hlgs
         uint64_t key = makeKey(tex0, texa);
         const uint32_t psm = (tex0 >> 20) & 63u;
         const int cls = hl::gfx::UploadTracker::psmClass(psm);
-        const hl::gfx::Upload *src = cls < 0 ? nullptr : m_tracker.find(cls, tex0 & 0x3FFFu);
+        const uint32_t tbp = tex0 & 0x3FFFu;
+        const hl::gfx::Upload *src = cls < 0 ? nullptr : m_tracker.find(cls, tbp);
+        if (!src && (psm == hl::gfx::kPsmT8H || psm == hl::gfx::kPsmT4HH || psm == hl::gfx::kPsmT4HL))
+            src = m_tracker.find(0, tbp);
         bool ready = src && src->complete;
         if (ready)
         {

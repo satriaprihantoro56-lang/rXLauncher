@@ -88,8 +88,9 @@ namespace hl::gfx
         const bool isNextFrameStrip0 = u.complete && u.tiled && !isClutSized &&
                                        u.psm == m_stripPsm &&
                                        (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
-                                       m_stripW < u.w && m_stripH <= u.h &&
-                                       m_stripDbw >= 256u;
+                                       (m_stripW < u.w || m_stripH < u.h) &&
+                                       (m_stripW <= u.w && m_stripH <= u.h) &&
+                                       (m_stripDbw >= 256u || u.dbw >= 256u);
         const bool canComposite = (bpp >= 8u) && !isClutSized;
 
         if ((isTileOffset || isSubStripOfDbw || isNextFrameStrip0) && canComposite && m_stripW > 0u && m_stripH > 0u)
@@ -261,6 +262,8 @@ namespace hl::gfx
             const int copyW = (static_cast<uint32_t>(w) < tex.w) ? w : static_cast<int>(tex.w);
             const int copyH = (static_cast<uint32_t>(h) < tex.h) ? h : static_cast<int>(tex.h);
             const size_t totalBytes = tex.bytes.size();
+            const bool fromCt32 = (tex.psm == kPsmCt32) &&
+                                  (psm == kPsmT8H || psm == kPsmT4HH || psm == kPsmT4HL);
             if (psm == kPsmT8 || psm == kPsmT8H)
             {
                 uint32_t map[256];
@@ -272,8 +275,17 @@ namespace hl::gfx
                     uint32_t *rowOut = to + static_cast<size_t>(y) * w;
                     for (int x = 0; x < copyW; ++x)
                     {
-                        if (rowBase + x >= totalBytes) break;
-                        rowOut[x] = map[from[rowBase + x]];
+                        if (fromCt32)
+                        {
+                            const size_t off = (rowBase + x) * 4u + 3u;
+                            if (off >= totalBytes) break;
+                            rowOut[x] = map[from[off]];
+                        }
+                        else
+                        {
+                            if (rowBase + x >= totalBytes) break;
+                            rowOut[x] = map[from[rowBase + x]];
+                        }
                     }
                 }
             }
@@ -286,9 +298,20 @@ namespace hl::gfx
                     for (int x = 0; x < copyW; ++x)
                     {
                         const size_t n = static_cast<size_t>(y) * tex.w + x;
-                        if ((n >> 1) >= totalBytes) break;
-                        const uint8_t b = from[n >> 1];
-                        rowOut[x] = entry(base + ((n & 1u) ? (b >> 4) : (b & 15u)));
+                        if (fromCt32)
+                        {
+                            const size_t off = n * 4u + 3u;
+                            if (off >= totalBytes) break;
+                            const uint8_t b = from[off];
+                            const uint32_t idx = (psm == kPsmT4HH) ? ((b >> 4) & 15u) : (b & 15u);
+                            rowOut[x] = entry(base + idx);
+                        }
+                        else
+                        {
+                            if ((n >> 1) >= totalBytes) break;
+                            const uint8_t b = from[n >> 1];
+                            rowOut[x] = entry(base + ((n & 1u) ? (b >> 4) : (b & 15u)));
+                        }
                     }
                 }
             }
@@ -304,6 +327,8 @@ namespace hl::gfx
             return TexResult::BadFormat;
         const int w = 1 << tw, h = 1 << th;
         const Upload *tex = uploads.find(cls, tbp);
+        if (!tex && (psm == kPsmT8H || psm == kPsmT4HH || psm == kPsmT4HL))
+            tex = uploads.find(0, tbp); // upper byte/nibbles stored inside CT32 alpha
         if (!tex)
             return TexResult::NotUploaded;
         if (!tex->complete || tex->w == 0u || tex->h == 0u || tex->bytes.empty())
