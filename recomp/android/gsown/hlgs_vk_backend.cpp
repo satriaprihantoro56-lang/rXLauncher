@@ -555,6 +555,7 @@ namespace hlgs
         int32_t maxDrawnX = 0;
         int32_t maxDrawnY = 0;
         float aspectRatio = 0.0f; // 0 = full screen / ultrawide
+        std::atomic<bool> wideCam{false}; // true when game applies 3D widescreen camera scaling
         std::atomic<int> activeFilter{0}; // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
         std::atomic<int> targetFps{60}; // 30, 60, 90, or 120
         std::chrono::steady_clock::time_point lastPresentTime{};
@@ -1604,7 +1605,7 @@ namespace hlgs
 
             // Determine whether to filter out offscreen render-target draws (fixes white silhouette/black bg overwrites)
             bool filterOffscreen = false;
-            if (seenDisplayFbpCount >= 2)
+            if (seenDisplayFbpCount >= 1)
             {
                 for (const auto &d : pendingDraws)
                 {
@@ -1669,21 +1670,26 @@ namespace hlgs
             rpbi.pClearValues = clears;
             vk.vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 
-            // Compute target viewport inside swapExtent (0 = full ultrawide, >0 = centered W/H ratio)
+            // Compute target viewport inside swapExtent:
+            // - In 3D widescreen (wideCam=true): use full user aspectRatio (0 = full ultrawide).
+            // - In 2D menus (wideCam=false): clamp to 4:3 so circles, portraits, and text never stretch sideways.
             const float sw = static_cast<float>(swapExtent.width);
             const float sh = static_cast<float>(swapExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
-            if (aspectRatio > 0.1f && sh > 1.0f)
+            float effAspect = aspectRatio;
+            if (!wideCam.load(std::memory_order_relaxed) && (effAspect > 1.34f || effAspect <= 0.1f))
+                effAspect = 4.0f / 3.0f;
+            if (effAspect > 0.1f && sh > 1.0f)
             {
                 const float screenAsp = sw / sh;
-                if (aspectRatio < screenAsp)
+                if (effAspect < screenAsp)
                 {
-                    vpW = sh * aspectRatio;
+                    vpW = sh * effAspect;
                     vpX = (sw - vpW) * 0.5f;
                 }
-                else if (aspectRatio > screenAsp)
+                else if (effAspect > screenAsp)
                 {
-                    vpH = sw / aspectRatio;
+                    vpH = sw / effAspect;
                     vpY = (sh - vpH) * 0.5f;
                 }
             }
@@ -2268,6 +2274,14 @@ namespace hlgs
         m_impl->aspectRatio = (aspect > 0.1f) ? aspect : 0.0f;
     }
 
+    void VkBackend::setWideCamera(bool wide)
+    {
+        if (!m_impl) return;
+        const bool prev = m_impl->wideCam.exchange(wide, std::memory_order_relaxed);
+        if (prev != wide)
+            HLGS_VK_LOGI("wideCam updated: %d (%s)", wide ? 1 : 0, wide ? "3D widescreen" : "2D 4:3");
+    }
+
     void VkBackend::setFilter(int filter)
     {
         const int clamped = std::clamp(filter, 0, 3);
@@ -2424,6 +2438,7 @@ namespace hlgs
     void VkBackend::surfaceChanged(void *w, int32_t width, int32_t height) { m_cfg.nativeWindow = w; m_cfg.width = width; m_cfg.height = height; }
     void VkBackend::surfaceDestroyed() { m_cfg.nativeWindow = nullptr; }
     void VkBackend::setAspect(float) {}
+    void VkBackend::setWideCamera(bool) {}
     void VkBackend::setFilter(int) {}
     void VkBackend::setTargetFps(int) {}
     int VkBackend::measuredPresentFps() const { return 0; }

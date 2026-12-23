@@ -51,6 +51,7 @@ namespace hlgs
         void surfaceChanged(void *nativeWindow, int32_t width, int32_t height);
         void surfaceDestroyed();
         void setAspect(float aspect); // 0 = full screen / ultrawide, >0 = target W/H ratio
+        void setWideCamera(bool wide); // true in 3D fights (true widescreen), false in 2D menus (keep 4:3)
         void setFilter(int filter);   // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
         void setTargetFps(int fps);   // 30, 60, 90, or 120 Hz cap/pace
         int measuredPresentFps() const;

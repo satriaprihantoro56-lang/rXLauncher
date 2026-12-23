@@ -249,6 +249,18 @@ namespace
         // PCSX2's GS on Vulkan or OpenGL ES, as chosen in the launcher (a value of hl_env.txt wins; without a line, Vulkan)
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
+        // Unlock PAL 50 Hz vblank cap based on fps_mode (hl_env.txt override still wins).
+        const char *vblankUs =
+            (g_settings.fpsMode == 120) ? "8333" :
+            (g_settings.fpsMode == 90)  ? "11111" :
+            (g_settings.fpsMode == 30)  ? "33333" : "16667";
+        setenv("HL_VBLANK_US", vblankUs, 0);
+        if (g_settings.fpsMode >= 60)
+            setenv("HL_GFX_DIV", "1", 0);
+        std::fprintf(stderr, "un5: fps_mode=%d -> HL_VBLANK_US=%s HL_GFX_DIV=%s\n",
+                     g_settings.fpsMode,
+                     std::getenv("HL_VBLANK_US") ? std::getenv("HL_VBLANK_US") : "(none)",
+                     std::getenv("HL_GFX_DIV") ? std::getenv("HL_GFX_DIV") : "(game)");
     }
 
     // What libbt4gsx changes while the game runs (Bt4Gsx_SetVideo).

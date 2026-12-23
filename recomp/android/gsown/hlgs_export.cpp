@@ -403,6 +403,7 @@ namespace
             if (vkOwned->init())
             {
                 vkOwned->setAspect(g_videoAspect.load(std::memory_order_relaxed));
+                vkOwned->setWideCamera(g_wideCamera.load(std::memory_order_relaxed));
                 vkOwned->setFilter(g_videoFilter.load(std::memory_order_relaxed));
                 vkOwned->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
                 writeActiveRenderer(root, "Vulkan Standalone (GPU)");
@@ -444,7 +445,13 @@ extern "C"
     };
 
     __attribute__((visibility("default"))) bool Bt4Gsx_NativeOn() { return true; }
-    __attribute__((visibility("default"))) void Bt4Gsx_WideCamera(bool wide) { g_wideCamera.store(wide, std::memory_order_relaxed); }
+    __attribute__((visibility("default"))) void Bt4Gsx_WideCamera(bool wide)
+    {
+        g_wideCamera.store(wide, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk)
+            g_vk->setWideCamera(wide);
+    }
     __attribute__((visibility("default"))) void Bt4Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
     __attribute__((visibility("default"))) int Bt4Gsx_PresentRate()
     {
