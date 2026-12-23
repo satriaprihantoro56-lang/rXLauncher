@@ -38,6 +38,8 @@
 #include <ctime>
 
 HlPsxRegs psxRegs;
+HlIopMemCompat g_hlIopMemCompat;
+HlIopMemCompat* iopMem = &g_hlIopMemCompat;
 HlPsxCounter psxCounters[8];
 u32 psxNextDeltaCounter = 0, psxNextStartCounter = 0;
 HlEmuConfig EmuConfig;

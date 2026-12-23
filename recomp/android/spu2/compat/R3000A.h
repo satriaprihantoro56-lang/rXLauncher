@@ -6,3 +6,7 @@
 static constexpr u32 PSXCLK = 36864000u;
 struct HlPsxRegs { u32 cycle = 0; };
 extern HlPsxRegs psxRegs;
+
+struct HlIopMemCompat { u8* Main = nullptr; };
+extern HlIopMemCompat* iopMem;
+inline void iopMemClearCode(u32, u32) {}
