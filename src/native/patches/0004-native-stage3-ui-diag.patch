@@ -1,0 +1,40 @@
+--- a/recomp/android/gsx/hl_native.cpp
++++ b/recomp/android/gsx/hl_native.cpp
+@@ -1251,6 +1251,37 @@
+ 				static_cast<unsigned long long>(s_regs[R_FRAME + c]), static_cast<unsigned long long>(s_regs[R_ZBUF + c]), static_cast<unsigned long long>(s_regs[R_TEST + c]),
+ 				static_cast<unsigned long long>(s_regs[R_ALPHA + c]), static_cast<unsigned long long>(s_regs[R_TEX0 + c]), static_cast<unsigned long long>(s_regs[R_CLAMP + c]));
+ 		}
++		// HL_NATIVE_UI_DIAG=1: summarize fallback draws (fbp, fbw, fpsm, primType, tme, zte) every 250 vsyncs
++		static const bool s_uiDiag = std::getenv("HL_NATIVE_UI_DIAG") != nullptr;
++		if (s_uiDiag)
++		{
++			static std::map<uint64_t, uint32_t> s_uiBuckets;
++			static uint64_t s_uiLast = 0;
++			const uint32_t c = (s_prim >> 9) & 1u;
++			const uint64_t fr = s_regs[R_FRAME + c];
++			const uint64_t fbp = fr & 0x1FFu;
++			const uint64_t fbw = (fr >> 16) & 0x3Fu;
++			const uint64_t fpsm = (fr >> 24) & 0x3Fu;
++			const uint64_t ptype = s_prim & 0x7u;
++			const uint64_t tme = (s_prim >> 4) & 0x1u;
++			const uint64_t zte = (s_regs[R_TEST + c] >> 16) & 0x1u;
++			const uint64_t key = fbp | (fbw << 9) | (fpsm << 15) | (ptype << 21) | (tme << 24) | (zte << 25);
++			++s_uiBuckets[key];
++			if (s_vsync >= s_uiLast + 250u)
++			{
++				s_uiLast = s_vsync;
++				for (const auto& kv : s_uiBuckets)
++				{
++					const uint64_t k = kv.first;
++					std::fprintf(stderr, "[native-ui] v%llu fbp=%llx fbw=%llu fpsm=%llx prim=%llu tme=%llu zte=%llu x%u\n",
++						static_cast<unsigned long long>(s_vsync), static_cast<unsigned long long>(k & 0x1FFu),
++						static_cast<unsigned long long>((k >> 9) & 0x3Fu), static_cast<unsigned long long>((k >> 15) & 0x3Fu),
++						static_cast<unsigned long long>((k >> 21) & 0x7u), static_cast<unsigned long long>((k >> 24) & 0x1u),
++						static_cast<unsigned long long>((k >> 25) & 0x1u), kv.second);
++				}
++				s_uiBuckets.clear();
++			}
++		}
+ 	}
+ 
+ 	// One tag to PCSX2's GS as it came.
