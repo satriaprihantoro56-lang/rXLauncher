@@ -50,7 +50,11 @@ namespace hlgs
         if (p.key.tcc) pc.flags |= 1u << 1;
         if (p.key.fge) pc.flags |= 1u << 2;
         if (p.key.fst) pc.flags |= 1u << 3;
-        if (p.key.alphaTestEnable) pc.flags |= 1u << 4;
+        // Only enable shader discard() for AFAIL=Keep or ZbOnly; FbOnly/RgbOnly MUST keep writing color/RGB.
+        if (p.key.alphaTestEnable &&
+            p.key.alphaFail != hl::gfx::AlphaFail::FbOnly &&
+            p.key.alphaFail != hl::gfx::AlphaFail::RgbOnly)
+            pc.flags |= 1u << 4;
         pc.tfx = static_cast<uint32_t>(p.key.tfx);
         pc.fogColor[0] = static_cast<float>(p.fogR);
         pc.fogColor[1] = static_cast<float>(p.fogG);
@@ -1766,6 +1770,15 @@ namespace hlgs
                 float lastBlendFix = -1.0f;
                 VkPushConstants lastPc{};
                 bool hasLastPc = false;
+                uint32_t runFirstVertex = 0;
+                uint32_t runVertexCount = 0;
+                auto flushRun = [&]() {
+                    if (runVertexCount > 0)
+                    {
+                        vk.vkCmdDraw(cmd, runVertexCount, 1, runFirstVertex, 0);
+                        runVertexCount = 0;
+                    }
+                };
                 const int liveFilter = activeFilter.load(std::memory_order_relaxed);
                 const int32_t vpMinX = std::max(0, static_cast<int32_t>(vpX));
                 const int32_t vpMinY = std::max(0, static_cast<int32_t>(vpY));
@@ -1823,45 +1836,59 @@ namespace hlgs
                         hasLastPipeKey = true;
                     }
                     if (pipe == VK_NULL_HANDLE) continue;
-                    if (pipe != lastPipe)
+                    const bool pipeChanged = (pipe != lastPipe);
+                    const bool descChanged = (ds != VK_NULL_HANDLE && ds != lastDesc);
+                    VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+                    const bool scissorChanged = (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
+                                                 sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height);
+                    const float fixAlpha = std::clamp(d.blendFix / 128.0f, 0.0f, 1.0f);
+                    const bool blendChanged = (fixAlpha != lastBlendFix);
+                    VkPushConstants pcDraw = d.pc;
+                    pcDraw.invTargetSize[0] = invActiveW;
+                    pcDraw.invTargetSize[1] = invActiveH;
+                    const bool pcChanged = (!hasLastPc || std::memcmp(&pcDraw, &lastPc, sizeof(VkPushConstants)) != 0);
+
+                    const bool canMerge = !pipeChanged && !descChanged && !scissorChanged && !blendChanged && !pcChanged &&
+                                          runVertexCount > 0 && d.firstVertex == (runFirstVertex + runVertexCount);
+                    if (canMerge)
+                    {
+                        runVertexCount += d.vertexCount;
+                        continue;
+                    }
+
+                    flushRun();
+                    if (pipeChanged)
                     {
                         vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
                         lastPipe = pipe;
                     }
-                    if (ds != VK_NULL_HANDLE && ds != lastDesc)
+                    if (descChanged)
                     {
                         vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout, 0, 1, &ds, 0, nullptr);
                         lastDesc = ds;
                     }
-
-                    VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
-                    if (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
-                        sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height)
+                    if (scissorChanged)
                     {
                         vk.vkCmdSetScissor(cmd, 0, 1, &sc);
                         lastScissor = sc;
                     }
-
-                    const float fixAlpha = std::clamp(d.blendFix / 128.0f, 0.0f, 1.0f);
-                    if (fixAlpha != lastBlendFix)
+                    if (blendChanged)
                     {
                         const float bc[4] = {fixAlpha, fixAlpha, fixAlpha, fixAlpha};
                         vk.vkCmdSetBlendConstants(cmd, bc);
                         lastBlendFix = fixAlpha;
                     }
-
-                    VkPushConstants pcDraw = d.pc;
-                    pcDraw.invTargetSize[0] = invActiveW;
-                    pcDraw.invTargetSize[1] = invActiveH;
-                    if (!hasLastPc || std::memcmp(&pcDraw, &lastPc, sizeof(VkPushConstants)) != 0)
+                    if (pcChanged)
                     {
                         vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                           0, sizeof(VkPushConstants), &pcDraw);
+                                              0, sizeof(VkPushConstants), &pcDraw);
                         lastPc = pcDraw;
                         hasLastPc = true;
                     }
-                    vk.vkCmdDraw(cmd, d.vertexCount, 1, d.firstVertex, 0);
+                    runFirstVertex = d.firstVertex;
+                    runVertexCount = d.vertexCount;
                 }
+                flushRun();
             }
 
             vk.vkCmdEndRenderPass(cmd);
@@ -1985,6 +2012,21 @@ namespace hlgs
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
                 statDraws = statSkippedOffscreen = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                if (pendingDraws.size() <= 150)
+                {
+                    uint32_t nTex = 0, nAt = 0, nAfail = 0, nBlend = 0, nZtest = 0, nZwrite = 0;
+                    for (const auto &md : pendingDraws)
+                    {
+                        if (md.textured) ++nTex;
+                        if (md.key.alphaTestEnable) ++nAt;
+                        if (md.key.alphaTestEnable && md.key.alphaFail != hl::gfx::AlphaFail::Keep) ++nAfail;
+                        if (md.key.blendEnable) ++nBlend;
+                        if (md.key.depthOp != hl::gfx::CompareOp::Always) ++nZtest;
+                        if (md.key.depthWrite) ++nZwrite;
+                    }
+                    std::fprintf(stderr, "[hlgs::vk] menuDiag: total=%zu tex=%u at=%u afail=%u blend=%u ztest=%u zwrite=%u\n",
+                                 pendingDraws.size(), nTex, nAt, nAfail, nBlend, nZtest, nZwrite);
+                }
                 statTexMissRt = statTexMissBadFmt = statTexMissNotUp = statTexMissIncomp = statTexMissNoClut = 0;
                 seenDrawFbpCount = 0;
             }
@@ -2386,6 +2428,15 @@ namespace hlgs
 
         PendingDraw d{};
         d.key = p.key;
+        // Match PS2 GS AFAIL semantics on Vulkan without requiring separate depth-only/discard passes:
+        // FbOnly keeps color but drops Z writes; RgbOnly keeps RGB but drops Z & alpha writes.
+        if (d.key.alphaTestEnable &&
+            (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly || d.key.alphaFail == hl::gfx::AlphaFail::RgbOnly))
+        {
+            d.key.depthWrite = false;
+            if (d.key.alphaFail == hl::gfx::AlphaFail::RgbOnly)
+                d.key.maskA = false;
+        }
         d.pc = makePushConstants(p, targetW, targetH);
         d.blendFix = p.blendFix;
         d.scissorX0 = p.scissor.x0;

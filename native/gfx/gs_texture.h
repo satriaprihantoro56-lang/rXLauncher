@@ -4,9 +4,9 @@
 // today, plus the direct formats it does not read (CT32, CT24, CT16), which in a menu are everywhere.
 //
 // Why no swizzle tables: the data of a transfer arrives as a plain rectangle in raster order; only the GS's memory is swizzled. A
-// texture uploaded whole (TRXPOS 0,0, the width of the texture) is already the image. What is not uploaded as such (render targets
-// the game draws into, then samples) is not here: the backend has those as GPU images. Not read yet, on purpose, because the layout
-// would have to be guessed: CT16 CLUTs, CSM2 CLUTs, textures that live in memory.
+// texture uploaded whole (TRXPOS 0,0, the width of the texture) is already the image. For tiled/strip uploads (e.g. FMV slices
+// uploaded with TRXPOS.DSAX/DSAY into the same DBP/PSM/DBW), UploadTracker preserves and composites each strip into the canvas
+// instead of clearing previous strips.
 //
 // Alpha stays as the GS holds it (0x80 = 1.0): scaling is the shader's.
 #include <cstddef>
@@ -27,6 +27,8 @@ namespace hl::gfx
         uint64_t bitbltbuf = 0, trxpos = 0, trxreg = 0;
         std::vector<uint8_t> bytes;
         uint32_t w = 0, h = 0, psm = 0;
+        uint32_t dbw = 0;
+        bool tiled = false;
         bool complete = false;
         uint64_t hash = 0; // of the last completed data: the same bytes sent again keep the same value
     };
@@ -49,6 +51,17 @@ namespace hl::gfx
         std::unordered_map<uint32_t, Upload> m_slots[8];
         Upload *m_current = nullptr;
         size_t m_need = 0;
+        // Pending transfer strip buffer (composited into m_current on completion when tiled).
+        std::vector<uint8_t> m_stripBytes;
+        uint64_t m_stripBb = 0;
+        uint64_t m_stripTrxpos = 0;
+        uint64_t m_stripTrxreg = 0;
+        uint32_t m_stripW = 0;
+        uint32_t m_stripH = 0;
+        uint32_t m_stripDsax = 0;
+        uint32_t m_stripDsay = 0;
+        uint32_t m_stripDbw = 0;
+        uint32_t m_stripPsm = 0;
     };
 
     struct Texa { uint8_t ta0 = 0, ta1 = 0x80; bool aem = false; };

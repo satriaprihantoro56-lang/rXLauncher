@@ -1,5 +1,6 @@
 #include "gfx/gs_texture.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace hl::gfx
@@ -37,22 +38,30 @@ namespace hl::gfx
 
     void UploadTracker::begin(uint64_t bb, uint64_t trxpos, uint64_t trxreg)
     {
-        const uint32_t dbp = (bb >> 32) & 0x3FFFu, dpsm = (bb >> 56) & 63u;
+        const uint32_t dbp = (bb >> 32) & 0x3FFFu;
+        const uint32_t dbw = static_cast<uint32_t>(((bb >> 48) & 0x3Fu) * 64u);
+        const uint32_t dpsm = (bb >> 56) & 63u;
         m_current = nullptr;
         m_need = 0;
         const int cls = psmClass(dpsm);
         if (cls < 0)
             return;
+
         Upload &u = m_slots[cls][dbp];
-        u.bitbltbuf = bb;
-        u.trxpos = trxpos;
-        u.trxreg = trxreg;
-        u.w = trxreg & 0xFFFu;
-        u.h = (trxreg >> 32) & 0xFFFu;
-        u.psm = dpsm;
-        u.bytes.clear();
-        u.complete = false;
-        m_need = (static_cast<size_t>(u.w) * u.h * bitsPerPixel(dpsm) + 7u) / 8u;
+        m_stripBb = bb;
+        m_stripTrxpos = trxpos;
+        m_stripTrxreg = trxreg;
+        m_stripW = static_cast<uint32_t>(trxreg & 0xFFFu);
+        m_stripH = static_cast<uint32_t>((trxreg >> 32) & 0xFFFu);
+        m_stripDsax = static_cast<uint32_t>((trxpos >> 32) & 0x7FFu);
+        m_stripDsay = static_cast<uint32_t>((trxpos >> 48) & 0x7FFu);
+        m_stripDbw = dbw;
+        m_stripPsm = dpsm;
+        m_stripBytes.clear();
+
+        m_need = (static_cast<size_t>(m_stripW) * m_stripH * bitsPerPixel(dpsm) + 7u) / 8u;
+        if (m_need > 0 && m_need <= 16u * 1024u * 1024u)
+            m_stripBytes.reserve(m_need);
         m_current = &u;
     }
 
@@ -60,28 +69,108 @@ namespace hl::gfx
     {
         if (!m_current)
             return false;
+        const size_t at = m_stripBytes.size();
+        m_stripBytes.resize(at + size);
+        std::memcpy(m_stripBytes.data() + at, data, size);
+        if (m_stripBytes.size() < m_need)
+            return false;
+
         Upload &u = *m_current;
-        const size_t at = u.bytes.size();
-        u.bytes.resize(at + size);
-        std::memcpy(u.bytes.data() + at, data, size);
-        if (u.bytes.size() >= m_need)
+        const uint32_t bpp = bitsPerPixel(m_stripPsm);
+        const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
+        const bool isSubStripOfExisting = u.complete && u.tiled && u.psm == m_stripPsm &&
+                                          (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
+                                          m_stripW < u.w && m_stripH <= u.h;
+        const bool isSubStripOfDbw = u.complete && u.psm == m_stripPsm &&
+                                     m_stripDbw > 0u && u.dbw == m_stripDbw &&
+                                     m_stripW < m_stripDbw && m_stripW <= u.w && m_stripH <= u.h &&
+                                     (m_stripW > 0u && m_stripH > 0u);
+        const bool canComposite = (bpp >= 8u) || ((m_stripDsax & 1u) == 0u && (m_stripW & 1u) == 0u);
+
+        if ((isTileOffset || isSubStripOfExisting || isSubStripOfDbw) && canComposite && m_stripW > 0u && m_stripH > 0u)
         {
-            u.complete = true;
-            // (8 bytes at a step: far cheaper than decoding and sending the texture to the GPU again)
-            uint64_t h = 0x9e3779b97f4a7c15ull ^ u.trxpos ^ (u.trxreg << 1) ^ (static_cast<uint64_t>(u.psm) << 56);
-            const size_t n = u.bytes.size();
-            for (size_t i = 0; i < n; i += 8)
+            const uint32_t reqW = std::max(m_stripDsax + m_stripW, (m_stripDbw > 0u ? m_stripDbw : m_stripW));
+            const uint32_t reqH = m_stripDsay + m_stripH;
+            const bool sameCanvas = u.complete && u.psm == m_stripPsm && u.w > 0u && u.h > 0u;
+            const uint32_t newW = std::min<uint32_t>(2048u, sameCanvas ? std::max(u.w, reqW) : reqW);
+            const uint32_t newH = std::min<uint32_t>(2048u, sameCanvas ? std::max(u.h, reqH) : reqH);
+
+            if (newW > 0u && newH > 0u)
             {
-                uint64_t v = 0;
-                std::memcpy(&v, u.bytes.data() + i, n - i < 8 ? n - i : 8);
-                h = (h ^ v) * 0xff51afd7ed558ccdull;
-                h ^= h >> 29;
+                const size_t dstRowBytes = (static_cast<size_t>(newW) * bpp) / 8u;
+                const size_t dstTotalBytes = dstRowBytes * newH;
+                if (!sameCanvas || u.w != newW || u.h != newH || u.bytes.size() != dstTotalBytes)
+                {
+                    std::vector<uint8_t> resized(dstTotalBytes, 0);
+                    if (sameCanvas && !u.bytes.empty())
+                    {
+                        const size_t oldRowBytes = (static_cast<size_t>(u.w) * bpp) / 8u;
+                        const size_t copyRow = std::min(oldRowBytes, dstRowBytes);
+                        const uint32_t copyRows = std::min(u.h, newH);
+                        for (uint32_t y = 0; y < copyRows; ++y)
+                        {
+                            if (static_cast<size_t>(y) * oldRowBytes + copyRow <= u.bytes.size())
+                                std::memcpy(resized.data() + static_cast<size_t>(y) * dstRowBytes,
+                                            u.bytes.data() + static_cast<size_t>(y) * oldRowBytes, copyRow);
+                        }
+                    }
+                    u.bytes.swap(resized);
+                }
+
+                const size_t srcRowBytes = (static_cast<size_t>(m_stripW) * bpp + 7u) / 8u;
+                const size_t dstOffX = (static_cast<size_t>(m_stripDsax) * bpp) / 8u;
+                if (m_stripDsax < newW && m_stripDsay < newH)
+                {
+                    const uint32_t copyW = std::min(m_stripW, newW - m_stripDsax);
+                    const uint32_t copyH = std::min(m_stripH, newH - m_stripDsay);
+                    const size_t copyBytes = (static_cast<size_t>(copyW) * bpp) / 8u;
+                    for (uint32_t y = 0; y < copyH; ++y)
+                    {
+                        const size_t srcOff = static_cast<size_t>(y) * srcRowBytes;
+                        const size_t dstOff = static_cast<size_t>(m_stripDsay + y) * dstRowBytes + dstOffX;
+                        if (srcOff + copyBytes <= m_stripBytes.size() && dstOff + copyBytes <= u.bytes.size())
+                            std::memcpy(u.bytes.data() + dstOff, m_stripBytes.data() + srcOff, copyBytes);
+                    }
+                }
+                u.bitbltbuf = m_stripBb;
+                u.trxpos = 0; // Canvas is now normalized to origin (0,0)
+                u.trxreg = static_cast<uint64_t>(newW) | (static_cast<uint64_t>(newH) << 32);
+                u.w = newW;
+                u.h = newH;
+                u.psm = m_stripPsm;
+                u.dbw = m_stripDbw;
+                u.tiled = true;
+                u.complete = true;
             }
-            u.hash = h;
-            m_current = nullptr;
-            return true;
         }
-        return false;
+        else
+        {
+            // Fast path: full texture upload replacing previous slot contents directly.
+            u.bitbltbuf = m_stripBb;
+            u.trxpos = m_stripTrxpos;
+            u.trxreg = m_stripTrxreg;
+            u.w = m_stripW;
+            u.h = m_stripH;
+            u.psm = m_stripPsm;
+            u.dbw = m_stripDbw;
+            u.tiled = false;
+            u.bytes.swap(m_stripBytes);
+            u.complete = true;
+        }
+
+        // (8 bytes at a step: far cheaper than decoding and sending the texture to the GPU again)
+        uint64_t h = 0x9e3779b97f4a7c15ull ^ u.trxpos ^ (u.trxreg << 1) ^ (static_cast<uint64_t>(u.psm) << 56);
+        const size_t n = u.bytes.size();
+        for (size_t i = 0; i < n; i += 8)
+        {
+            uint64_t v = 0;
+            std::memcpy(&v, u.bytes.data() + i, n - i < 8 ? n - i : 8);
+            h = (h ^ v) * 0xff51afd7ed558ccdull;
+            h ^= h >> 29;
+        }
+        u.hash = h;
+        m_current = nullptr;
+        return true;
     }
 
     const Upload *UploadTracker::find(int cls, uint32_t dbp) const
