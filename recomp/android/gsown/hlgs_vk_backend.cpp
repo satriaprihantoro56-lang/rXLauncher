@@ -2131,7 +2131,7 @@ namespace hlgs
                         for (size_t mi = 0; mi < pendingDraws.size() && logged < 12; ++mi)
                         {
                             const auto &md = pendingDraws[mi];
-                            if (md.key.tme && md.key.depthTest && md.key.depthWrite)
+                            if (md.key.tme && md.key.depthOp != hl::gfx::CompareOp::Always && md.key.depthWrite)
                             {
                                 HLGS_VK_LOGI("menu3D[%zu]: fbp=%u tex=%llu at=%d afail=%u blend=%d zop=%u zw=%d sc=(%d,%d)-(%d,%d) v=%u",
                                              mi, md.fbp, static_cast<unsigned long long>(md.texKey),
