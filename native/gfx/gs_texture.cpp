@@ -77,19 +77,19 @@ namespace hl::gfx
 
         Upload &u = *m_current;
         const uint32_t bpp = bitsPerPixel(m_stripPsm);
+        // Only composite genuine multi-strip direct-color uploads (e.g. FMVs uploaded with TRXPOS.DSAX/DSAY).
+        // NEVER widen or composite CLUT uploads (<= 16px tall/wide or <= 256 pixels, e.g. 16x16/256x1 CT32 palettes).
+        const bool isClutSized = (m_stripW <= 16u || m_stripH <= 16u ||
+                                  (static_cast<uint64_t>(m_stripW) * m_stripH) <= 256ull);
         const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
-        const bool isSubStripOfExisting = u.complete && u.tiled && u.psm == m_stripPsm &&
-                                          (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
-                                          m_stripW < u.w && m_stripH <= u.h;
-        const bool isSubStripOfDbw = u.complete && u.psm == m_stripPsm &&
-                                     m_stripDbw > 0u && u.dbw == m_stripDbw &&
-                                     m_stripW < m_stripDbw && m_stripW <= u.w && m_stripH <= u.h &&
-                                     (m_stripW > 0u && m_stripH > 0u);
-        // Restrict tiled/strip compositing to direct color formats (CT32/CT24/CT16/CT16S) used by FMVs
-        // so indexed menu textures (T8/T4) and CLUTs are never accidentally composited.
-        const bool canComposite = (bpp >= 16u);
+        const bool isNextFrameStrip0 = u.complete && u.tiled && !isClutSized &&
+                                       u.psm == m_stripPsm &&
+                                       (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
+                                       m_stripW < u.w && m_stripH <= u.h &&
+                                       m_stripW >= 32u && m_stripH >= 32u;
+        const bool canComposite = (bpp >= 16u) && !isClutSized;
 
-        if ((isTileOffset || isSubStripOfExisting || isSubStripOfDbw) && canComposite && m_stripW > 0u && m_stripH > 0u)
+        if ((isTileOffset || isNextFrameStrip0) && canComposite && m_stripW > 0u && m_stripH > 0u)
         {
             const uint32_t reqW = std::max(m_stripDsax + m_stripW, (m_stripDbw > 0u ? m_stripDbw : m_stripW));
             const uint32_t reqH = m_stripDsay + m_stripH;
