@@ -2035,3 +2035,8 @@ int hl_game::menuTap(float nx, float ny)
     }
     return 0;
 }
+
+extern "C" void hl_game_set_divider(int div)
+{
+    g_divider = div;
+}

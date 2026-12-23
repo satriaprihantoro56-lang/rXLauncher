@@ -1824,65 +1824,135 @@ namespace hlgs
                         ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
                     }
 
-                    VkPipeline pipe = lastPipe;
-                    if (!hasLastPipeKey || !(d.key == lastPipeKey))
-                    {
-                        pipe = getOrCreatePipeline(d.key);
-                        lastPipeKey = d.key;
-                        hasLastPipeKey = true;
-                    }
-                    if (pipe == VK_NULL_HANDLE) continue;
-                    const bool pipeChanged = (pipe != lastPipe);
-                    const bool descChanged = (ds != VK_NULL_HANDLE && ds != lastDesc);
                     VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
-                    const bool scissorChanged = (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
-                                                 sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height);
                     const float fixAlpha = std::clamp(d.blendFix / 128.0f, 0.0f, 1.0f);
-                    const bool blendChanged = (fixAlpha != lastBlendFix);
-                    VkPushConstants pcDraw = d.pc;
-                    pcDraw.invTargetSize[0] = invActiveW;
-                    pcDraw.invTargetSize[1] = invActiveH;
-                    const bool pcChanged = (!hasLastPc || std::memcmp(&pcDraw, &lastPc, sizeof(VkPushConstants)) != 0);
+                    VkPushConstants pcBase = d.pc;
+                    pcBase.invTargetSize[0] = invActiveW;
+                    pcBase.invTargetSize[1] = invActiveH;
 
-                    const bool canMerge = !pipeChanged && !descChanged && !scissorChanged && !blendChanged && !pcChanged &&
-                                          runVertexCount > 0 && d.firstVertex == (runFirstVertex + runVertexCount);
-                    if (canMerge)
-                    {
-                        runVertexCount += d.vertexCount;
-                        continue;
-                    }
+                    auto emitPass = [&](const PipelineKey &pk, const VkPushConstants &pcDraw) {
+                        VkPipeline pipe = lastPipe;
+                        if (!hasLastPipeKey || !(pk == lastPipeKey))
+                        {
+                            pipe = getOrCreatePipeline(pk);
+                            lastPipeKey = pk;
+                            hasLastPipeKey = true;
+                        }
+                        if (pipe == VK_NULL_HANDLE) return;
+                        const bool pipeChanged = (pipe != lastPipe);
+                        const bool descChanged = (ds != VK_NULL_HANDLE && ds != lastDesc);
+                        const bool scissorChanged = (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
+                                                     sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height);
+                        const bool blendChanged = (fixAlpha != lastBlendFix);
+                        const bool pcChanged = (!hasLastPc || std::memcmp(&pcDraw, &lastPc, sizeof(VkPushConstants)) != 0);
 
-                    flushRun();
-                    if (pipeChanged)
+                        const bool canMerge = !pipeChanged && !descChanged && !scissorChanged && !blendChanged && !pcChanged &&
+                                              runVertexCount > 0 && d.firstVertex == (runFirstVertex + runVertexCount);
+                        if (canMerge)
+                        {
+                            runVertexCount += d.vertexCount;
+                            return;
+                        }
+
+                        flushRun();
+                        if (pipeChanged)
+                        {
+                            vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+                            lastPipe = pipe;
+                        }
+                        if (descChanged)
+                        {
+                            vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout, 0, 1, &ds, 0, nullptr);
+                            lastDesc = ds;
+                        }
+                        if (scissorChanged)
+                        {
+                            vk.vkCmdSetScissor(cmd, 0, 1, &sc);
+                            lastScissor = sc;
+                        }
+                        if (blendChanged)
+                        {
+                            const float bc[4] = {fixAlpha, fixAlpha, fixAlpha, fixAlpha};
+                            vk.vkCmdSetBlendConstants(cmd, bc);
+                            lastBlendFix = fixAlpha;
+                        }
+                        if (pcChanged)
+                        {
+                            vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                                  0, sizeof(VkPushConstants), &pcDraw);
+                            lastPc = pcDraw;
+                            hasLastPc = true;
+                        }
+                        runFirstVertex = d.firstVertex;
+                        runVertexCount = d.vertexCount;
+                    };
+
+                    // Exact hardware PS2 GS AFAIL semantics using the existing embedded SPIR-V (no shader recompile needed):
+                    // Keep (0): discard both color & Z on alpha-test fail (1 pass).
+                    // FbOnly (1): write color always (no Z write), then write Z only where alpha passes.
+                    // ZbOnly (2): write color only where alpha passes (no Z write), then write Z always.
+                    // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
+                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
                     {
-                        vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
-                        lastPipe = pipe;
+                        const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;
+                        const bool hasRgba = hasRgb || d.key.maskA;
+                        VkPushConstants pcNoAt = pcBase;
+                        pcNoAt.flags &= ~(1u << 4);
+                        if (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly)
+                        {
+                            if (hasRgba)
+                            {
+                                PipelineKey k1 = d.key;
+                                k1.alphaTestEnable = false;
+                                k1.depthWrite = false;
+                                emitPass(k1, pcNoAt);
+                            }
+                            if (d.key.depthWrite)
+                            {
+                                PipelineKey k2 = d.key;
+                                k2.maskR = k2.maskG = k2.maskB = k2.maskA = false;
+                                emitPass(k2, pcBase);
+                            }
+                        }
+                        else if (d.key.alphaFail == hl::gfx::AlphaFail::ZbOnly)
+                        {
+                            // Color-on-pass FIRST so Pass 2's unconditional Z write cannot reject Pass 1 under ZTST=GREATER.
+                            if (hasRgba)
+                            {
+                                PipelineKey k1 = d.key;
+                                k1.depthWrite = false;
+                                emitPass(k1, pcBase);
+                            }
+                            if (d.key.depthWrite)
+                            {
+                                PipelineKey k2 = d.key;
+                                k2.alphaTestEnable = false;
+                                k2.maskR = k2.maskG = k2.maskB = k2.maskA = false;
+                                emitPass(k2, pcNoAt);
+                            }
+                        }
+                        else // RgbOnly
+                        {
+                            if (hasRgb)
+                            {
+                                PipelineKey k1 = d.key;
+                                k1.alphaTestEnable = false;
+                                k1.maskA = false;
+                                k1.depthWrite = false;
+                                emitPass(k1, pcNoAt);
+                            }
+                            if (d.key.maskA || d.key.depthWrite)
+                            {
+                                PipelineKey k2 = d.key;
+                                k2.maskR = k2.maskG = k2.maskB = false;
+                                emitPass(k2, pcBase);
+                            }
+                        }
                     }
-                    if (descChanged)
+                    else
                     {
-                        vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout, 0, 1, &ds, 0, nullptr);
-                        lastDesc = ds;
+                        emitPass(d.key, pcBase);
                     }
-                    if (scissorChanged)
-                    {
-                        vk.vkCmdSetScissor(cmd, 0, 1, &sc);
-                        lastScissor = sc;
-                    }
-                    if (blendChanged)
-                    {
-                        const float bc[4] = {fixAlpha, fixAlpha, fixAlpha, fixAlpha};
-                        vk.vkCmdSetBlendConstants(cmd, bc);
-                        lastBlendFix = fixAlpha;
-                    }
-                    if (pcChanged)
-                    {
-                        vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                                              0, sizeof(VkPushConstants), &pcDraw);
-                        lastPc = pcDraw;
-                        hasLastPc = true;
-                    }
-                    runFirstVertex = d.firstVertex;
-                    runVertexCount = d.vertexCount;
                 }
                 flushRun();
             }

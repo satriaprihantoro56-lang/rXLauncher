@@ -249,8 +249,8 @@ namespace
         // PCSX2's GS on Vulkan or OpenGL ES, as chosen in the launcher (a value of hl_env.txt wins; without a line, Vulkan)
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
-        // Default 60 Hz vblank, selectable 30 (native PAL) / 60 / 90 / 120 Hz via fps_mode.
-        // Keep HL_GFX_DIV native unless overridden in hl_env.txt.
+        // Default 60 Hz target, selectable 30 (native PAL) / 60 / 90 / 120 Hz via fps_mode.
+        // Unlock gfx divider to 1 for fps_mode >= 60 so battle/menus don't get halved to 30 fps (60 Hz / 2).
         if (std::getenv("HL_VBLANK_US") == nullptr)
         {
             if (g_settings.fpsMode == 120)
@@ -260,6 +260,10 @@ namespace
             else if (g_settings.fpsMode == 60)
                 setenv("HL_VBLANK_US", "16667", 0);
             // fps_mode == 30 leaves native PAL vblank (20000 us / 50 Hz).
+        }
+        if (std::getenv("HL_GFX_DIV") == nullptr && g_settings.fpsMode >= 60)
+        {
+            setenv("HL_GFX_DIV", "1", 0);
         }
         std::fprintf(stderr, "un5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
@@ -544,12 +548,14 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetPa
 #endif
 }
 // The panel: resolution, filter, shape and frame rate, in effect from the next frame
+extern "C" void hl_game_set_divider(int div);
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVideo(JNIEnv *, jclass, jint scale4, jint filter, jint aspectMilli, jint fpsMode)
 {
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
     g_settings.fpsMode = (fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120) ? fpsMode : 60;
+    hl_game_set_divider(g_settings.fpsMode >= 60 ? 1 : 0);
     applyVideo();
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)

@@ -77,16 +77,16 @@ namespace hl::gfx
 
         Upload &u = *m_current;
         const uint32_t bpp = bitsPerPixel(m_stripPsm);
-        // Only composite genuine multi-strip direct-color uploads (e.g. FMVs uploaded with TRXPOS.DSAX/DSAY).
-        // NEVER widen or composite CLUT uploads (<= 16px tall/wide or <= 256 pixels, e.g. 16x16/256x1 CT32 palettes).
-        const bool isClutSized = (m_stripW <= 16u || m_stripH <= 16u ||
-                                  (static_cast<uint64_t>(m_stripW) * m_stripH) <= 256ull);
+        // Only composite genuine multi-tile/strip direct-color uploads (e.g. FMV 16x16 macroblocks or 128x256 strips into dbw >= 256).
+        // NEVER widen or composite CLUT uploads (<= 4px tall, or small <= 16px uploads with dbw < 256 such as 16x16 CT32 palettes).
+        const bool isClutSized = (m_stripH <= 4u) ||
+                                 (m_stripDbw < 256u && (m_stripW <= 16u || m_stripH <= 16u));
         const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
         const bool isNextFrameStrip0 = u.complete && u.tiled && !isClutSized &&
                                        u.psm == m_stripPsm &&
                                        (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
                                        m_stripW < u.w && m_stripH <= u.h &&
-                                       m_stripW >= 32u && m_stripH >= 32u;
+                                       m_stripDbw >= 256u;
         const bool canComposite = (bpp >= 16u) && !isClutSized;
 
         if ((isTileOffset || isNextFrameStrip0) && canComposite && m_stripW > 0u && m_stripH > 0u)
