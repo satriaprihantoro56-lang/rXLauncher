@@ -82,14 +82,17 @@ namespace hl::gfx
         const bool isClutSized = (m_stripH <= 4u) ||
                                  (m_stripDbw < 256u && (m_stripW <= 16u || m_stripH <= 16u));
         const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
+        const bool isSubStripOfDbw = !isClutSized && m_stripDbw >= 256u &&
+                                     m_stripW >= 32u && m_stripH >= 32u &&
+                                     m_stripW < m_stripDbw;
         const bool isNextFrameStrip0 = u.complete && u.tiled && !isClutSized &&
                                        u.psm == m_stripPsm &&
                                        (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
                                        m_stripW < u.w && m_stripH <= u.h &&
                                        m_stripDbw >= 256u;
-        const bool canComposite = (bpp >= 16u) && !isClutSized;
+        const bool canComposite = (bpp >= 8u) && !isClutSized;
 
-        if ((isTileOffset || isNextFrameStrip0) && canComposite && m_stripW > 0u && m_stripH > 0u)
+        if ((isTileOffset || isSubStripOfDbw || isNextFrameStrip0) && canComposite && m_stripW > 0u && m_stripH > 0u)
         {
             const uint32_t reqW = std::max(m_stripDsax + m_stripW, (m_stripDbw > 0u ? m_stripDbw : m_stripW));
             const uint32_t reqH = m_stripDsay + m_stripH;

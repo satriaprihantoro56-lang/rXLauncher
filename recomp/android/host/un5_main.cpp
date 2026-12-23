@@ -261,10 +261,7 @@ namespace
                 setenv("HL_VBLANK_US", "16667", 0);
             // fps_mode == 30 leaves native PAL vblank (20000 us / 50 Hz).
         }
-        if (std::getenv("HL_GFX_DIV") == nullptr && g_settings.fpsMode >= 60)
-        {
-            setenv("HL_GFX_DIV", "1", 0);
-        }
+        // Keep HL_GFX_DIV native (PAL audio-safe; forcing 1 doubles CPU/GS load and causes crackling).
         std::fprintf(stderr, "un5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
                      std::getenv("HL_VBLANK_US") ? std::getenv("HL_VBLANK_US") : "(native)",
@@ -555,7 +552,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
     g_settings.fpsMode = (fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120) ? fpsMode : 60;
-    hl_game_set_divider(g_settings.fpsMode >= 60 ? 1 : 0);
+    hl_game_set_divider(0); // Keep native gfx divider for clean audio.
     applyVideo();
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)
