@@ -80,17 +80,18 @@ namespace hl::gfx
         const uint32_t bpp = bitsPerPixel(m_stripPsm);
         // Only composite genuine multi-tile/strip direct-color uploads (e.g. FMV 16x16 macroblocks or 128x256 strips into dbw >= 256).
         // NEVER widen or composite CLUT uploads (<= 4px tall, or small <= 16px uploads with dbw < 256 such as 16x16 CT32 palettes).
-        const bool isClutSized = (m_stripH <= 4u) ||
-                                 (m_stripDbw < 256u && (m_stripW <= 16u || m_stripH <= 16u));
         const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
+        const bool isClutSized = !isTileOffset &&
+                                 ((m_stripH <= 4u) ||
+                                  (m_stripDbw < 256u && m_stripW <= 16u && m_stripH <= 16u));
         const bool isSubStripOfDbw = !isClutSized && m_stripDbw >= 256u &&
                                      m_stripW >= 16u && m_stripH >= 16u &&
                                      (m_stripW < m_stripDbw || m_stripH <= 32u);
         static uint32_t s_fmvDiagLogged = 0;
-        const bool isLikelyFmv = isTileOffset ||
-                                 (m_need >= 8192u && !(m_stripW == 64u && m_stripH == 32u)) ||
-                                 (m_stripDbw >= 256u && m_stripW >= 16u && m_stripH >= 8u);
-        if (s_fmvDiagLogged < 20u && !isClutSized && isLikelyFmv)
+        const bool isDirectColor = (m_stripPsm <= 2u || m_stripPsm == 10u);
+        const bool isLikelyFmv = isTileOffset || (isDirectColor && (m_need >= 4096u || m_stripDbw >= 256u));
+        if (s_fmvDiagLogged < 24u && !isClutSized && isLikelyFmv &&
+            !(m_stripW == 64u && m_stripH == 32u && !isTileOffset))
         {
             ++s_fmvDiagLogged;
             std::fprintf(stderr, "[hlgs::tex] fmvStrip[%u]: dbw=%u w=%u h=%u dsax=%u dsay=%u dpsm=%u bytes=%zu tile=%d sub=%d next=%d prev=%ux%u(tiled=%d)\n",
@@ -103,7 +104,7 @@ namespace hl::gfx
                                        (m_stripDbw == 0u || u.dbw == m_stripDbw) &&
                                        (m_stripW < u.w || m_stripH < u.h) &&
                                        (m_stripW <= u.w && m_stripH <= u.h) &&
-                                       (m_stripDbw >= 256u || u.dbw >= 256u);
+                                       (m_stripDbw >= 64u || u.dbw >= 64u);
         const bool canComposite = (bpp >= 8u) && !isClutSized;
 
         if ((isTileOffset || isSubStripOfDbw || isNextFrameStrip0) && canComposite && m_stripW > 0u && m_stripH > 0u)

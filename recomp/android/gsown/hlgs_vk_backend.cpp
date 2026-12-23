@@ -3054,12 +3054,25 @@ namespace hlgs
             ++m_impl->statWhiteDraws;
             if (m_impl->frameCounter >= 1200u && m_impl->pendingDraws.size() >= 15u && m_impl->whiteTriLoggedCount < 16u)
             {
-                ++m_impl->whiteTriLoggedCount;
                 const float x1 = (m_verts.size() > 1) ? m_verts[1].x : 0.0f;
                 const float y1 = (m_verts.size() > 1) ? m_verts[1].y : 0.0f;
                 const float x2 = (m_verts.size() > 2) ? m_verts[2].x : 0.0f;
                 const float y2 = (m_verts.size() > 2) ? m_verts[2].y : 0.0f;
-                HLGS_VK_LOGI("whiteTri[%u]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
+                float minX = m_verts[0].x, maxX = m_verts[0].x;
+                float minY = m_verts[0].y, maxY = m_verts[0].y;
+                for (const auto &vv : m_verts)
+                {
+                    if (vv.x < minX) minX = vv.x;
+                    if (vv.x > maxX) maxX = vv.x;
+                    if (vv.y < minY) minY = vv.y;
+                    if (vv.y > maxY) maxY = vv.y;
+                }
+                const bool isFullFade = (m_verts.size() == 6u && minX <= 2.0f && minY <= 2.0f &&
+                                         maxX >= 508.0f && maxY >= 444.0f);
+                if (!isFullFade)
+                {
+                ++m_impl->whiteTriLoggedCount;
+                HLGS_VK_LOGI("whiteTri[%u][v14]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
                              m_impl->whiteTriLoggedCount - 1u, p.frame.fbp, static_cast<unsigned>(call.kind),
                              static_cast<unsigned>(m_verts.size()),
                              m_verts[0].r, m_verts[0].g, m_verts[0].b, m_verts[0].a,
@@ -3069,6 +3082,7 @@ namespace hlgs
                              static_cast<double>(m_verts[0].x), static_cast<double>(m_verts[0].y),
                              static_cast<double>(x1), static_cast<double>(y1),
                              static_cast<double>(x2), static_cast<double>(y2));
+                }
             }
             if (m_impl->whiteLoggedCount < 24u)
             {
