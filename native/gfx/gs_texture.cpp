@@ -88,14 +88,14 @@ namespace hl::gfx
                                      (m_stripW < m_stripDbw || m_stripH <= 32u);
         static uint32_t s_fmvDiagLogged = 0;
         const bool isLikelyFmv = isTileOffset ||
-                                 (m_stripDbw >= 256u && m_stripH <= 64u && m_stripW >= 16u) ||
-                                 (m_stripPsm <= 2u && m_stripW >= 128u && m_stripH <= 64u);
-        if (s_fmvDiagLogged < 16u && !isClutSized && isLikelyFmv)
+                                 (m_need >= 8192u && !(m_stripW == 64u && m_stripH == 32u)) ||
+                                 (m_stripDbw >= 256u && m_stripW >= 16u && m_stripH >= 8u);
+        if (s_fmvDiagLogged < 20u && !isClutSized && isLikelyFmv)
         {
             ++s_fmvDiagLogged;
-            std::fprintf(stderr, "[hlgs::tex] fmvStrip[%u]: dbw=%u w=%u h=%u dsax=%u dsay=%u dpsm=%u tile=%d sub=%d next=%d prev=%ux%u(tiled=%d)\n",
+            std::fprintf(stderr, "[hlgs::tex] fmvStrip[%u]: dbw=%u w=%u h=%u dsax=%u dsay=%u dpsm=%u bytes=%zu tile=%d sub=%d next=%d prev=%ux%u(tiled=%d)\n",
                          s_fmvDiagLogged - 1u, m_stripDbw, m_stripW, m_stripH, m_stripDsax, m_stripDsay, m_stripPsm,
-                         isTileOffset ? 1 : 0, isSubStripOfDbw ? 1 : 0,
+                         m_need, isTileOffset ? 1 : 0, isSubStripOfDbw ? 1 : 0,
                          (u.complete && u.tiled && u.psm == m_stripPsm) ? 1 : 0, u.w, u.h, u.tiled ? 1 : 0);
         }
         const bool isNextFrameStrip0 = u.complete && u.tiled && !isClutSized &&

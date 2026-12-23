@@ -3052,7 +3052,7 @@ namespace hlgs
         if (!p.key.tme && m_verts[0].r >= 240.0f && m_verts[0].g >= 240.0f && m_verts[0].b >= 240.0f)
         {
             ++m_impl->statWhiteDraws;
-            if (call.kind != DrawKind::Sprite && m_impl->whiteTriLoggedCount < 16u)
+            if (m_impl->frameCounter >= 1200u && m_impl->pendingDraws.size() >= 15u && m_impl->whiteTriLoggedCount < 16u)
             {
                 ++m_impl->whiteTriLoggedCount;
                 const float x1 = (m_verts.size() > 1) ? m_verts[1].x : 0.0f;
