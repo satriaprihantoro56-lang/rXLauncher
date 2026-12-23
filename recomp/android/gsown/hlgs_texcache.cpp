@@ -55,6 +55,12 @@ namespace hlgs
         // Upload yang belum lengkap ditolak oleh getOrDecode.
     }
 
+    void TextureCache::localToLocal(const Transfer &t)
+    {
+        if (m_tracker.copySlot(t.sbp, t.spsm, t.dbp, t.dpsm))
+            ++m_uploadSeq;
+    }
+
     void TextureCache::flush()
     {
         // TEXFLUSH only empties the GS's page buffer. Cache entries are keyed by content, so nothing goes stale here.

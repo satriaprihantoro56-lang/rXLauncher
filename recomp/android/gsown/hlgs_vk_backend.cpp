@@ -581,6 +581,11 @@ namespace hlgs
         uint64_t statEarlyDrop = 0;
         uint64_t statEarlyNoMask = 0;
         uint64_t statEarlyEmptyVerts = 0;
+        uint64_t statLocalToLocal = 0;
+        uint64_t statAfailTwoPass = 0;
+        uint64_t statWhiteDraws = 0;
+        uint32_t l2lLoggedCount = 0;
+        uint32_t whiteLoggedCount = 0;
         bool lastLoggedWideCam = false;
         bool hasLoggedWideCam = false;
 
@@ -1654,10 +1659,13 @@ namespace hlgs
                     mainFbp = fbpKeys[i];
                 }
             }
+            auto isAuxFbp = [](uint32_t fbp) -> bool {
+                return fbp == 384u || fbp == 448u || fbp == 480u || fbp == 488u;
+            };
             // Always anchor mainFbp to fbp=0 whenever it has scene draws so auxiliary
             // offscreen buffers (384/448/480/488) can never hijack the visible screen
             // during heavy shadow/bloom or Battle Start / Ultimate Jutsu spikes.
-            if (fbp0Draws >= 4 || (fbp0Draws >= 1 && (mainFbp == 384 || mainFbp == 448 || mainFbp == 480 || mainFbp == 488)))
+            if (fbp0Draws >= 4 || (fbp0Draws >= 1 && isAuxFbp(mainFbp)))
             {
                 mainFbp = 0;
                 mainFbpDraws = fbp0Draws;
@@ -1666,7 +1674,7 @@ namespace hlgs
             // without a 50% share gate (which previously let 256x256 fbp=448/480 clear quads
             // leak onto the top-left of the swapchain during Ultimate Jutsu spikes).
             // FMV frames (draw=[112:1,0:1]) stay untouched because mainFbpDraws < 4.
-            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4);
+            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4 || isAuxFbp(mainFbp));
             auto isTargetFbp = [&](uint32_t fbp) -> bool {
                 return fbp == mainFbp;
             };
@@ -1907,10 +1915,11 @@ namespace hlgs
                     // FbOnly (1): write color always (no Z write), then write Z only where alpha passes.
                     // ZbOnly (2): write color only where alpha passes (no Z write), then write Z always.
                     // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
-                    // Menus/transitions reach ~161 (Battle Settings) to ~180 (START BATTLE) draws; Fight is ~700-1000.
-                    const bool exactTwoPassAfail = (pendingDraws.size() <= 300);
-                    if (exactTwoPassAfail && d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
+                    // Always use exact hardware PS2 GS 2-pass AFAIL semantics across all draw counts
+                    // so high-draw scenes (Linked Cut-in, Ultimate Jutsu, battle) never drop color or Z updates.
+                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
                     {
+                        ++statAfailTwoPass;
                         const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;
                         const bool hasRgba = hasRgb || d.key.maskA;
                         VkPushConstants pcNoAt = pcBase;
@@ -1968,18 +1977,7 @@ namespace hlgs
                     }
                     else
                     {
-                        if (d.key.alphaTestEnable && (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly || d.key.alphaFail == hl::gfx::AlphaFail::RgbOnly))
-                        {
-                            PipelineKey kFast = d.key;
-                            kFast.alphaTestEnable = false;
-                            VkPushConstants pcNoAt = pcBase;
-                            pcNoAt.flags &= ~(1u << 4);
-                            emitPass(kFast, pcNoAt);
-                        }
-                        else
-                        {
-                            emitPass(d.key, pcBase);
-                        }
+                        emitPass(d.key, pcBase);
                     }
                 }
                 flushRun();
@@ -2094,7 +2092,7 @@ namespace hlgs
                 char drawBuf[96] = {};
                 for (uint32_t i = 0, n = 0; i < fbpUnique && n < 80; ++i)
                     n += std::snprintf(drawBuf + n, sizeof(drawBuf) - n, "%s%u:%u", i ? "," : "", fbpKeys[i], fbpCounts[i]);
-                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f [rt=%llu bad=%llu nup=%llu inc=%llu clut=%llu], main=%u, disp=[%s], draw=[%s]), "
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f [rt=%llu bad=%llu nup=%llu inc=%llu clut=%llu], afail2p=%.0f, l2l=%llu, white=%llu, main=%u, disp=[%s], draw=[%s]), "
                                      "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
                              statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statSkippedMissingTex / 300.0,
                              static_cast<unsigned long long>(statTexMissRt),
@@ -2102,10 +2100,14 @@ namespace hlgs
                              static_cast<unsigned long long>(statTexMissNotUp),
                              static_cast<unsigned long long>(statTexMissIncomp),
                              static_cast<unsigned long long>(statTexMissNoClut),
+                             statAfailTwoPass / 300.0,
+                             static_cast<unsigned long long>(statLocalToLocal),
+                             static_cast<unsigned long long>(statWhiteDraws),
                              mainFbp, dispBuf, drawBuf, statUploads / 300.0,
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
                 statDraws = statSkippedOffscreen = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                statAfailTwoPass = statLocalToLocal = statWhiteDraws = 0;
                 if (pendingDraws.size() <= 150)
                 {
                     uint32_t nTex = 0, nAt = 0, nAfail = 0, nBlend = 0, nZtest = 0, nZwrite = 0;
@@ -2543,6 +2545,24 @@ namespace hlgs
         m_impl->logicalW = targetW;
         m_impl->logicalH = targetH;
         const bool isBlackSolid = !p.key.tme && m_verts[0].r < 1.0f && m_verts[0].g < 1.0f && m_verts[0].b < 1.0f;
+        if (!p.key.tme && m_verts[0].r >= 240.0f && m_verts[0].g >= 240.0f && m_verts[0].b >= 240.0f)
+        {
+            ++m_impl->statWhiteDraws;
+            if (m_impl->whiteLoggedCount < 24u)
+            {
+                ++m_impl->whiteLoggedCount;
+                HLGS_VK_LOGI("whiteDraw: fbp=%u zbp=%u kind=%u verts=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d op=%u src=%u dst=%u at=%d afail=%u zop=%u zw=%d sc=(%d,%d)-(%d,%d) mask=%d%d%d%d",
+                             p.frame.fbp, p.zbuf.zbp, static_cast<unsigned>(call.kind),
+                             static_cast<unsigned>(m_verts.size()),
+                             m_verts[0].r, m_verts[0].g, m_verts[0].b, m_verts[0].a,
+                             p.key.blendEnable ? 1 : 0, static_cast<unsigned>(p.key.blendOp),
+                             static_cast<unsigned>(p.key.blendSrc), static_cast<unsigned>(p.key.blendDst),
+                             p.key.alphaTestEnable ? 1 : 0, static_cast<unsigned>(p.key.alphaFail),
+                             static_cast<unsigned>(p.key.depthOp), p.key.depthWrite ? 1 : 0,
+                             p.scissor.x0, p.scissor.y0, p.scissor.x1, p.scissor.y1,
+                             p.key.maskR ? 1 : 0, p.key.maskG ? 1 : 0, p.key.maskB ? 1 : 0, p.key.maskA ? 1 : 0);
+            }
+        }
         if (!isBlackSolid && (p.scissor.x1 + 1) > m_impl->maxDrawnX)
             m_impl->maxDrawnX = p.scissor.x1 + 1;
         if (!isBlackSolid && (p.scissor.y1 + 1) > m_impl->maxDrawnY)
@@ -2626,7 +2646,23 @@ namespace hlgs
     void VkBackend::beginUpload(const Transfer &t) { m_tex.beginUpload(t); }
     void VkBackend::upload(const uint8_t *data, uint32_t size) { m_tex.upload(data, size); }
     void VkBackend::endUpload() { m_tex.endUpload(); }
-    void VkBackend::localToLocal(const Transfer &) {}
+    void VkBackend::localToLocal(const Transfer &t)
+    {
+        m_tex.localToLocal(t);
+        if (m_impl)
+        {
+            std::lock_guard<std::mutex> lk(m_impl->stateMtx);
+            m_impl->lastDecodedTex = nullptr;
+            m_impl->lastDrawUploadSeq = 0;
+            ++m_impl->statLocalToLocal;
+            if (m_impl->l2lLoggedCount < 24u)
+            {
+                ++m_impl->l2lLoggedCount;
+                HLGS_VK_LOGI("localToLocal: sbp=%u(psm=%u) -> dbp=%u(psm=%u) size=%ux%u",
+                             t.sbp, t.spsm, t.dbp, t.dpsm, t.rrw, t.rrh);
+            }
+        }
+    }
     void VkBackend::beginDownload(const Transfer &) {}
     uint32_t VkBackend::download(uint8_t *, uint32_t) { return 0; }
     void VkBackend::textureFlush() { m_tex.flush(); if (m_impl) { std::lock_guard<std::mutex> lk(m_impl->stateMtx); m_impl->lastDecodedTex = nullptr; m_impl->lastDrawUploadSeq = 0; } }

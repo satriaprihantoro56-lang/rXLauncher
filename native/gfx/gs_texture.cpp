@@ -189,6 +189,22 @@ namespace hl::gfx
         return it == m_slots[cls].end() ? nullptr : &it->second;
     }
 
+    bool UploadTracker::copySlot(uint32_t sbp, uint32_t spsm, uint32_t dbp, uint32_t dpsm)
+    {
+        const int scls = psmClass(spsm);
+        const int dcls = psmClass(dpsm);
+        if (scls < 0 || dcls < 0 || scls != dcls)
+            return false;
+        const auto it = m_slots[scls].find(sbp);
+        if (it == m_slots[scls].end() || !it->second.complete || it->second.bytes.empty())
+            return false;
+        if (sbp == dbp)
+            return true;
+        Upload dst = it->second;
+        m_slots[dcls][dbp] = std::move(dst);
+        return true;
+    }
+
     namespace
     {
         // alpha of a 16 bit or 24 bit pixel (TEXA): AEM makes a black pixel transparent

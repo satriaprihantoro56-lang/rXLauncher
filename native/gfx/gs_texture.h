@@ -45,6 +45,8 @@ namespace hl::gfx
         // Image data (as many bytes as came). True when it completed the upload.
         bool receive(const uint8_t *data, size_t size);
         const Upload *find(int cls, uint32_t dbp) const;
+        // TRXDIR = 2 (local to local): copy an uploaded slot from sbp to dbp so VRAM copies resolve.
+        bool copySlot(uint32_t sbp, uint32_t spsm, uint32_t dbp, uint32_t dpsm);
         const Upload *current() const { return m_current; }
 
     private:

@@ -28,6 +28,7 @@ namespace hlgs
         void beginUpload(const Transfer &t);
         void upload(const uint8_t *data, uint32_t size);
         void endUpload();
+        void localToLocal(const Transfer &t);
         void flush(); // TEXFLUSH
 
         // Menandai FBP pernah dipakai sebagai render target (untuk mengenali RT-as-texture di backend GPU).
