@@ -105,31 +105,37 @@ namespace hl::gfx
         void decodeDirect(const Upload &u, uint32_t psm, int w, int h, const Texa &texa, uint8_t *out)
         {
             const uint8_t *from = u.bytes.data();
-            for (int y = 0; y < h; ++y)
+            const int copyW = (static_cast<uint32_t>(w) < u.w) ? w : static_cast<int>(u.w);
+            const int copyH = (static_cast<uint32_t>(h) < u.h) ? h : static_cast<int>(u.h);
+            const size_t bpp = (psm == kPsmCt32) ? 4u : ((psm == kPsmCt24) ? 3u : 2u);
+            const size_t totalBytes = u.bytes.size();
+            for (int y = 0; y < copyH; ++y)
             {
-                for (int x = 0; x < w; ++x)
+                uint8_t *rowOut = out + static_cast<size_t>(y) * w * 4u;
+                for (int x = 0; x < copyW; ++x)
                 {
                     const size_t n = static_cast<size_t>(y) * u.w + x;
+                    if ((n + 1u) * bpp > totalBytes) break;
                     if (psm == kPsmCt32)
                     {
-                        std::memcpy(out, from + n * 4, 4); // R, G, B, A as the GS holds them
+                        std::memcpy(rowOut, from + n * 4u, 4); // R, G, B, A as the GS holds them
                     }
                     else if (psm == kPsmCt24)
                     {
-                        out[0] = from[n * 3];
-                        out[1] = from[n * 3 + 1];
-                        out[2] = from[n * 3 + 2];
-                        out[3] = alphaFor(false, static_cast<uint32_t>(out[0]) | (static_cast<uint32_t>(out[1]) << 8) | (static_cast<uint32_t>(out[2]) << 16), texa);
+                        rowOut[0] = from[n * 3u];
+                        rowOut[1] = from[n * 3u + 1u];
+                        rowOut[2] = from[n * 3u + 2u];
+                        rowOut[3] = alphaFor(false, static_cast<uint32_t>(rowOut[0]) | (static_cast<uint32_t>(rowOut[1]) << 8) | (static_cast<uint32_t>(rowOut[2]) << 16), texa);
                     }
                     else
                     {
-                        const uint16_t v = static_cast<uint16_t>(from[n * 2] | (from[n * 2 + 1] << 8));
-                        out[0] = static_cast<uint8_t>((v & 31u) << 3);
-                        out[1] = static_cast<uint8_t>(((v >> 5) & 31u) << 3);
-                        out[2] = static_cast<uint8_t>(((v >> 10) & 31u) << 3);
-                        out[3] = alphaFor((v >> 15) & 1u, v & 0x7FFFu, texa);
+                        const uint16_t v = static_cast<uint16_t>(from[n * 2u] | (from[n * 2u + 1u] << 8));
+                        rowOut[0] = static_cast<uint8_t>((v & 31u) << 3);
+                        rowOut[1] = static_cast<uint8_t>(((v >> 5) & 31u) << 3);
+                        rowOut[2] = static_cast<uint8_t>(((v >> 10) & 31u) << 3);
+                        rowOut[3] = alphaFor((v >> 15) & 1u, v & 0x7FFFu, texa);
                     }
-                    out += 4;
+                    rowOut += 4;
                 }
             }
         }
@@ -156,28 +162,39 @@ namespace hl::gfx
             };
             uint32_t *to = reinterpret_cast<uint32_t *>(out);
             const uint8_t *from = tex.bytes.data();
+            const int copyW = (static_cast<uint32_t>(w) < tex.w) ? w : static_cast<int>(tex.w);
+            const int copyH = (static_cast<uint32_t>(h) < tex.h) ? h : static_cast<int>(tex.h);
+            const size_t totalBytes = tex.bytes.size();
             if (psm == kPsmT8 || psm == kPsmT8H)
             {
                 uint32_t map[256];
                 for (uint32_t i = 0; i < 256u; ++i)
                     map[i] = entry((i & 0xE7u) | ((i & 8u) << 1) | ((i & 16u) >> 1));
-                for (int y = 0; y < h; ++y)
+                for (int y = 0; y < copyH; ++y)
                 {
-                    const uint8_t *row = from + static_cast<size_t>(y) * tex.w;
-                    for (int x = 0; x < w; ++x)
-                        *to++ = map[row[x]];
+                    const size_t rowBase = static_cast<size_t>(y) * tex.w;
+                    uint32_t *rowOut = to + static_cast<size_t>(y) * w;
+                    for (int x = 0; x < copyW; ++x)
+                    {
+                        if (rowBase + x >= totalBytes) break;
+                        rowOut[x] = map[from[rowBase + x]];
+                    }
                 }
             }
             else
             {
                 const uint32_t base = csa * 16u;
-                for (int y = 0; y < h; ++y)
-                    for (int x = 0; x < w; ++x)
+                for (int y = 0; y < copyH; ++y)
+                {
+                    uint32_t *rowOut = to + static_cast<size_t>(y) * w;
+                    for (int x = 0; x < copyW; ++x)
                     {
                         const size_t n = static_cast<size_t>(y) * tex.w + x;
+                        if ((n >> 1) >= totalBytes) break;
                         const uint8_t b = from[n >> 1];
-                        *to++ = entry(base + ((n & 1u) ? (b >> 4) : (b & 15u)));
+                        rowOut[x] = entry(base + ((n & 1u) ? (b >> 4) : (b & 15u)));
                     }
+                }
             }
         }
     } // namespace
@@ -193,7 +210,7 @@ namespace hl::gfx
         const Upload *tex = uploads.find(cls, tbp);
         if (!tex)
             return TexResult::NotUploaded;
-        if (!tex->complete || tex->trxpos != 0u || tex->w < static_cast<uint32_t>(w) || tex->h < static_cast<uint32_t>(h))
+        if (!tex->complete || tex->w == 0u || tex->h == 0u || tex->bytes.empty())
             return TexResult::Incomplete;
         const bool indexed = cls >= 1 && cls <= 5;
         out.w = w;

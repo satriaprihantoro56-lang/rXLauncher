@@ -11,7 +11,6 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 #include "hlgs_regs.h"
 #if defined(HLGS_HAS_VULKAN) && __has_include("hlgs_shaders_spv.h")
@@ -579,19 +578,9 @@ namespace hlgs
         uint64_t statTexMissNotUp = 0;
         uint64_t statTexMissIncomp = 0;
         uint64_t statTexMissNoClut = 0;
-        std::unordered_set<uint64_t> loggedTexMissKeys;
         bool lastLoggedWideCam = false;
         bool hasLoggedWideCam = false;
-        // Direct-VRAM FMV frame capture (for IPU/MPEG intro & loading cutscenes uploaded via BITBLTBUF->HWREG)
-        bool fmvActive = false;
-        bool fmvReady = false;
-        bool fmvLogged = false;
-        Transfer fmvTransfer{};
-        std::vector<uint8_t> fmvBuf;
-        std::vector<uint8_t> fmvRgba;
-        int32_t fmvW = 0;
-        int32_t fmvH = 0;
-        uint64_t fmvGen = 0;
+
         uint32_t seenDrawFbps[4] = {};
         uint32_t seenDrawFbpCount = 0;
         uint64_t lastDrawTex0 = 0;
@@ -1556,91 +1545,8 @@ namespace hlgs
             pendingUploadByKey.clear();
         }
 
-        void queueFmvQuadIfReady()
-        {
-            if (!pendingDraws.empty())
-            {
-                fmvReady = false;
-                return;
-            }
-            if (!fmvReady || fmvW <= 0 || fmvH <= 0 || fmvRgba.empty())
-                return;
-            fmvReady = false;
-            constexpr uint64_t kFmvTexKey = 0x464D565F54455831ull;
-            const size_t offset = pendingTexBytes.size();
-            const size_t sz = fmvRgba.size();
-            pendingTexBytes.insert(pendingTexBytes.end(), fmvRgba.begin(), fmvRgba.end());
-
-            PendingTexUpload up{};
-            up.keyHash = kFmvTexKey;
-            up.generation = fmvGen;
-            up.w = fmvW;
-            up.h = fmvH;
-            up.bilinear = true;
-            up.dataOffset = offset;
-            up.dataSize = sz;
-            pendingUploads.push_back(up);
-
-            PipelineKey k{};
-            k.kind = DrawKind::Triangle;
-            k.tme = true;
-            k.tcc = false;
-            k.fge = false;
-            k.fst = false;
-            k.tfx = TexFunc::Decal;
-            k.alphaTestEnable = false;
-            k.blendEnable = false;
-            k.depthOp = hl::gfx::CompareOp::Always;
-            k.depthWrite = false;
-            k.maskR = k.maskG = k.maskB = k.maskA = true;
-            k.dstHasAlpha = true;
-
-            PendingDraw d{};
-            d.key = k;
-            d.pc.invTargetSize[0] = 1.0f / 512.0f;
-            d.pc.invTargetSize[1] = 1.0f / 448.0f;
-            d.pc.flags = 1u; // tme
-            d.pc.tfx = static_cast<uint32_t>(TexFunc::Decal);
-            d.firstVertex = static_cast<uint32_t>(pendingVerts.size());
-            d.vertexCount = 6u;
-            d.texKey = kFmvTexKey;
-            d.texGen = fmvGen;
-            d.texW = fmvW;
-            d.texH = fmvH;
-            d.texBilinear = true;
-            d.scissorX0 = 0;
-            d.scissorY0 = 0;
-            d.scissorX1 = 511;
-            d.scissorY1 = 447;
-            d.fbp = 0;
-            d.textured = true;
-
-            auto makeV = [](float x, float y, float s, float t) -> GpuVertex {
-                GpuVertex v{};
-                v.x = x; v.y = y; v.z = 0.0f;
-                v.r = 128.0f; v.g = 128.0f; v.b = 128.0f; v.a = 128.0f;
-                v.s = s; v.t = t; v.q = 1.0f; v.fog = 0.0f;
-                return v;
-            };
-            pendingVerts.push_back(makeV(0.0f, 0.0f, 0.0f, 0.0f));
-            pendingVerts.push_back(makeV(512.0f, 0.0f, 1.0f, 0.0f));
-            pendingVerts.push_back(makeV(512.0f, 448.0f, 1.0f, 1.0f));
-            pendingVerts.push_back(makeV(0.0f, 0.0f, 0.0f, 0.0f));
-            pendingVerts.push_back(makeV(512.0f, 448.0f, 1.0f, 1.0f));
-            pendingVerts.push_back(makeV(0.0f, 448.0f, 0.0f, 1.0f));
-            pendingDraws.push_back(d);
-
-            if (!fmvLogged)
-            {
-                fmvLogged = true;
-                HLGS_VK_LOGI("FMV direct-VRAM frame queued (%dx%d, dbp=%u, dpsm=%u)",
-                             fmvW, fmvH, fmvTransfer.dbp, fmvTransfer.dpsm);
-            }
-        }
-
         void flushAndPresent()
         {
-            queueFmvQuadIfReady();
             if (pendingDraws.empty() && presentedFrames > 0)
             {
                 // Avoid clearing to black and flashing an empty frame between game ticks.
@@ -1809,9 +1715,8 @@ namespace hlgs
             const float sw = static_cast<float>(swapExtent.width);
             const float sh = static_cast<float>(swapExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
+            // Fill full screen when aspect_milli is wide/full (no forced 4:3 black bars on menus).
             float effAspect = aspectRatio;
-            if (!wideCam.load(std::memory_order_relaxed) && (effAspect > 1.34f || effAspect <= 0.1f))
-                effAspect = 4.0f / 3.0f;
             if (effAspect > 0.1f && sh > 1.0f)
             {
                 const float screenAsp = sw / sh;
@@ -2517,10 +2422,6 @@ namespace hlgs
                 if (!tex)
                 {
                     const uint32_t tbp = static_cast<uint32_t>(p.rawTex0 & 0x3FFFu);
-                    const uint32_t psm = static_cast<uint32_t>((p.rawTex0 >> 20) & 63u);
-                    const uint32_t cbp = static_cast<uint32_t>((p.rawTex0 >> 37) & 0x3FFFu);
-                    const uint32_t cpsm = static_cast<uint32_t>((p.rawTex0 >> 51) & 15u);
-                    const uint32_t csm = static_cast<uint32_t>((p.rawTex0 >> 55) & 1u);
                     const bool isRt = m_tex.isRenderTarget(tbp);
                     if (isRt) ++m_impl->statTexMissRt;
                     switch (st)
@@ -2531,17 +2432,7 @@ namespace hlgs
                     case hl::gfx::TexResult::NoClut: ++m_impl->statTexMissNoClut; break;
                     default: break;
                     }
-                    if (m_impl->loggedTexMissKeys.size() < 24u)
-                    {
-                        const uint64_t missKey = (static_cast<uint64_t>(d.fbp) << 40) ^ (static_cast<uint64_t>(tbp) << 20) ^
-                                                 (static_cast<uint64_t>(psm) << 12) ^ (static_cast<uint64_t>(cpsm) << 4) ^
-                                                 static_cast<uint64_t>(st);
-                        if (m_impl->loggedTexMissKeys.insert(missKey).second)
-                        {
-                            HLGS_VK_LOGI("texMiss: fbp=%u tbp=%u psm=%u cbp=%u cpsm=%u csm=%u isRt=%d status=%s",
-                                         d.fbp, tbp, psm, cbp, cpsm, csm, isRt ? 1 : 0, hl::gfx::texResultName(st));
-                        }
-                    }
+
                 }
                 m_impl->lastDrawUploadSeq = upSeq;
                 m_impl->lastDrawTex0 = p.rawTex0;
@@ -2589,88 +2480,9 @@ namespace hlgs
         m_impl->pendingDraws.push_back(d);
     }
 
-    void VkBackend::beginUpload(const Transfer &t)
-    {
-        m_tex.beginUpload(t);
-        if (!m_impl) return;
-        const bool isDirectColor = (t.dpsm == 0u || t.dpsm == 1u || t.dpsm == 2u || t.dpsm == 10u);
-        const bool isFrameSized = (t.rrw >= 256u && t.rrw <= 1024u && t.rrh >= 192u && t.rrh <= 640u);
-        if (isDirectColor && isFrameSized)
-        {
-            std::lock_guard<std::mutex> lk(m_impl->stateMtx);
-            m_impl->fmvActive = true;
-            m_impl->fmvTransfer = t;
-            m_impl->fmvBuf.clear();
-        }
-        else
-        {
-            std::lock_guard<std::mutex> lk(m_impl->stateMtx);
-            m_impl->fmvActive = false;
-        }
-    }
-
-    void VkBackend::upload(const uint8_t *data, uint32_t size)
-    {
-        m_tex.upload(data, size);
-        if (!m_impl || !data || size == 0) return;
-        std::lock_guard<std::mutex> lk(m_impl->stateMtx);
-        if (m_impl->fmvActive && m_impl->fmvBuf.size() + size <= 4u * 1024u * 1024u)
-            m_impl->fmvBuf.insert(m_impl->fmvBuf.end(), data, data + size);
-    }
-
-    void VkBackend::endUpload()
-    {
-        m_tex.endUpload();
-        if (!m_impl) return;
-        std::lock_guard<std::mutex> lk(m_impl->stateMtx);
-        if (!m_impl->fmvActive) return;
-        m_impl->fmvActive = false;
-        const Transfer &t = m_impl->fmvTransfer;
-        const int32_t w = static_cast<int32_t>(t.rrw);
-        const int32_t h = static_cast<int32_t>(t.rrh);
-        const size_t pixels = static_cast<size_t>(w) * static_cast<size_t>(h);
-        const size_t bpp = (t.dpsm == 0u) ? 4u : ((t.dpsm == 1u) ? 3u : 2u);
-        if (m_impl->fmvBuf.size() < pixels * bpp) return;
-
-        m_impl->fmvRgba.resize(pixels * 4u);
-        const uint8_t *s = m_impl->fmvBuf.data();
-        uint8_t *d = m_impl->fmvRgba.data();
-        if (t.dpsm == 0u) // CT32
-        {
-            for (size_t i = 0; i < pixels; ++i)
-            {
-                d[i * 4u + 0u] = s[i * 4u + 0u];
-                d[i * 4u + 1u] = s[i * 4u + 1u];
-                d[i * 4u + 2u] = s[i * 4u + 2u];
-                d[i * 4u + 3u] = 0x80u;
-            }
-        }
-        else if (t.dpsm == 1u) // CT24
-        {
-            for (size_t i = 0; i < pixels; ++i)
-            {
-                d[i * 4u + 0u] = s[i * 3u + 0u];
-                d[i * 4u + 1u] = s[i * 3u + 1u];
-                d[i * 4u + 2u] = s[i * 3u + 2u];
-                d[i * 4u + 3u] = 0x80u;
-            }
-        }
-        else // CT16 / CT16S
-        {
-            for (size_t i = 0; i < pixels; ++i)
-            {
-                const uint16_t v = static_cast<uint16_t>(s[i * 2u] | (s[i * 2u + 1u] << 8));
-                d[i * 4u + 0u] = static_cast<uint8_t>((v & 31u) << 3);
-                d[i * 4u + 1u] = static_cast<uint8_t>(((v >> 5) & 31u) << 3);
-                d[i * 4u + 2u] = static_cast<uint8_t>(((v >> 10) & 31u) << 3);
-                d[i * 4u + 3u] = 0x80u;
-            }
-        }
-        m_impl->fmvW = w;
-        m_impl->fmvH = h;
-        ++m_impl->fmvGen;
-        m_impl->fmvReady = true;
-    }
+    void VkBackend::beginUpload(const Transfer &t) { m_tex.beginUpload(t); }
+    void VkBackend::upload(const uint8_t *data, uint32_t size) { m_tex.upload(data, size); }
+    void VkBackend::endUpload() { m_tex.endUpload(); }
     void VkBackend::localToLocal(const Transfer &) {}
     void VkBackend::beginDownload(const Transfer &) {}
     uint32_t VkBackend::download(uint8_t *, uint32_t) { return 0; }
