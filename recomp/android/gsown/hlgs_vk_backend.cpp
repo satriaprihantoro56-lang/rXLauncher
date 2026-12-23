@@ -1917,7 +1917,7 @@ namespace hlgs
                     // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
                     // Always use exact hardware PS2 GS 2-pass AFAIL semantics across all draw counts
                     // so high-draw scenes (Linked Cut-in, Ultimate Jutsu, battle) never drop color or Z updates.
-                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep)
+                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && pendingDraws.size() <= 300)
                     {
                         ++statAfailTwoPass;
                         const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;
@@ -2125,6 +2125,24 @@ namespace hlgs
                                  static_cast<unsigned long long>(statEarlyDrop),
                                  static_cast<unsigned long long>(statEarlyNoMask),
                                  static_cast<unsigned long long>(statEarlyEmptyVerts));
+                    if (pendingDraws.size() >= 30 && pendingDraws.size() <= 140)
+                    {
+                        uint32_t logged = 0;
+                        for (size_t mi = 0; mi < pendingDraws.size() && logged < 12; ++mi)
+                        {
+                            const auto &md = pendingDraws[mi];
+                            if (md.key.tme && md.key.depthTest && md.key.depthWrite)
+                            {
+                                HLGS_VK_LOGI("menu3D[%zu]: fbp=%u tex=%llu at=%d afail=%u blend=%d zop=%u zw=%d sc=(%d,%d)-(%d,%d) v=%u",
+                                             mi, md.fbp, static_cast<unsigned long long>(md.texKey),
+                                             md.key.alphaTestEnable ? 1 : 0, static_cast<unsigned>(md.key.alphaFail),
+                                             md.key.blendEnable ? 1 : 0, static_cast<unsigned>(md.key.depthOp),
+                                             md.key.depthWrite ? 1 : 0, md.scissorX0, md.scissorY0, md.scissorX1, md.scissorY1,
+                                             md.vertexCount);
+                                ++logged;
+                            }
+                        }
+                    }
                     statEarlyDrop = statEarlyNoMask = statEarlyEmptyVerts = 0;
                 }
                 statTexMissRt = statTexMissBadFmt = statTexMissNotUp = statTexMissIncomp = statTexMissNoClut = 0;
