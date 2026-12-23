@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "gfx/gs_texture.h"
 
 #include <algorithm>
@@ -83,8 +84,17 @@ namespace hl::gfx
                                  (m_stripDbw < 256u && (m_stripW <= 16u || m_stripH <= 16u));
         const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
         const bool isSubStripOfDbw = !isClutSized && m_stripDbw >= 256u &&
-                                     m_stripW >= 32u && m_stripH >= 32u &&
-                                     m_stripW < m_stripDbw;
+                                     m_stripW >= 16u && m_stripH >= 16u &&
+                                     (m_stripW < m_stripDbw || m_stripH <= 32u);
+        static uint32_t s_fmvDiagLogged = 0;
+        if (s_fmvDiagLogged < 16u && !isClutSized && (m_stripDbw >= 256u || isTileOffset))
+        {
+            ++s_fmvDiagLogged;
+            std::fprintf(stderr, "[hlgs::tex] fmvStrip[%u]: dbw=%u w=%u h=%u dsax=%u dsay=%u dpsm=%u tile=%d sub=%d next=%d prev=%ux%u(tiled=%d)\n",
+                         s_fmvDiagLogged - 1u, m_stripDbw, m_stripW, m_stripH, m_stripDsax, m_stripDsay, m_stripPsm,
+                         isTileOffset ? 1 : 0, isSubStripOfDbw ? 1 : 0,
+                         (u.complete && u.tiled && u.psm == m_stripPsm) ? 1 : 0, u.w, u.h, u.tiled ? 1 : 0);
+        }
         const bool isNextFrameStrip0 = u.complete && u.tiled && !isClutSized &&
                                        u.psm == m_stripPsm &&
                                        (m_stripDbw == 0u || u.dbw == m_stripDbw) &&

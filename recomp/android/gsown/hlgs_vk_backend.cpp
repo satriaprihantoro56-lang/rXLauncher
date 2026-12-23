@@ -68,7 +68,8 @@ namespace hlgs
         constexpr VkDeviceSize kInitialVbBytes = 4u * 1024u * 1024u;      // 4 MB per frame slot
         constexpr VkDeviceSize kInitialStagingBytes = 8u * 1024u * 1024u; // 8 MB texture staging
         constexpr uint32_t kMaxGpuTextures = 512u;
-        constexpr uint32_t kMaxDescriptorSets = 2u * kMaxGpuTextures + 2u; // (two per texture, and the white one)
+        constexpr uint32_t kMaxOffscreenRTs = 8u;
+        constexpr uint32_t kMaxDescriptorSets = 2u * kMaxGpuTextures + 2u * kMaxOffscreenRTs + 2u; // textures + offscreen RTs + white
 
         VkBlendFactor toVkBlendFactor(hl::gfx::BlendFactor f)
         {
@@ -151,6 +152,7 @@ namespace hlgs
             int32_t scissorY1 = 512;
             uint32_t texUploadIdx = UINT32_MAX; // index into pendingUploads if new/updated
             uint32_t fbp = 0;
+            uint32_t tbp = UINT32_MAX;
             bool textured = false;
         };
 
@@ -175,6 +177,21 @@ namespace hlgs
             int32_t w = 0;
             int32_t h = 0;
             uint64_t generation = 0;
+            uint64_t lastUsedFrame = 0;
+        };
+
+        struct OffscreenRT
+        {
+            VkImage image = VK_NULL_HANDLE;
+            VkDeviceMemory memory = VK_NULL_HANDLE;
+            VkImageView view = VK_NULL_HANDLE;
+            VkFramebuffer fb = VK_NULL_HANDLE;
+            VkDescriptorSet descNearest = VK_NULL_HANDLE;
+            VkDescriptorSet descLinear = VK_NULL_HANDLE;
+            uint32_t fbp = 0;
+            int32_t w = 512;
+            int32_t h = 448;
+            bool valid = false;
             uint64_t lastUsedFrame = 0;
         };
 
@@ -544,6 +561,12 @@ namespace hlgs
         GpuTex whiteTex{};
         std::unordered_map<uint64_t, GpuTex> gpuTextures;
 
+        VkRenderPass offscreenRenderPass = VK_NULL_HANDLE;
+        VkImage offscreenDepthImage = VK_NULL_HANDLE;
+        VkDeviceMemory offscreenDepthMemory = VK_NULL_HANDLE;
+        VkImageView offscreenDepthView = VK_NULL_HANDLE;
+        std::unordered_map<uint32_t, OffscreenRT> offscreenRTs;
+
         // Per-frame CPU batch queues (TBDR-friendly: all uploads before one render pass)
         std::vector<GpuVertex> pendingVerts;
         std::vector<PendingDraw> pendingDraws;
@@ -572,6 +595,8 @@ namespace hlgs
         uint32_t seenDisplayFbps[4] = {};
         uint32_t seenDisplayFbpCount = 0;
         uint64_t statSkippedOffscreen = 0;
+        uint64_t statOffscreenRtDraws = 0;
+        uint64_t statOffscreenRtSampled = 0;
         uint64_t statSkippedMissingTex = 0;
         uint64_t statTexMissRt = 0;
         uint64_t statTexMissBadFmt = 0;
@@ -772,6 +797,241 @@ namespace hlgs
                 destroyGpuTex(kv.second);
             gpuTextures.clear();
             destroyGpuTex(whiteTex);
+        }
+
+        void destroyOffscreenRT(OffscreenRT &rt)
+        {
+            if (device == VK_NULL_HANDLE) return;
+            if (rt.fb) { vk.vkDestroyFramebuffer(device, rt.fb, nullptr); rt.fb = VK_NULL_HANDLE; }
+            if (descPool)
+            {
+                if (rt.descNearest) { vk.vkFreeDescriptorSets(device, descPool, 1, &rt.descNearest); rt.descNearest = VK_NULL_HANDLE; }
+                if (rt.descLinear) { vk.vkFreeDescriptorSets(device, descPool, 1, &rt.descLinear); rt.descLinear = VK_NULL_HANDLE; }
+            }
+            if (rt.view) { vk.vkDestroyImageView(device, rt.view, nullptr); rt.view = VK_NULL_HANDLE; }
+            if (rt.image) { vk.vkDestroyImage(device, rt.image, nullptr); rt.image = VK_NULL_HANDLE; }
+            if (rt.memory) { vk.vkFreeMemory(device, rt.memory, nullptr); rt.memory = VK_NULL_HANDLE; }
+            rt.valid = false;
+        }
+
+        void destroyOffscreenResources()
+        {
+            if (device == VK_NULL_HANDLE) return;
+            for (auto &kv : offscreenRTs)
+                destroyOffscreenRT(kv.second);
+            offscreenRTs.clear();
+            if (offscreenDepthView) { vk.vkDestroyImageView(device, offscreenDepthView, nullptr); offscreenDepthView = VK_NULL_HANDLE; }
+            if (offscreenDepthImage) { vk.vkDestroyImage(device, offscreenDepthImage, nullptr); offscreenDepthImage = VK_NULL_HANDLE; }
+            if (offscreenDepthMemory) { vk.vkFreeMemory(device, offscreenDepthMemory, nullptr); offscreenDepthMemory = VK_NULL_HANDLE; }
+            if (offscreenRenderPass) { vk.vkDestroyRenderPass(device, offscreenRenderPass, nullptr); offscreenRenderPass = VK_NULL_HANDLE; }
+        }
+
+        bool ensureOffscreenResources()
+        {
+            if (device == VK_NULL_HANDLE || renderPass == VK_NULL_HANDLE)
+                return false;
+            if (offscreenRenderPass != VK_NULL_HANDLE)
+                return true;
+
+            const bool useDepth = (depthView != VK_NULL_HANDLE && depthFormat != VK_FORMAT_UNDEFINED);
+            if (useDepth)
+            {
+                VkImageCreateInfo dici{};
+                dici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+                dici.imageType = VK_IMAGE_TYPE_2D;
+                dici.format = depthFormat;
+                dici.extent = {512u, 448u, 1u};
+                dici.mipLevels = 1;
+                dici.arrayLayers = 1;
+                dici.samples = VK_SAMPLE_COUNT_1_BIT;
+                dici.tiling = VK_IMAGE_TILING_OPTIMAL;
+                dici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+                dici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+                dici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                if (vk.vkCreateImage(device, &dici, nullptr, &offscreenDepthImage) != VK_SUCCESS)
+                {
+                    destroyOffscreenResources();
+                    return false;
+                }
+                VkMemoryRequirements mr{};
+                vk.vkGetImageMemoryRequirements(device, offscreenDepthImage, &mr);
+                const uint32_t memType = findMemoryType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                if (memType == UINT32_MAX)
+                {
+                    destroyOffscreenResources();
+                    return false;
+                }
+                VkMemoryAllocateInfo mai{};
+                mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                mai.allocationSize = mr.size;
+                mai.memoryTypeIndex = memType;
+                if (vk.vkAllocateMemory(device, &mai, nullptr, &offscreenDepthMemory) != VK_SUCCESS ||
+                    vk.vkBindImageMemory(device, offscreenDepthImage, offscreenDepthMemory, 0) != VK_SUCCESS)
+                {
+                    destroyOffscreenResources();
+                    return false;
+                }
+                VkImageViewCreateInfo ivci{};
+                ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+                ivci.image = offscreenDepthImage;
+                ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                ivci.format = depthFormat;
+                ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+                ivci.subresourceRange.levelCount = 1;
+                ivci.subresourceRange.layerCount = 1;
+                if (vk.vkCreateImageView(device, &ivci, nullptr, &offscreenDepthView) != VK_SUCCESS)
+                {
+                    destroyOffscreenResources();
+                    return false;
+                }
+            }
+
+            std::vector<VkAttachmentDescription> atts;
+            VkAttachmentDescription colorAtt{};
+            colorAtt.format = swapFormat;
+            colorAtt.samples = VK_SAMPLE_COUNT_1_BIT;
+            colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+            colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            colorAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+            colorAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            colorAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            colorAtt.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            atts.push_back(colorAtt);
+
+            VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+            VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+            if (useDepth)
+            {
+                VkAttachmentDescription depthAtt{};
+                depthAtt.format = depthFormat;
+                depthAtt.samples = VK_SAMPLE_COUNT_1_BIT;
+                depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                depthAtt.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                depthAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                depthAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                depthAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                depthAtt.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+                atts.push_back(depthAtt);
+            }
+
+            VkSubpassDescription subpass{};
+            subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+            subpass.colorAttachmentCount = 1;
+            subpass.pColorAttachments = &colorRef;
+            subpass.pDepthStencilAttachment = useDepth ? &depthRef : nullptr;
+
+            VkSubpassDependency dep{};
+            dep.srcSubpass = 0;
+            dep.dstSubpass = VK_SUBPASS_EXTERNAL;
+            dep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            dep.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            dep.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            dep.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+            VkRenderPassCreateInfo rpci{};
+            rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+            rpci.attachmentCount = static_cast<uint32_t>(atts.size());
+            rpci.pAttachments = atts.data();
+            rpci.subpassCount = 1;
+            rpci.pSubpasses = &subpass;
+            rpci.dependencyCount = 1;
+            rpci.pDependencies = &dep;
+            if (vk.vkCreateRenderPass(device, &rpci, nullptr, &offscreenRenderPass) != VK_SUCCESS)
+            {
+                destroyOffscreenResources();
+                return false;
+            }
+            return true;
+        }
+
+        OffscreenRT *getOrCreateOffscreenRT(uint32_t fbp)
+        {
+            auto it = offscreenRTs.find(fbp);
+            if (it != offscreenRTs.end())
+                return &it->second;
+            if (offscreenRTs.size() >= kMaxOffscreenRTs)
+                return nullptr;
+            if (!ensureOffscreenResources())
+                return nullptr;
+
+            OffscreenRT rt{};
+            rt.fbp = fbp;
+            rt.w = 512;
+            rt.h = 448;
+
+            VkImageCreateInfo ici{};
+            ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+            ici.imageType = VK_IMAGE_TYPE_2D;
+            ici.format = swapFormat;
+            ici.extent = {static_cast<uint32_t>(rt.w), static_cast<uint32_t>(rt.h), 1u};
+            ici.mipLevels = 1;
+            ici.arrayLayers = 1;
+            ici.samples = VK_SAMPLE_COUNT_1_BIT;
+            ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ici.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+            ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+            ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (vk.vkCreateImage(device, &ici, nullptr, &rt.image) != VK_SUCCESS)
+                return nullptr;
+
+            VkMemoryRequirements mr{};
+            vk.vkGetImageMemoryRequirements(device, rt.image, &mr);
+            const uint32_t memType = findMemoryType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (memType == UINT32_MAX)
+            {
+                destroyOffscreenRT(rt);
+                return nullptr;
+            }
+            VkMemoryAllocateInfo mai{};
+            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            mai.allocationSize = mr.size;
+            mai.memoryTypeIndex = memType;
+            if (vk.vkAllocateMemory(device, &mai, nullptr, &rt.memory) != VK_SUCCESS ||
+                vk.vkBindImageMemory(device, rt.image, rt.memory, 0) != VK_SUCCESS)
+            {
+                destroyOffscreenRT(rt);
+                return nullptr;
+            }
+
+            VkImageViewCreateInfo ivci{};
+            ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            ivci.image = rt.image;
+            ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            ivci.format = swapFormat;
+            ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            ivci.subresourceRange.levelCount = 1;
+            ivci.subresourceRange.layerCount = 1;
+            if (vk.vkCreateImageView(device, &ivci, nullptr, &rt.view) != VK_SUCCESS)
+            {
+                destroyOffscreenRT(rt);
+                return nullptr;
+            }
+
+            VkImageView atts[2] = {rt.view, offscreenDepthView};
+            VkFramebufferCreateInfo fbci{};
+            fbci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+            fbci.renderPass = offscreenRenderPass;
+            fbci.attachmentCount = (offscreenDepthView != VK_NULL_HANDLE) ? 2u : 1u;
+            fbci.pAttachments = atts;
+            fbci.width = static_cast<uint32_t>(rt.w);
+            fbci.height = static_cast<uint32_t>(rt.h);
+            fbci.layers = 1;
+            if (vk.vkCreateFramebuffer(device, &fbci, nullptr, &rt.fb) != VK_SUCCESS)
+            {
+                destroyOffscreenRT(rt);
+                return nullptr;
+            }
+
+            rt.descNearest = allocTexDescriptor(rt.view, samplerNearest);
+            rt.descLinear = allocTexDescriptor(rt.view, samplerLinear);
+            if (rt.descNearest == VK_NULL_HANDLE && rt.descLinear == VK_NULL_HANDLE)
+            {
+                destroyOffscreenRT(rt);
+                return nullptr;
+            }
+
+            auto res = offscreenRTs.emplace(fbp, rt);
+            return &res.first->second;
         }
 
         void evictGpuTexturesIfNeeded()
@@ -1160,6 +1420,7 @@ namespace hlgs
         void destroySamplersAndPool()
         {
             if (device == VK_NULL_HANDLE) return;
+            destroyOffscreenResources();
             destroyAllGpuTextures();
             if (descPool) { vk.vkDestroyDescriptorPool(device, descPool, nullptr); descPool = VK_NULL_HANDLE; }
             if (samplerNearest) { vk.vkDestroySampler(device, samplerNearest, nullptr); samplerNearest = VK_NULL_HANDLE; }
@@ -1517,6 +1778,8 @@ namespace hlgs
             for (VkFramebuffer fb : framebuffers)
                 if (fb) vk.vkDestroyFramebuffer(device, fb, nullptr);
             framebuffers.clear();
+            if (!keepPipelines)
+                destroyOffscreenResources();
             if (!keepPipelines && renderPass)
             {
                 vk.vkDestroyRenderPass(device, renderPass, nullptr);
@@ -1685,7 +1948,7 @@ namespace hlgs
             for (const auto &d : pendingDraws)
             {
                 if (d.texKey == 0 || d.texKey == prevMarkTexKey) continue;
-                if (filterOffscreen && !isTargetFbp(d.fbp)) continue;
+                if (filterOffscreen && !isTargetFbp(d.fbp) && !isAuxFbp(d.fbp)) continue;
                 prevMarkTexKey = d.texKey;
                 auto it = gpuTextures.find(d.texKey);
                 if (it != gpuTextures.end())
@@ -1714,6 +1977,133 @@ namespace hlgs
                         it->second.lastUsedFrame = frameCounter;
                     }
                     recordImageUpload(cmd, it->second.image, up.w, up.h, static_cast<VkDeviceSize>(up.dataOffset));
+                }
+            }
+
+            // Phase 1.5: Render auxiliary FBPs (384/448/480/488) into sampleable offscreen VkImages
+            if (filterOffscreen && !pendingVerts.empty() && vbs[slot].buf != VK_NULL_HANDLE)
+            {
+                uint32_t auxFbps[kMaxOffscreenRTs] = {};
+                uint32_t auxCount = 0;
+                for (const auto &d : pendingDraws)
+                {
+                    if (d.vertexCount == 0 || !isAuxFbp(d.fbp)) continue;
+                    bool seen = false;
+                    for (uint32_t i = 0; i < auxCount; ++i)
+                        if (auxFbps[i] == d.fbp) { seen = true; break; }
+                    if (!seen && auxCount < kMaxOffscreenRTs)
+                        auxFbps[auxCount++] = d.fbp;
+                }
+                if (auxCount > 0 && ensureOffscreenResources())
+                {
+                    VkDeviceSize offVbZero = 0;
+                    vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &offVbZero);
+                    const int rtFilter = activeFilter.load(std::memory_order_relaxed);
+                    for (uint32_t ai = 0; ai < auxCount; ++ai)
+                    {
+                        const uint32_t afbp = auxFbps[ai];
+                        OffscreenRT *rt = getOrCreateOffscreenRT(afbp);
+                        if (!rt || rt->fb == VK_NULL_HANDLE) continue;
+
+                        VkClearValue rtClears[2]{};
+                        rtClears[0].color = {{0.0f, 0.0f, 0.0f, 0.0f}};
+                        rtClears[1].depthStencil = {0.0f, 0};
+                        VkRenderPassBeginInfo rrpbi{};
+                        rrpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+                        rrpbi.renderPass = offscreenRenderPass;
+                        rrpbi.framebuffer = rt->fb;
+                        rrpbi.renderArea.offset = {0, 0};
+                        rrpbi.renderArea.extent = {static_cast<uint32_t>(rt->w), static_cast<uint32_t>(rt->h)};
+                        rrpbi.clearValueCount = (offscreenDepthView != VK_NULL_HANDLE) ? 2u : 1u;
+                        rrpbi.pClearValues = rtClears;
+                        vk.vkCmdBeginRenderPass(cmd, &rrpbi, VK_SUBPASS_CONTENTS_INLINE);
+
+                        VkViewport rvp{0.0f, 0.0f, static_cast<float>(rt->w), static_cast<float>(rt->h), 0.0f, 1.0f};
+                        vk.vkCmdSetViewport(cmd, 0, 1, &rvp);
+
+                        VkPipeline rtLastPipe = VK_NULL_HANDLE;
+                        PipelineKey rtLastPk{};
+                        bool rtHasPk = false;
+                        VkDescriptorSet rtLastDs = VK_NULL_HANDLE;
+                        VkRect2D rtLastSc{{-1, -1}, {0, 0}};
+                        float rtLastFix = -1.0f;
+
+                        for (const auto &d : pendingDraws)
+                        {
+                            if (d.vertexCount == 0 || d.fbp != afbp) continue;
+                            const int32_t x0 = std::clamp(d.scissorX0, 0, rt->w);
+                            const int32_t y0 = std::clamp(d.scissorY0, 0, rt->h);
+                            const int32_t x1 = std::clamp(d.scissorX1 + 1, x0, rt->w);
+                            const int32_t y1 = std::clamp(d.scissorY1 + 1, y0, rt->h);
+                            if (x1 <= x0 || y1 <= y0) continue;
+
+                            const bool useLinear = (rtFilter == 1) ? false : d.texBilinear;
+                            VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
+                            if (d.textured)
+                            {
+                                if (d.texKey != 0)
+                                {
+                                    auto git = gpuTextures.find(d.texKey);
+                                    if (git == gpuTextures.end()) continue;
+                                    git->second.lastUsedFrame = frameCounter;
+                                    ds = (useLinear && git->second.descLinear) ? git->second.descLinear : git->second.descNearest;
+                                }
+                                else if (d.tbp != UINT32_MAX && (d.tbp % 32u) == 0u)
+                                {
+                                    auto oit = offscreenRTs.find(d.tbp / 32u);
+                                    if (oit == offscreenRTs.end() || !oit->second.valid || oit->first == afbp) continue;
+                                    ds = (useLinear && oit->second.descLinear) ? oit->second.descLinear : oit->second.descNearest;
+                                }
+                                else
+                                {
+                                    continue;
+                                }
+                            }
+
+                            VkPipeline pipe = rtLastPipe;
+                            if (!rtHasPk || !(d.key == rtLastPk))
+                            {
+                                pipe = getOrCreatePipeline(d.key);
+                                rtLastPk = d.key;
+                                rtHasPk = true;
+                            }
+                            if (pipe == VK_NULL_HANDLE) continue;
+                            if (pipe != rtLastPipe)
+                            {
+                                vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+                                rtLastPipe = pipe;
+                            }
+                            if (ds != VK_NULL_HANDLE && ds != rtLastDs)
+                            {
+                                vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout, 0, 1, &ds, 0, nullptr);
+                                rtLastDs = ds;
+                            }
+                            VkRect2D rsc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
+                            if (rsc.offset.x != rtLastSc.offset.x || rsc.offset.y != rtLastSc.offset.y ||
+                                rsc.extent.width != rtLastSc.extent.width || rsc.extent.height != rtLastSc.extent.height)
+                            {
+                                vk.vkCmdSetScissor(cmd, 0, 1, &rsc);
+                                rtLastSc = rsc;
+                            }
+                            const float fixAlpha = std::clamp(d.blendFix / 128.0f, 0.0f, 1.0f);
+                            if (fixAlpha != rtLastFix)
+                            {
+                                const float bc[4] = {fixAlpha, fixAlpha, fixAlpha, fixAlpha};
+                                vk.vkCmdSetBlendConstants(cmd, bc);
+                                rtLastFix = fixAlpha;
+                            }
+                            VkPushConstants rpc = d.pc;
+                            rpc.invTargetSize[0] = 1.0f / static_cast<float>(rt->w);
+                            rpc.invTargetSize[1] = 1.0f / static_cast<float>(rt->h);
+                            vk.vkCmdPushConstants(cmd, pipeLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                                                  0, sizeof(VkPushConstants), &rpc);
+                            vk.vkCmdDraw(cmd, d.vertexCount, 1, d.firstVertex, 0);
+                            ++statOffscreenRtDraws;
+                        }
+                        vk.vkCmdEndRenderPass(cmd);
+                        rt->valid = true;
+                        rt->lastUsedFrame = frameCounter;
+                    }
                 }
             }
 
@@ -1820,31 +2210,49 @@ namespace hlgs
                     const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, vpMaxY);
                     if (x1 <= x0 || y1 <= y0) continue;
 
-                    // Never substitute solid pure-white whiteTex for a missing/unresolved textured draw
-                    // (prevents giant white overlays on VS loading and white character silhouettes).
-                    if (d.textured && d.texKey == 0)
-                    {
-                        ++statSkippedMissingTex;
-                        continue;
-                    }
-
                     const bool useLinear = (liveFilter == 1) ? false : d.texBilinear;
                     VkDescriptorSet ds = useLinear ? whiteTex.descLinear : whiteTex.descNearest;
                     if (d.textured)
                     {
-                        if (d.texKey != lastTexKey)
+                        if (d.texKey == 0)
                         {
-                            lastTexKey = d.texKey;
-                            auto it = gpuTextures.find(d.texKey);
-                            lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
+                            bool boundRt = false;
+                            if (d.tbp != UINT32_MAX && (d.tbp % 32u) == 0u)
+                            {
+                                auto oit = offscreenRTs.find(d.tbp / 32u);
+                                if (oit != offscreenRTs.end() && oit->second.valid)
+                                {
+                                    ds = (useLinear && oit->second.descLinear) ? oit->second.descLinear : oit->second.descNearest;
+                                    boundRt = (ds != VK_NULL_HANDLE);
+                                    if (boundRt)
+                                    {
+                                        oit->second.lastUsedFrame = frameCounter;
+                                        ++statOffscreenRtSampled;
+                                    }
+                                }
+                            }
+                            if (!boundRt)
+                            {
+                                ++statSkippedMissingTex;
+                                continue;
+                            }
                         }
-                        if (!lastGpuTex)
+                        else
                         {
-                            ++statSkippedMissingTex;
-                            continue;
+                            if (d.texKey != lastTexKey)
+                            {
+                                lastTexKey = d.texKey;
+                                auto it = gpuTextures.find(d.texKey);
+                                lastGpuTex = (it != gpuTextures.end()) ? &it->second : nullptr;
+                            }
+                            if (!lastGpuTex)
+                            {
+                                ++statSkippedMissingTex;
+                                continue;
+                            }
+                            lastGpuTex->lastUsedFrame = frameCounter;
+                            ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
                         }
-                        lastGpuTex->lastUsedFrame = frameCounter;
-                        ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
                     }
 
                     VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
@@ -2092,9 +2500,10 @@ namespace hlgs
                 char drawBuf[96] = {};
                 for (uint32_t i = 0, n = 0; i < fbpUnique && n < 80; ++i)
                     n += std::snprintf(drawBuf + n, sizeof(drawBuf) - n, "%s%u:%u", i ? "," : "", fbpKeys[i], fbpCounts[i]);
-                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f [rt=%llu bad=%llu nup=%llu inc=%llu clut=%llu], afail2p=%.0f, l2l=%llu, white=%llu, main=%u, disp=[%s], draw=[%s]), "
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, rtDraw %.0f, rtSamp %.0f, skipTex %.0f [rt=%llu bad=%llu nup=%llu inc=%llu clut=%llu], afail2p=%.0f, l2l=%llu, white=%llu, main=%u, disp=[%s], draw=[%s]), "
                                      "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
-                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statSkippedMissingTex / 300.0,
+                             statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0,
+                             statOffscreenRtDraws / 300.0, statOffscreenRtSampled / 300.0, statSkippedMissingTex / 300.0,
                              static_cast<unsigned long long>(statTexMissRt),
                              static_cast<unsigned long long>(statTexMissBadFmt),
                              static_cast<unsigned long long>(statTexMissNotUp),
@@ -2106,7 +2515,7 @@ namespace hlgs
                              mainFbp, dispBuf, drawBuf, statUploads / 300.0,
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
-                statDraws = statSkippedOffscreen = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
+                statDraws = statSkippedOffscreen = statOffscreenRtDraws = statOffscreenRtSampled = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
                 statAfailTwoPass = statLocalToLocal = statWhiteDraws = 0;
                 if (pendingDraws.size() <= 150)
                 {
@@ -2139,6 +2548,20 @@ namespace hlgs
                                              md.key.blendEnable ? 1 : 0, static_cast<unsigned>(md.key.depthOp),
                                              md.key.depthWrite ? 1 : 0, md.scissorX0, md.scissorY0, md.scissorX1, md.scissorY1,
                                              md.vertexCount);
+                                if (logged == 0 && md.firstVertex < pendingVerts.size())
+                                {
+                                    const GpuVertex &mv = pendingVerts[md.firstVertex];
+                                    HLGS_VK_LOGI("menu3D_detail: bOp=%u bSrc=%u bDst=%u fix=%.1f aOp=%u aRef=%.1f mask=%d%d%d%d v0=(%.1f,%.1f,z=%.0f) rgba=(%.0f,%.0f,%.0f,%.0f) stq=(%.3f,%.3f,%.3f)",
+                                                 static_cast<unsigned>(md.key.blendOp),
+                                                 static_cast<unsigned>(md.key.blendSrc),
+                                                 static_cast<unsigned>(md.key.blendDst),
+                                                 static_cast<double>(md.blendFix),
+                                                 md.pc.alphaOp, static_cast<double>(md.pc.alphaRef),
+                                                 md.key.maskR ? 1 : 0, md.key.maskG ? 1 : 0, md.key.maskB ? 1 : 0, md.key.maskA ? 1 : 0,
+                                                 static_cast<double>(mv.x), static_cast<double>(mv.y), static_cast<double>(mv.z),
+                                                 static_cast<double>(mv.r), static_cast<double>(mv.g), static_cast<double>(mv.b), static_cast<double>(mv.a),
+                                                 static_cast<double>(mv.s), static_cast<double>(mv.t), static_cast<double>(mv.q));
+                                }
                                 ++logged;
                             }
                         }
@@ -2557,6 +2980,7 @@ namespace hlgs
         d.scissorY1 = p.scissor.y1;
         d.texBilinear = p.tex.bilinear;
         d.fbp = p.frame.fbp;
+        d.tbp = p.key.tme ? static_cast<uint32_t>(p.rawTex0 & 0x3FFFu) : UINT32_MAX;
         d.textured = p.key.tme;
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
