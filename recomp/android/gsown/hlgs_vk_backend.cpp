@@ -568,6 +568,7 @@ namespace hlgs
         uint32_t blackBoxLoggedCount = 0;
         uint32_t rtSampLoggedCount = 0;
         uint32_t whiteTriLoggedCount = 0;
+        uint32_t sbDiagFrames = 0;
 
         GpuTex whiteTex{};
         std::unordered_map<uint64_t, GpuTex> gpuTextures;
@@ -2291,7 +2292,10 @@ namespace hlgs
                                 continue;
                             }
                             lastGpuTex->lastUsedFrame = frameCounter;
-                            const bool wantRepeat = (d.texRepeatU || d.texRepeatV);
+                            // Narrow tall direct-color FMV column strips (64x512, PSMCT32) sample across
+                            // vertical column boundaries; clamping eliminates 1px bilinear wrap seams every 64 px.
+                            const bool isFmvColumnStrip = (d.texPsm == 0u && lastGpuTex->w == 64 && lastGpuTex->h >= 256);
+                            const bool wantRepeat = (d.texRepeatU || d.texRepeatV) && !isFmvColumnStrip;
                             if (wantRepeat)
                             {
                                 if (useLinear && !lastGpuTex->descLinearRepeat && samplerLinearRepeat)
@@ -2609,6 +2613,38 @@ namespace hlgs
                         if (md.key.blendEnable) ++nBlend;
                         if (md.key.depthOp != hl::gfx::CompareOp::Always) ++nZtest;
                         if (md.key.depthWrite) ++nZwrite;
+                    }
+                    if (!wideCam && frameCounter >= 2000u && sbDiagFrames < 2u && pendingDraws.size() >= 10u && pendingDraws.size() <= 25u)
+                    {
+                        ++sbDiagFrames;
+                        for (size_t si = 0; si < pendingDraws.size(); ++si)
+                        {
+                            const auto &sd = pendingDraws[si];
+                            float minX = 0, maxX = 0, minY = 0, maxY = 0, minZ = 0, maxZ = 0, r0 = 0, g0 = 0, b0 = 0, a0 = 0;
+                            if (sd.firstVertex < pendingVerts.size() && sd.vertexCount > 0)
+                            {
+                                const GpuVertex &v0 = pendingVerts[sd.firstVertex];
+                                minX = maxX = v0.x; minY = maxY = v0.y; minZ = maxZ = v0.z;
+                                r0 = v0.r; g0 = v0.g; b0 = v0.b; a0 = v0.a;
+                                const size_t endV = std::min<size_t>(pendingVerts.size(), sd.firstVertex + sd.vertexCount);
+                                for (size_t vi = sd.firstVertex; vi < endV; ++vi)
+                                {
+                                    const auto &vv = pendingVerts[vi];
+                                    if (vv.x < minX) minX = vv.x; if (vv.x > maxX) maxX = vv.x;
+                                    if (vv.y < minY) minY = vv.y; if (vv.y > maxY) maxY = vv.y;
+                                    if (vv.z < minZ) minZ = vv.z; if (vv.z > maxZ) maxZ = vv.z;
+                                }
+                            }
+                            std::fprintf(stderr, "[hlgs::vk] sbDiag[v16] f%u[%zu/%zu]: fbp=%u kind=%u v=%u tme=%d tbp=%u psm=%u fst=%d tfx=%u at=%d afail=%u b=%d(%u->%u) zop=%u zw=%d m=%d%d%d%d rgba=(%.0f,%.0f,%.0f,%.0f) x=[%.1f..%.1f] y=[%.1f..%.1f] z=[%.0f..%.0f]\n",
+                                         sbDiagFrames - 1u, si, pendingDraws.size(), sd.fbp, static_cast<unsigned>(sd.key.kind),
+                                         sd.vertexCount, sd.key.tme ? 1 : 0, sd.tbp, static_cast<unsigned>(sd.texPsm),
+                                         sd.key.fst ? 1 : 0, static_cast<unsigned>(sd.key.tfx),
+                                         sd.key.alphaTestEnable ? 1 : 0, static_cast<unsigned>(sd.key.alphaFail),
+                                         sd.key.blendEnable ? 1 : 0, static_cast<unsigned>(sd.key.blendSrc), static_cast<unsigned>(sd.key.blendDst),
+                                         static_cast<unsigned>(sd.key.depthOp), sd.key.depthWrite ? 1 : 0,
+                                         sd.key.maskR ? 1 : 0, sd.key.maskG ? 1 : 0, sd.key.maskB ? 1 : 0, sd.key.maskA ? 1 : 0,
+                                         r0, g0, b0, a0, minX, maxX, minY, maxY, minZ, maxZ);
+                        }
                     }
                     std::fprintf(stderr, "[hlgs::vk] menuDiag: total=%zu tex=%u at=%u afail=%u blend=%u ztest=%u zwrite=%u drop=%llu nomask=%llu emptyv=%llu\n",
                                  pendingDraws.size(), nTex, nAt, nAfail, nBlend, nZtest, nZwrite,
@@ -3076,7 +3112,7 @@ namespace hlgs
         if (!p.key.tme && m_verts[0].r >= 240.0f && m_verts[0].g >= 240.0f && m_verts[0].b >= 240.0f)
         {
             ++m_impl->statWhiteDraws;
-            if (m_impl->frameCounter >= 1200u && m_impl->pendingDraws.size() >= 15u && m_impl->whiteTriLoggedCount < 16u)
+            if (m_impl->frameCounter >= 1200u && m_impl->pendingDraws.size() >= 8u && m_impl->whiteTriLoggedCount < 16u)
             {
                 const float x1 = (m_verts.size() > 1) ? m_verts[1].x : 0.0f;
                 const float y1 = (m_verts.size() > 1) ? m_verts[1].y : 0.0f;
@@ -3096,7 +3132,7 @@ namespace hlgs
                 if (!isFullFade)
                 {
                 ++m_impl->whiteTriLoggedCount;
-                HLGS_VK_LOGI("whiteTri[%u][v15]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
+                HLGS_VK_LOGI("whiteTri[%u][v16]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
                              m_impl->whiteTriLoggedCount - 1u, p.frame.fbp, static_cast<unsigned>(call.kind),
                              static_cast<unsigned>(m_verts.size()),
                              m_verts[0].r, m_verts[0].g, m_verts[0].b, m_verts[0].a,
