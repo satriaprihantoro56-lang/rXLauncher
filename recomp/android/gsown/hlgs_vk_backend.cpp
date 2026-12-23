@@ -1603,19 +1603,50 @@ namespace hlgs
                 return;
             }
 
-            // Determine whether to filter out offscreen render-target draws (fixes white silhouette/black bg overwrites)
-            bool filterOffscreen = false;
-            if (seenDisplayFbpCount >= 1)
+            // Count draws per FBP to identify the main scene framebuffer without ever discarding fbp=0.
+            // On NSUN5 (SLES-55605), DISPFB is often static page 112 while the scene renders to fbp=0
+            // (pages 0..111) and auxiliary passes render to 384/448/480.
+            uint32_t fbpKeys[8] = {};
+            uint32_t fbpCounts[8] = {};
+            uint32_t fbpUnique = 0;
+            uint32_t mainFbp = 0;
+            uint32_t mainFbpDraws = 0;
+            for (const auto &d : pendingDraws)
             {
-                for (const auto &d : pendingDraws)
+                uint32_t idx = fbpUnique;
+                for (uint32_t i = 0; i < fbpUnique; ++i)
                 {
-                    if (isDisplayFbp(d.fbp))
+                    if (fbpKeys[i] == d.fbp) { idx = i; break; }
+                }
+                if (idx == fbpUnique)
+                {
+                    if (fbpUnique < 8)
                     {
-                        filterOffscreen = true;
-                        break;
+                        fbpKeys[fbpUnique] = d.fbp;
+                        fbpCounts[fbpUnique] = 1;
+                        ++fbpUnique;
                     }
                 }
+                else
+                {
+                    ++fbpCounts[idx];
+                }
             }
+            for (uint32_t i = 0; i < fbpUnique; ++i)
+            {
+                recordDrawFbp(fbpKeys[i]);
+                if (fbpCounts[i] > mainFbpDraws)
+                {
+                    mainFbpDraws = fbpCounts[i];
+                    mainFbp = fbpKeys[i];
+                }
+            }
+            // Keep mainFbp (e.g. 0) and any real display FBP; skip auxiliary offscreen FBPs (e.g. 384/448/480)
+            // only when a single dominant main framebuffer holds at least half of the frame's draws.
+            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws * 2 >= pendingDraws.size());
+            auto isTargetFbp = [&](uint32_t fbp) -> bool {
+                return fbp == mainFbp;
+            };
 
             // Phase 1: Batch texture uploads BEFORE opening the RenderPass (TBDR-friendly on Mali-G57)
             // Mark this frame's textures first, so making room for new ones never throws out one about to be drawn
@@ -1623,7 +1654,7 @@ namespace hlgs
             for (const auto &d : pendingDraws)
             {
                 if (d.texKey == 0 || d.texKey == prevMarkTexKey) continue;
-                if (filterOffscreen && !isDisplayFbp(d.fbp)) continue;
+                if (filterOffscreen && !isTargetFbp(d.fbp)) continue;
                 prevMarkTexKey = d.texKey;
                 auto it = gpuTextures.find(d.texKey);
                 if (it != gpuTextures.end())
@@ -1726,12 +1757,19 @@ namespace hlgs
 
                 for (const auto &d : pendingDraws)
                 {
-                    recordDrawFbp(d.fbp);
-                    if (filterOffscreen && !isDisplayFbp(d.fbp))
+                    if (d.vertexCount == 0) continue;
+                    if (filterOffscreen && !isTargetFbp(d.fbp))
                     {
                         ++statSkippedOffscreen;
                         continue;
                     }
+
+                    // Compute scissor first so zero-area/off-viewport draws skip texture, pipeline, and bind work on CPU.
+                    const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), vpMinX, vpMaxX);
+                    const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), vpMinY, vpMaxY);
+                    const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, vpMaxX);
+                    const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, vpMaxY);
+                    if (x1 <= x0 || y1 <= y0) continue;
 
                     // Never substitute solid pure-white whiteTex for a missing/unresolved textured draw
                     // (prevents giant white overlays on VS loading and white character silhouettes).
@@ -1779,11 +1817,7 @@ namespace hlgs
                         lastDesc = ds;
                     }
 
-                    const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), vpMinX, vpMaxX);
-                    const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), vpMinY, vpMaxY);
-                    const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, vpMaxX);
-                    const int32_t y1 = std::clamp(static_cast<int32_t>(vpY + (d.scissorY1 + 1) * sy), y0, vpMaxY);
-                    VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(std::max(1, x1 - x0)), static_cast<uint32_t>(std::max(1, y1 - y0))}};
+                    VkRect2D sc{{x0, y0}, {static_cast<uint32_t>(x1 - x0), static_cast<uint32_t>(y1 - y0)}};
                     if (sc.offset.x != lastScissor.offset.x || sc.offset.y != lastScissor.offset.y ||
                         sc.extent.width != lastScissor.extent.width || sc.extent.height != lastScissor.extent.height)
                     {
@@ -1922,17 +1956,17 @@ namespace hlgs
                 char drawBuf[48] = {};
                 for (uint32_t i = 0, n = 0; i < seenDrawFbpCount && n < 40; ++i)
                     n += std::snprintf(drawBuf + n, sizeof(drawBuf) - n, "%s%u", i ? "," : "", seenDrawFbps[i]);
-                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f, disp=[%s], draw=[%s]), "
+                std::fprintf(stderr, "[hlgs::vk] 300 frames, per frame: fence %.1f ms, acquire %.1f ms, draws %.0f (skipOff %.0f, skipTex %.0f, main=%u, disp=[%s], draw=[%s]), "
                                      "tex uploads %.1f (%.0f KB); new pipelines %llu\n",
                              statFenceMs / 300.0, statAcquireMs / 300.0, statDraws / 300.0, statSkippedOffscreen / 300.0, statSkippedMissingTex / 300.0,
-                             dispBuf, drawBuf, statUploads / 300.0,
+                             mainFbp, dispBuf, drawBuf, statUploads / 300.0,
                              statUploadBytes / 300.0 / 1024.0, static_cast<unsigned long long>(statNewPipes));
                 statFenceMs = statAcquireMs = 0.0;
                 statDraws = statSkippedOffscreen = statSkippedMissingTex = statUploads = statUploadBytes = statNewPipes = statFrames = 0;
                 seenDrawFbpCount = 0;
             }
-            // (the game ends with _exit: the cache is written while it runs, at most every 600 frames)
-            if (pipelineCacheDirty && frameCounter - lastCacheSave >= 600)
+            // (the game ends with _exit: persist newly compiled pipelines every 120 frames so stutter never repeats)
+            if (pipelineCacheDirty && (frameCounter - lastCacheSave >= 120 || statNewPipes >= 8))
                 savePipelineCache();
 
             clearPendingFrame();
@@ -2181,6 +2215,8 @@ namespace hlgs
 
         m_impl->pendingVerts.reserve(8192);
         m_impl->pendingDraws.reserve(2048);
+        m_impl->pendingUploads.reserve(256);
+        m_impl->pendingTexBytes.reserve(1024u * 1024u);
         m_impl->createWhiteFallbackTexture();
 
         if (m_cfg.nativeWindow)
