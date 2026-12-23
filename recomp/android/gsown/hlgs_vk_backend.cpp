@@ -1654,17 +1654,19 @@ namespace hlgs
                     mainFbp = fbpKeys[i];
                 }
             }
-            // Anchor mainFbp to fbp=0 when it has real scene draws so transition frames
-            // where auxiliary buffers (448/480) spike never hijack the visible screen.
-            if (fbp0Draws >= 4 && fbp0Draws * 4 >= pendingDraws.size())
+            // Always anchor mainFbp to fbp=0 whenever it has scene draws so auxiliary
+            // offscreen buffers (384/448/480/488) can never hijack the visible screen
+            // during heavy shadow/bloom or Battle Start / Ultimate Jutsu spikes.
+            if (fbp0Draws >= 4 || (fbp0Draws >= 1 && (mainFbp == 384 || mainFbp == 448 || mainFbp == 480 || mainFbp == 488)))
             {
                 mainFbp = 0;
                 mainFbpDraws = fbp0Draws;
             }
-            // Keep mainFbp (e.g. 0) and any real display FBP; skip auxiliary offscreen FBPs (e.g. 384/448/480)
-            // only when a single dominant main framebuffer holds at least half of the frame's draws
-            // and the frame has >= 4 draws (so FMV draw=[112:1,0:1] never drops the fullscreen video quad on fbp=0).
-            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4) && (mainFbpDraws * 2 >= pendingDraws.size());
+            // Always filter out auxiliary offscreen FBPs once mainFbp has real draws (>= 4),
+            // without a 50% share gate (which previously let 256x256 fbp=448/480 clear quads
+            // leak onto the top-left of the swapchain during Ultimate Jutsu spikes).
+            // FMV frames (draw=[112:1,0:1]) stay untouched because mainFbpDraws < 4.
+            const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4);
             auto isTargetFbp = [&](uint32_t fbp) -> bool {
                 return fbp == mainFbp;
             };
