@@ -226,18 +226,7 @@ namespace hlgs
         case reg::DTHE: slot = &m_env.dthe; break;
         case reg::COLCLAMP: slot = &m_env.colclamp; break;
         case reg::PABE: slot = &m_env.pabe; break;
-        case reg::TEX2_1:
-        case reg::TEX2_2:
-        {
-            uint64_t &tex0 = m_env.ctx[addr == reg::TEX2_2 ? 1 : 0].tex0;
-            constexpr uint64_t kTex2Mask = (0x3Full << 20) | (0x7FFFFFFull << 37);
-            const uint64_t next = (tex0 & ~kTex2Mask) | (v & kTex2Mask);
-            if (next == tex0)
-                return;
-            flushBatch();
-            tex0 = next;
-            return;
-        }
+        case reg::TEX2_1: case reg::TEX2_2: return; // só carrega CLUT; o backend lê do TEX0 depois
         case reg::BITBLTBUF: m_bitbltbuf = v; return;
         case reg::TRXPOS: m_trxpos = v; return;
         case reg::TRXREG: m_trxreg = v; return;

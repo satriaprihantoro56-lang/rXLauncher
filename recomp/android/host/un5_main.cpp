@@ -249,9 +249,19 @@ namespace
         // PCSX2's GS on Vulkan or OpenGL ES, as chosen in the launcher (a value of hl_env.txt wins; without a line, Vulkan)
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
-        // Keep native PAL vblank/audio timing by default (avoids crackling audio & slow-mo lag at 22-28 fps).
-        // Explicit HL_VBLANK_US / HL_GFX_DIV values in hl_env.txt still work for experiments.
-        std::fprintf(stderr, "un5: fps_mode=%d (PAL audio-safe timing; env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
+        // Default 60 Hz vblank, selectable 30 (native PAL) / 60 / 90 / 120 Hz via fps_mode.
+        // Keep HL_GFX_DIV native unless overridden in hl_env.txt.
+        if (std::getenv("HL_VBLANK_US") == nullptr)
+        {
+            if (g_settings.fpsMode == 120)
+                setenv("HL_VBLANK_US", "8333", 0);
+            else if (g_settings.fpsMode == 90)
+                setenv("HL_VBLANK_US", "11111", 0);
+            else if (g_settings.fpsMode == 60)
+                setenv("HL_VBLANK_US", "16667", 0);
+            // fps_mode == 30 leaves native PAL vblank (20000 us / 50 Hz).
+        }
+        std::fprintf(stderr, "un5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
                      std::getenv("HL_VBLANK_US") ? std::getenv("HL_VBLANK_US") : "(native)",
                      std::getenv("HL_GFX_DIV") ? std::getenv("HL_GFX_DIV") : "(native)");

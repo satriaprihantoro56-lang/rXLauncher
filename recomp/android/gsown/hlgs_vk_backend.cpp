@@ -50,11 +50,7 @@ namespace hlgs
         if (p.key.tcc) pc.flags |= 1u << 1;
         if (p.key.fge) pc.flags |= 1u << 2;
         if (p.key.fst) pc.flags |= 1u << 3;
-        // Only enable shader discard() for AFAIL=Keep or ZbOnly; FbOnly/RgbOnly MUST keep writing color/RGB.
-        if (p.key.alphaTestEnable &&
-            p.key.alphaFail != hl::gfx::AlphaFail::FbOnly &&
-            p.key.alphaFail != hl::gfx::AlphaFail::RgbOnly)
-            pc.flags |= 1u << 4;
+        if (p.key.alphaTestEnable) pc.flags |= 1u << 4;
         pc.tfx = static_cast<uint32_t>(p.key.tfx);
         pc.fogColor[0] = static_cast<float>(p.fogR);
         pc.fogColor[1] = static_cast<float>(p.fogG);
@@ -2428,15 +2424,6 @@ namespace hlgs
 
         PendingDraw d{};
         d.key = p.key;
-        // Match PS2 GS AFAIL semantics on Vulkan without requiring separate depth-only/discard passes:
-        // FbOnly keeps color but drops Z writes; RgbOnly keeps RGB but drops Z & alpha writes.
-        if (d.key.alphaTestEnable &&
-            (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly || d.key.alphaFail == hl::gfx::AlphaFail::RgbOnly))
-        {
-            d.key.depthWrite = false;
-            if (d.key.alphaFail == hl::gfx::AlphaFail::RgbOnly)
-                d.key.maskA = false;
-        }
         d.pc = makePushConstants(p, targetW, targetH);
         d.blendFix = p.blendFix;
         d.scissorX0 = p.scissor.x0;

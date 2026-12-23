@@ -85,7 +85,9 @@ namespace hl::gfx
                                      m_stripDbw > 0u && u.dbw == m_stripDbw &&
                                      m_stripW < m_stripDbw && m_stripW <= u.w && m_stripH <= u.h &&
                                      (m_stripW > 0u && m_stripH > 0u);
-        const bool canComposite = (bpp >= 8u) || ((m_stripDsax & 1u) == 0u && (m_stripW & 1u) == 0u);
+        // Restrict tiled/strip compositing to direct color formats (CT32/CT24/CT16/CT16S) used by FMVs
+        // so indexed menu textures (T8/T4) and CLUTs are never accidentally composited.
+        const bool canComposite = (bpp >= 16u);
 
         if ((isTileOffset || isSubStripOfExisting || isSubStripOfDbw) && canComposite && m_stripW > 0u && m_stripH > 0u)
         {
@@ -158,10 +160,12 @@ namespace hl::gfx
             u.complete = true;
         }
 
-        // (8 bytes at a step: far cheaper than decoding and sending the texture to the GPU again)
+        // Fast hash: full 8-byte step for normal uploads; coarse stride for large tiled FMV canvases
+        // (avoids hashing ~900 KB four times per frame on every FMV strip).
         uint64_t h = 0x9e3779b97f4a7c15ull ^ u.trxpos ^ (u.trxreg << 1) ^ (static_cast<uint64_t>(u.psm) << 56);
         const size_t n = u.bytes.size();
-        for (size_t i = 0; i < n; i += 8)
+        const size_t step = (u.tiled && n > 65536u) ? 64u : 8u;
+        for (size_t i = 0; i < n; i += step)
         {
             uint64_t v = 0;
             std::memcpy(&v, u.bytes.data() + i, n - i < 8 ? n - i : 8);
