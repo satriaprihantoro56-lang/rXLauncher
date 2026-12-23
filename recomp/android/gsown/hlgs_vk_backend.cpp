@@ -69,7 +69,7 @@ namespace hlgs
         constexpr VkDeviceSize kInitialStagingBytes = 8u * 1024u * 1024u; // 8 MB texture staging
         constexpr uint32_t kMaxGpuTextures = 512u;
         constexpr uint32_t kMaxOffscreenRTs = 8u;
-        constexpr uint32_t kMaxDescriptorSets = 2u * kMaxGpuTextures + 2u * kMaxOffscreenRTs + 2u; // textures + offscreen RTs + white
+        constexpr uint32_t kMaxDescriptorSets = 4u * kMaxGpuTextures + 2u * kMaxOffscreenRTs + 4u; // clamp+repeat textures + offscreen RTs + white
 
         VkBlendFactor toVkBlendFactor(hl::gfx::BlendFactor f)
         {
@@ -145,6 +145,8 @@ namespace hlgs
             int32_t texW = 0;
             int32_t texH = 0;
             bool texBilinear = false;
+            bool texRepeatU = false;
+            bool texRepeatV = false;
             float blendFix = 0.0f;
             int32_t scissorX0 = 0;
             int32_t scissorY0 = 0;
@@ -174,6 +176,8 @@ namespace hlgs
             VkImageView view = VK_NULL_HANDLE;
             VkDescriptorSet descNearest = VK_NULL_HANDLE;
             VkDescriptorSet descLinear = VK_NULL_HANDLE;
+            VkDescriptorSet descNearestRepeat = VK_NULL_HANDLE;
+            VkDescriptorSet descLinearRepeat = VK_NULL_HANDLE;
             int32_t w = 0;
             int32_t h = 0;
             uint64_t generation = 0;
@@ -557,6 +561,9 @@ namespace hlgs
         VkShaderModule fragMod = VK_NULL_HANDLE;
         VkSampler samplerNearest = VK_NULL_HANDLE;
         VkSampler samplerLinear = VK_NULL_HANDLE;
+        VkSampler samplerNearestRepeat = VK_NULL_HANDLE;
+        VkSampler samplerLinearRepeat = VK_NULL_HANDLE;
+        uint32_t blackBoxLoggedCount = 0;
 
         GpuTex whiteTex{};
         std::unordered_map<uint64_t, GpuTex> gpuTextures;
@@ -782,6 +789,8 @@ namespace hlgs
             {
                 if (gt.descNearest) { vk.vkFreeDescriptorSets(device, descPool, 1, &gt.descNearest); gt.descNearest = VK_NULL_HANDLE; }
                 if (gt.descLinear) { vk.vkFreeDescriptorSets(device, descPool, 1, &gt.descLinear); gt.descLinear = VK_NULL_HANDLE; }
+                if (gt.descNearestRepeat) { vk.vkFreeDescriptorSets(device, descPool, 1, &gt.descNearestRepeat); gt.descNearestRepeat = VK_NULL_HANDLE; }
+                if (gt.descLinearRepeat) { vk.vkFreeDescriptorSets(device, descPool, 1, &gt.descLinearRepeat); gt.descLinearRepeat = VK_NULL_HANDLE; }
             }
             if (gt.view) { vk.vkDestroyImageView(device, gt.view, nullptr); gt.view = VK_NULL_HANDLE; }
             if (gt.image) { vk.vkDestroyImage(device, gt.image, nullptr); gt.image = VK_NULL_HANDLE; }
@@ -1403,6 +1412,17 @@ namespace hlgs
             si.minFilter = VK_FILTER_LINEAR;
             if (vk.vkCreateSampler(device, &si, nullptr, &samplerLinear) != VK_SUCCESS)
                 return false;
+            si.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            si.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+            si.magFilter = VK_FILTER_NEAREST;
+            si.minFilter = VK_FILTER_NEAREST;
+            if (vk.vkCreateSampler(device, &si, nullptr, &samplerNearestRepeat) != VK_SUCCESS)
+                return false;
+            si.magFilter = VK_FILTER_LINEAR;
+            si.minFilter = VK_FILTER_LINEAR;
+            if (vk.vkCreateSampler(device, &si, nullptr, &samplerLinearRepeat) != VK_SUCCESS)
+                return false;
 
             VkDescriptorPoolSize ps{};
             ps.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -1425,6 +1445,8 @@ namespace hlgs
             if (descPool) { vk.vkDestroyDescriptorPool(device, descPool, nullptr); descPool = VK_NULL_HANDLE; }
             if (samplerNearest) { vk.vkDestroySampler(device, samplerNearest, nullptr); samplerNearest = VK_NULL_HANDLE; }
             if (samplerLinear) { vk.vkDestroySampler(device, samplerLinear, nullptr); samplerLinear = VK_NULL_HANDLE; }
+            if (samplerNearestRepeat) { vk.vkDestroySampler(device, samplerNearestRepeat, nullptr); samplerNearestRepeat = VK_NULL_HANDLE; }
+            if (samplerLinearRepeat) { vk.vkDestroySampler(device, samplerLinearRepeat, nullptr); samplerLinearRepeat = VK_NULL_HANDLE; }
         }
 
         bool createSurfaceForWindow(void *nativeWindow)
@@ -2251,7 +2273,24 @@ namespace hlgs
                                 continue;
                             }
                             lastGpuTex->lastUsedFrame = frameCounter;
-                            ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
+                            const bool wantRepeat = (d.texRepeatU || d.texRepeatV);
+                            if (wantRepeat)
+                            {
+                                if (useLinear && !lastGpuTex->descLinearRepeat && samplerLinearRepeat)
+                                    lastGpuTex->descLinearRepeat = allocTextureDescriptor(lastGpuTex->view, samplerLinearRepeat);
+                                if (!useLinear && !lastGpuTex->descNearestRepeat && samplerNearestRepeat)
+                                    lastGpuTex->descNearestRepeat = allocTextureDescriptor(lastGpuTex->view, samplerNearestRepeat);
+                                if (useLinear && lastGpuTex->descLinearRepeat)
+                                    ds = lastGpuTex->descLinearRepeat;
+                                else if (!useLinear && lastGpuTex->descNearestRepeat)
+                                    ds = lastGpuTex->descNearestRepeat;
+                                else
+                                    ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
+                            }
+                            else
+                            {
+                                ds = (useLinear && lastGpuTex->descLinear) ? lastGpuTex->descLinear : lastGpuTex->descNearest;
+                            }
                         }
                     }
 
@@ -2551,7 +2590,7 @@ namespace hlgs
                                 if (logged == 0 && md.firstVertex < pendingVerts.size())
                                 {
                                     const GpuVertex &mv = pendingVerts[md.firstVertex];
-                                    HLGS_VK_LOGI("menu3D_detail: bOp=%u bSrc=%u bDst=%u fix=%.1f aOp=%u aRef=%.1f mask=%d%d%d%d v0=(%.1f,%.1f,z=%.0f) rgba=(%.0f,%.0f,%.0f,%.0f) stq=(%.3f,%.3f,%.3f)",
+                                    HLGS_VK_LOGI("menu3D_detail: bOp=%u bSrc=%u bDst=%u fix=%.1f aOp=%u aRef=%.1f mask=%d%d%d%d v0=(%.1f,%.1f,z=%.0f) rgba=(%.0f,%.0f,%.0f,%.0f) stq=(%.6f,%.6f,%.6f)",
                                                  static_cast<unsigned>(md.key.blendOp),
                                                  static_cast<unsigned>(md.key.blendSrc),
                                                  static_cast<unsigned>(md.key.blendDst),
@@ -2979,6 +3018,8 @@ namespace hlgs
         d.scissorX1 = p.scissor.x1;
         d.scissorY1 = p.scissor.y1;
         d.texBilinear = p.tex.bilinear;
+        d.texRepeatU = (p.tex.wms == WrapMode::Repeat || p.tex.wms == WrapMode::RegionRepeat);
+        d.texRepeatV = (p.tex.wmt == WrapMode::Repeat || p.tex.wmt == WrapMode::RegionRepeat);
         d.fbp = p.frame.fbp;
         d.tbp = p.key.tme ? static_cast<uint32_t>(p.rawTex0 & 0x3FFFu) : UINT32_MAX;
         d.textured = p.key.tme;
@@ -3004,6 +3045,21 @@ namespace hlgs
                              p.scissor.x0, p.scissor.y0, p.scissor.x1, p.scissor.y1,
                              p.key.maskR ? 1 : 0, p.key.maskG ? 1 : 0, p.key.maskB ? 1 : 0, p.key.maskA ? 1 : 0);
             }
+        }
+        if (p.frame.fbp == 0u && m_impl->blackBoxLoggedCount < 8u && m_impl->pendingDraws.size() >= 300u &&
+            m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f &&
+            p.scissor.x0 <= 4 && p.scissor.y0 <= 4 && p.scissor.x1 >= 200 && p.scissor.y1 >= 180)
+        {
+            ++m_impl->blackBoxLoggedCount;
+            HLGS_VK_LOGI("blackBox: fbp=%u tme=%d rawTex0=%llu tbp=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d op=%u src=%u dst=%u zop=%u zw=%d sc=(%d,%d)-(%d,%d) pos0=(%.1f,%.1f,z=%.0f)",
+                         p.frame.fbp, p.key.tme ? 1 : 0, static_cast<unsigned long long>(p.rawTex0), d.tbp,
+                         static_cast<unsigned>(m_verts.size()),
+                         m_verts[0].r, m_verts[0].g, m_verts[0].b, m_verts[0].a,
+                         p.key.blendEnable ? 1 : 0, static_cast<unsigned>(p.key.blendOp),
+                         static_cast<unsigned>(p.key.blendSrc), static_cast<unsigned>(p.key.blendDst),
+                         static_cast<unsigned>(p.key.depthOp), p.key.depthWrite ? 1 : 0,
+                         p.scissor.x0, p.scissor.y0, p.scissor.x1, p.scissor.y1,
+                         static_cast<double>(m_verts[0].x), static_cast<double>(m_verts[0].y), static_cast<double>(m_verts[0].z));
         }
         if (!isBlackSolid && (p.scissor.x1 + 1) > m_impl->maxDrawnX)
             m_impl->maxDrawnX = p.scissor.x1 + 1;

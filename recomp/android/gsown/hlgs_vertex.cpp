@@ -1,5 +1,6 @@
 #include "hlgs_vertex.h"
 #include <algorithm>
+#include <cmath>
 
 namespace hlgs
 {
@@ -23,9 +24,9 @@ namespace hlgs
             }
             else
             {
-                g.s = v.s;
-                g.t = v.t;
-                g.q = (v.q == 0.0f) ? 1.0f : v.q;
+                g.s = std::isfinite(v.s) ? v.s : 0.0f;
+                g.t = std::isfinite(v.t) ? v.t : 0.0f;
+                g.q = (!std::isfinite(v.q) || std::fabs(v.q) < 1e-6f) ? 1.0f : v.q;
             }
             g.fog = static_cast<float>(v.fog) / 255.0f;
             return g;

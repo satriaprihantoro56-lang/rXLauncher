@@ -87,7 +87,9 @@ namespace hl::gfx
                                      m_stripW >= 16u && m_stripH >= 16u &&
                                      (m_stripW < m_stripDbw || m_stripH <= 32u);
         static uint32_t s_fmvDiagLogged = 0;
-        if (s_fmvDiagLogged < 16u && !isClutSized && (m_stripDbw >= 256u || isTileOffset))
+        const bool isLikelyFmv = isTileOffset || (m_stripH <= 64u && m_stripW >= 64u) ||
+                                 ((m_stripPsm == 0u || m_stripPsm == 1u || m_stripPsm == 2u) && m_stripW >= 128u);
+        if (s_fmvDiagLogged < 16u && !isClutSized && isLikelyFmv)
         {
             ++s_fmvDiagLogged;
             std::fprintf(stderr, "[hlgs::tex] fmvStrip[%u]: dbw=%u w=%u h=%u dsax=%u dsay=%u dpsm=%u tile=%d sub=%d next=%d prev=%ux%u(tiled=%d)\n",
