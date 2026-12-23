@@ -155,6 +155,8 @@ namespace hlgs
             uint32_t texUploadIdx = UINT32_MAX; // index into pendingUploads if new/updated
             uint32_t fbp = 0;
             uint32_t tbp = UINT32_MAX;
+            uint8_t texPsm = 0;
+            bool isBlackModulate = false;
             bool textured = false;
         };
 
@@ -564,6 +566,8 @@ namespace hlgs
         VkSampler samplerNearestRepeat = VK_NULL_HANDLE;
         VkSampler samplerLinearRepeat = VK_NULL_HANDLE;
         uint32_t blackBoxLoggedCount = 0;
+        uint32_t rtSampLoggedCount = 0;
+        uint32_t whiteTriLoggedCount = 0;
 
         GpuTex whiteTex{};
         std::unordered_map<uint64_t, GpuTex> gpuTextures;
@@ -2244,6 +2248,20 @@ namespace hlgs
                                 auto oit = offscreenRTs.find(d.tbp / 32u);
                                 if (oit != offscreenRTs.end() && oit->second.valid)
                                 {
+                                    if (rtSampLoggedCount < 12u)
+                                    {
+                                        ++rtSampLoggedCount;
+                                        HLGS_VK_LOGI("rtSample[%u]: fbp=%u rtFbp=%u psm=%u v=%u blackMod=%d blend=%d sc=(%d,%d)-(%d,%d)",
+                                                     rtSampLoggedCount - 1u, d.fbp, oit->first, static_cast<unsigned>(d.texPsm),
+                                                     d.vertexCount, d.isBlackModulate ? 1 : 0, d.key.blendEnable ? 1 : 0,
+                                                     d.scissorX0, d.scissorY0, d.scissorX1, d.scissorY1);
+                                    }
+                                    // Skip PSMCT24 black-modulate overlays sampling an offscreen RT (no alpha channel on PS2;
+                                    // our offscreen RT carries rendered alpha=1.0 instead of TEXA, stamping a dark box).
+                                    if (d.texPsm == 1u && d.isBlackModulate && oit->first != 0u)
+                                    {
+                                        continue;
+                                    }
                                     ds = (useLinear && oit->second.descLinear) ? oit->second.descLinear : oit->second.descNearest;
                                     boundRt = (ds != VK_NULL_HANDLE);
                                     if (boundRt)
@@ -3022,6 +3040,9 @@ namespace hlgs
         d.texRepeatV = (p.tex.wmt == WrapMode::Repeat || p.tex.wmt == WrapMode::RegionRepeat);
         d.fbp = p.frame.fbp;
         d.tbp = p.key.tme ? static_cast<uint32_t>(p.rawTex0 & 0x3FFFu) : UINT32_MAX;
+        d.texPsm = p.key.tme ? static_cast<uint8_t>((p.rawTex0 >> 20) & 0x3Fu) : 0u;
+        d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
+                            m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
@@ -3031,6 +3052,24 @@ namespace hlgs
         if (!p.key.tme && m_verts[0].r >= 240.0f && m_verts[0].g >= 240.0f && m_verts[0].b >= 240.0f)
         {
             ++m_impl->statWhiteDraws;
+            if (call.kind != DrawKind::Sprite && m_impl->whiteTriLoggedCount < 16u)
+            {
+                ++m_impl->whiteTriLoggedCount;
+                const float x1 = (m_verts.size() > 1) ? m_verts[1].x : 0.0f;
+                const float y1 = (m_verts.size() > 1) ? m_verts[1].y : 0.0f;
+                const float x2 = (m_verts.size() > 2) ? m_verts[2].x : 0.0f;
+                const float y2 = (m_verts.size() > 2) ? m_verts[2].y : 0.0f;
+                HLGS_VK_LOGI("whiteTri[%u]: fbp=%u kind=%u v=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d src=%u dst=%u zop=%u zw=%d p0=(%.1f,%.1f) p1=(%.1f,%.1f) p2=(%.1f,%.1f)",
+                             m_impl->whiteTriLoggedCount - 1u, p.frame.fbp, static_cast<unsigned>(call.kind),
+                             static_cast<unsigned>(m_verts.size()),
+                             m_verts[0].r, m_verts[0].g, m_verts[0].b, m_verts[0].a,
+                             p.key.blendEnable ? 1 : 0, static_cast<unsigned>(p.key.blendSrc),
+                             static_cast<unsigned>(p.key.blendDst), static_cast<unsigned>(p.key.depthOp),
+                             p.key.depthWrite ? 1 : 0,
+                             static_cast<double>(m_verts[0].x), static_cast<double>(m_verts[0].y),
+                             static_cast<double>(x1), static_cast<double>(y1),
+                             static_cast<double>(x2), static_cast<double>(y2));
+            }
             if (m_impl->whiteLoggedCount < 24u)
             {
                 ++m_impl->whiteLoggedCount;

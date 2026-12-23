@@ -87,8 +87,9 @@ namespace hl::gfx
                                      m_stripW >= 16u && m_stripH >= 16u &&
                                      (m_stripW < m_stripDbw || m_stripH <= 32u);
         static uint32_t s_fmvDiagLogged = 0;
-        const bool isLikelyFmv = isTileOffset || (m_stripH <= 64u && m_stripW >= 64u) ||
-                                 ((m_stripPsm == 0u || m_stripPsm == 1u || m_stripPsm == 2u) && m_stripW >= 128u);
+        const bool isLikelyFmv = isTileOffset ||
+                                 (m_stripDbw >= 256u && m_stripH <= 64u && m_stripW >= 16u) ||
+                                 (m_stripPsm <= 2u && m_stripW >= 128u && m_stripH <= 64u);
         if (s_fmvDiagLogged < 16u && !isClutSized && isLikelyFmv)
         {
             ++s_fmvDiagLogged;
