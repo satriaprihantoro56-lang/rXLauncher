@@ -1022,8 +1022,8 @@ namespace hlgs
                 return nullptr;
             }
 
-            rt.descNearest = allocTexDescriptor(rt.view, samplerNearest);
-            rt.descLinear = allocTexDescriptor(rt.view, samplerLinear);
+            rt.descNearest = allocTextureDescriptor(rt.view, samplerNearest);
+            rt.descLinear = allocTextureDescriptor(rt.view, samplerLinear);
             if (rt.descNearest == VK_NULL_HANDLE && rt.descLinear == VK_NULL_HANDLE)
             {
                 destroyOffscreenRT(rt);
