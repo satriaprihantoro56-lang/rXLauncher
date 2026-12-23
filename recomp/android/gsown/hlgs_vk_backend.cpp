@@ -569,6 +569,7 @@ namespace hlgs
         uint32_t rtSampLoggedCount = 0;
         uint32_t whiteTriLoggedCount = 0;
         uint32_t sbDiagFrames = 0;
+        uint64_t sbDiagLastFrame = 0;
 
         GpuTex whiteTex{};
         std::unordered_map<uint64_t, GpuTex> gpuTextures;
@@ -2577,6 +2578,51 @@ namespace hlgs
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();
             statUploadBytes += pendingTexBytes.size();
+            if (!wideCam && frameCounter >= 2000u && sbDiagFrames < 2u &&
+                (sbDiagFrames == 0u || frameCounter >= sbDiagLastFrame + 10u) &&
+                pendingDraws.size() >= 12u && pendingDraws.size() <= 20u)
+            {
+                uint32_t sbAt = 0, sbZw = 0;
+                for (const auto &sd : pendingDraws)
+                {
+                    if (sd.key.alphaTestEnable) ++sbAt;
+                    if (sd.key.depthWrite) ++sbZw;
+                }
+                if (sbAt >= 8u && sbZw >= 10u)
+                {
+                    sbDiagLastFrame = frameCounter;
+                    ++sbDiagFrames;
+                    for (size_t si = 0; si < pendingDraws.size(); ++si)
+                    {
+                        const auto &sd = pendingDraws[si];
+                        float minX = 0, maxX = 0, minY = 0, maxY = 0, minZ = 0, maxZ = 0, r0 = 0, g0 = 0, b0 = 0, a0 = 0;
+                        if (sd.firstVertex < pendingVerts.size() && sd.vertexCount > 0)
+                        {
+                            const GpuVertex &v0 = pendingVerts[sd.firstVertex];
+                            minX = maxX = v0.x; minY = maxY = v0.y; minZ = maxZ = v0.z;
+                            r0 = v0.r; g0 = v0.g; b0 = v0.b; a0 = v0.a;
+                            const size_t endV = std::min<size_t>(pendingVerts.size(), sd.firstVertex + sd.vertexCount);
+                            for (size_t vi = sd.firstVertex; vi < endV; ++vi)
+                            {
+                                const auto &vv = pendingVerts[vi];
+                                if (vv.x < minX) minX = vv.x; if (vv.x > maxX) maxX = vv.x;
+                                if (vv.y < minY) minY = vv.y; if (vv.y > maxY) maxY = vv.y;
+                                if (vv.z < minZ) minZ = vv.z; if (vv.z > maxZ) maxZ = vv.z;
+                            }
+                        }
+                        std::fprintf(stderr, "[hlgs::vk] sbDiag[v17] f%llu[%zu/%zu]: fbp=%u kind=%u v=%u tme=%d tbp=%u psm=%u fst=%d tfx=%u at=%d(op=%u,ref=%.0f) afail=%u b=%d(%u->%u) zop=%u zw=%d m=%d%d%d%d rgba=(%.0f,%.0f,%.0f,%.0f) x=[%.1f..%.1f] y=[%.1f..%.1f] z=[%.0f..%.0f]\n",
+                                     static_cast<unsigned long long>(frameCounter), si, pendingDraws.size(), sd.fbp, static_cast<unsigned>(sd.key.kind),
+                                     sd.vertexCount, sd.key.tme ? 1 : 0, sd.tbp, static_cast<unsigned>(sd.texPsm),
+                                     sd.key.fst ? 1 : 0, static_cast<unsigned>(sd.key.tfx),
+                                     sd.key.alphaTestEnable ? 1 : 0, sd.pc.alphaOp, static_cast<double>(sd.pc.alphaRef),
+                                     static_cast<unsigned>(sd.key.alphaFail),
+                                     sd.key.blendEnable ? 1 : 0, static_cast<unsigned>(sd.key.blendSrc), static_cast<unsigned>(sd.key.blendDst),
+                                     static_cast<unsigned>(sd.key.depthOp), sd.key.depthWrite ? 1 : 0,
+                                     sd.key.maskR ? 1 : 0, sd.key.maskG ? 1 : 0, sd.key.maskB ? 1 : 0, sd.key.maskA ? 1 : 0,
+                                     r0, g0, b0, a0, minX, maxX, minY, maxY, minZ, maxZ);
+                    }
+                }
+            }
             if (++statFrames == 300)
             {
                 char dispBuf[48] = {};
@@ -2613,38 +2659,6 @@ namespace hlgs
                         if (md.key.blendEnable) ++nBlend;
                         if (md.key.depthOp != hl::gfx::CompareOp::Always) ++nZtest;
                         if (md.key.depthWrite) ++nZwrite;
-                    }
-                    if (!wideCam && frameCounter >= 2000u && sbDiagFrames < 2u && pendingDraws.size() >= 10u && pendingDraws.size() <= 25u)
-                    {
-                        ++sbDiagFrames;
-                        for (size_t si = 0; si < pendingDraws.size(); ++si)
-                        {
-                            const auto &sd = pendingDraws[si];
-                            float minX = 0, maxX = 0, minY = 0, maxY = 0, minZ = 0, maxZ = 0, r0 = 0, g0 = 0, b0 = 0, a0 = 0;
-                            if (sd.firstVertex < pendingVerts.size() && sd.vertexCount > 0)
-                            {
-                                const GpuVertex &v0 = pendingVerts[sd.firstVertex];
-                                minX = maxX = v0.x; minY = maxY = v0.y; minZ = maxZ = v0.z;
-                                r0 = v0.r; g0 = v0.g; b0 = v0.b; a0 = v0.a;
-                                const size_t endV = std::min<size_t>(pendingVerts.size(), sd.firstVertex + sd.vertexCount);
-                                for (size_t vi = sd.firstVertex; vi < endV; ++vi)
-                                {
-                                    const auto &vv = pendingVerts[vi];
-                                    if (vv.x < minX) minX = vv.x; if (vv.x > maxX) maxX = vv.x;
-                                    if (vv.y < minY) minY = vv.y; if (vv.y > maxY) maxY = vv.y;
-                                    if (vv.z < minZ) minZ = vv.z; if (vv.z > maxZ) maxZ = vv.z;
-                                }
-                            }
-                            std::fprintf(stderr, "[hlgs::vk] sbDiag[v16] f%u[%zu/%zu]: fbp=%u kind=%u v=%u tme=%d tbp=%u psm=%u fst=%d tfx=%u at=%d afail=%u b=%d(%u->%u) zop=%u zw=%d m=%d%d%d%d rgba=(%.0f,%.0f,%.0f,%.0f) x=[%.1f..%.1f] y=[%.1f..%.1f] z=[%.0f..%.0f]\n",
-                                         sbDiagFrames - 1u, si, pendingDraws.size(), sd.fbp, static_cast<unsigned>(sd.key.kind),
-                                         sd.vertexCount, sd.key.tme ? 1 : 0, sd.tbp, static_cast<unsigned>(sd.texPsm),
-                                         sd.key.fst ? 1 : 0, static_cast<unsigned>(sd.key.tfx),
-                                         sd.key.alphaTestEnable ? 1 : 0, static_cast<unsigned>(sd.key.alphaFail),
-                                         sd.key.blendEnable ? 1 : 0, static_cast<unsigned>(sd.key.blendSrc), static_cast<unsigned>(sd.key.blendDst),
-                                         static_cast<unsigned>(sd.key.depthOp), sd.key.depthWrite ? 1 : 0,
-                                         sd.key.maskR ? 1 : 0, sd.key.maskG ? 1 : 0, sd.key.maskB ? 1 : 0, sd.key.maskA ? 1 : 0,
-                                         r0, g0, b0, a0, minX, maxX, minY, maxY, minZ, maxZ);
-                        }
                     }
                     std::fprintf(stderr, "[hlgs::vk] menuDiag: total=%zu tex=%u at=%u afail=%u blend=%u ztest=%u zwrite=%u drop=%llu nomask=%llu emptyv=%llu\n",
                                  pendingDraws.size(), nTex, nAt, nAfail, nBlend, nZtest, nZwrite,
