@@ -288,9 +288,9 @@ namespace
     void applyVideo()
     {
         const float screen = g_windowH > 0 ? static_cast<float>(g_windowW) / static_cast<float>(g_windowH) : 4.0f / 3.0f;
-        // Explicit aspect ratios (e.g. 21:9 = 2.389 on a narrower phone) must NOT be clamped to screen width;
-        // Vulkan letterboxes vertically (vpH = sw / effAspect) or pillarboxes horizontally (vpW = sh * effAspect).
-        const float shape = g_settings.aspectMilli > 0 ? static_cast<float>(g_settings.aspectMilli) / 1000.0f : screen;
+        float shape = g_settings.aspectMilli > 0 ? static_cast<float>(g_settings.aspectMilli) / 1000.0f : screen;
+        if (shape > screen) // keep viewport edge-to-edge on ultrawide phones (no top/bottom black bars)
+            shape = screen;
         const float game = 4.0f / 3.0f;
         // (online too, each phone with its own screen's camera: the developer, 2026-11-14, wants the picture whole and filling the
         // screen on both phones. The scale at camera+0x274 is read by the projection only (0x10DD00, 0x10F420, copied by

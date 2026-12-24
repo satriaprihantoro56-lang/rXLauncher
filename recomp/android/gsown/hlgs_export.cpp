@@ -404,6 +404,7 @@ namespace
             {
                 vkOwned->setAspect(g_videoAspect.load(std::memory_order_relaxed));
                 vkOwned->setWideCamera(g_wideCamera.load(std::memory_order_relaxed));
+                vkOwned->setHudScale(g_videoHudScale.load(std::memory_order_relaxed));
                 vkOwned->setFilter(g_videoFilter.load(std::memory_order_relaxed));
                 vkOwned->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
                 writeActiveRenderer(root, "Vulkan Standalone (GPU)");
@@ -490,6 +491,7 @@ extern "C"
             if (g_vk)
             {
                 g_vk->setAspect(v->aspect);
+                g_vk->setHudScale(v->hudScale);
                 g_vk->setFilter(v->filter);
                 g_vk->setTargetFps(fpsMode);
             }

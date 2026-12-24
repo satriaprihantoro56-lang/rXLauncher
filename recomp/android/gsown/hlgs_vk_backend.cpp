@@ -596,6 +596,7 @@ namespace hlgs
         int32_t maxDrawnY = 0;
         float aspectRatio = 0.0f; // 0 = full screen / ultrawide
         std::atomic<bool> wideCam{false}; // true when game applies 3D widescreen camera scaling
+        std::atomic<float> hudScale{1.0f}; // (4/3)/effAspect horizontal squeeze for 2D UI on ultrawide
         std::atomic<int> activeFilter{0}; // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
         std::atomic<int> targetFps{60}; // 30, 60, 90, or 120
         std::chrono::steady_clock::time_point lastPresentTime{};
@@ -3113,6 +3114,15 @@ namespace hlgs
             HLGS_VK_LOGI("wideCam updated: %d (%s)", wide ? 1 : 0, wide ? "3D widescreen" : "2D 4:3");
     }
 
+    void VkBackend::setHudScale(float hudScale)
+    {
+        if (!m_impl) return;
+        const float clamped = (hudScale > 0.25f && hudScale <= 1.0f) ? hudScale : 1.0f;
+        const float prev = m_impl->hudScale.exchange(clamped, std::memory_order_relaxed);
+        if (std::fabs(prev - clamped) > 0.005f)
+            HLGS_VK_LOGI("hudScale updated: %.3f", static_cast<double>(clamped));
+    }
+
     void VkBackend::setFilter(int filter)
     {
         const int clamped = std::clamp(filter, 0, 3);
@@ -3199,6 +3209,37 @@ namespace hlgs
             }
             if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
                 d.key.depthWrite = true;
+        }
+
+        // Ultrawide 2D UI aspect correction (native):
+        // Keep viewport full screen edge-to-edge (no black bars), keep full-screen backgrounds & full-width
+        // untextured bars spanning 0..512, and squeeze 2D menu/HUD elements horizontally around center (x=256)
+        // by hudScale = (4/3)/effAspect so logos, portraits, mascot, and text keep true 4:3 proportions.
+        const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
+        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        {
+            float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
+            float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
+            for (const auto &vv : m_verts)
+            {
+                if (vv.x < bMinX) bMinX = vv.x;
+                if (vv.x > bMaxX) bMaxX = vv.x;
+                if (vv.y < bMinY) bMinY = vv.y;
+                if (vv.y > bMaxY) bMaxY = vv.y;
+            }
+            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
+            const bool isFullWidthBar = (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
+            if (!isFullBg && !isFullWidthBar)
+            {
+                constexpr float kCx = 256.0f;
+                for (auto &vv : m_verts)
+                    vv.x = kCx + (vv.x - kCx) * hs;
+                if (d.scissorX0 > 2 || d.scissorX1 < 509)
+                {
+                    d.scissorX0 = static_cast<int32_t>(std::floor(kCx + (static_cast<float>(d.scissorX0) - kCx) * hs));
+                    d.scissorX1 = static_cast<int32_t>(std::ceil(kCx + (static_cast<float>(d.scissorX1) - kCx) * hs));
+                }
+            }
         }
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
@@ -3400,6 +3441,7 @@ namespace hlgs
     void VkBackend::surfaceDestroyed() { m_cfg.nativeWindow = nullptr; }
     void VkBackend::setAspect(float) {}
     void VkBackend::setWideCamera(bool) {}
+    void VkBackend::setHudScale(float) {}
     void VkBackend::setFilter(int) {}
     void VkBackend::setTargetFps(int) {}
     int VkBackend::measuredPresentFps() const { return 0; }
