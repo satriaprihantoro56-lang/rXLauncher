@@ -2068,14 +2068,34 @@ namespace
                     {
                         const uint32_t msgId = read32(msMenu + 0xC4u);
                         const uint32_t prevGp = read32(0x6119D8u);
-                        const uint32_t zero = 0u, one = 1u;
-                        std::memcpy(g_rdram + (0x6119D8u & 0x1FFFFFFu), &zero, 4);
+                        const uint32_t sceneId = read32(0x5DC300u); // 4 for Master Mode (0=Master Mode -> scene 4)
+                        const uint32_t one = 1u;
+                        std::memcpy(g_rdram + (0x6119D8u & 0x1FFFFFFu), &sceneId, 4);
                         std::memcpy(g_rdram + ((msMenu + 0x00u) & 0x1FFFFFFu), &one, 4);
                         std::memset(g_rdram + ((msMenu + 0x30u) & 0x1FFFFFFu), 0, 0x14u);
                         s_lastState = 1u;
-                        std::fprintf(stderr, "[mm-fix] v%llu Master Mode state 2->5 (msgId=%u prevGp=%u) -> forced state=1 modeId=0\n",
-                                     static_cast<unsigned long long>(tick), msgId, prevGp);
+                        std::fprintf(stderr, "[mm-fix] v%llu Master Mode state 2->5 (msgId=%u prevGp=%u) -> forced state=1 scene=%u\n",
+                                     static_cast<unsigned long long>(tick), msgId, prevGp, sceneId);
                     }
+                }
+                static uint64_t s_state6Start = 0u;
+                static bool s_state6Dumped = false;
+                if (msState == 6u && msId == 0u && curOvl == 1)
+                {
+                    if (s_state6Start == 0u) s_state6Start = tick;
+                    if (!s_state6Dumped && tick - s_state6Start >= 60u)
+                    {
+                        s_state6Dumped = true;
+                        std::fprintf(stderr, "[mm-stall] v%llu state=6 gp=%u msgId=%u obj0=%x obj4=%u obj24=%u objC4=%u objC8=%x\n",
+                                     static_cast<unsigned long long>(tick), read32(0x6119D8u), read32(msMenu + 0xC4u),
+                                     read32(msMenu), read32(msMenu + 4u), read32(msMenu + 0x24u),
+                                     read32(msMenu + 0xC4u), read32(msMenu + 0xC8u));
+                    }
+                }
+                else
+                {
+                    s_state6Start = 0u;
+                    s_state6Dumped = false;
                 }
             }
         }
