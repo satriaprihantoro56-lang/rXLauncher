@@ -3229,7 +3229,9 @@ namespace hlgs
             }
             const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
             const bool isFullWidthBar = (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
-            if (!isFullBg && !isFullWidthBar)
+            const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
+                                     (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
+            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)

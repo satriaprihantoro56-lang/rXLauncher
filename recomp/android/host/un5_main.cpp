@@ -287,19 +287,20 @@ namespace
     // community's patch for this game does it. On a screen no wider than 4:3 (the RG Cube) nothing changes.
     void applyVideo()
     {
+        const bool isFullStretch = (g_settings.aspectMilli == 0);
         const float screen = g_windowH > 0 ? static_cast<float>(g_windowW) / static_cast<float>(g_windowH) : 4.0f / 3.0f;
-        float shape = g_settings.aspectMilli > 0 ? static_cast<float>(g_settings.aspectMilli) / 1000.0f : screen;
+        float shape = !isFullStretch ? static_cast<float>(g_settings.aspectMilli) / 1000.0f : screen;
         if (shape > screen) // keep viewport edge-to-edge on ultrawide phones (no top/bottom black bars)
             shape = screen;
         const float game = 4.0f / 3.0f;
-        // (online too, each phone with its own screen's camera: the developer, 2026-11-14, wants the picture whole and filling the
-        // screen on both phones. The scale at camera+0x274 is read by the projection only (0x10DD00, 0x10F420, copied by
-        // 0x1C01B0); a fight with one phone at 20:9 and the other at 4:3 kept the same memory, docs/registro.md 2026-11-14)
-        const float x = shape > game + 0.01f ? game / shape : 1.0f;
+        // Penuh (aspect_milli == 0) fills and stretches the screen without ultrawide HUD squeeze or camera scaling.
+        // Explicit widescreen options (16:9 / 21:9) apply both 3D camera scaling and proportional 2D HUD scaling.
+        const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {
-            const GsxVideo v{static_cast<float>(g_settings.scale4) / 4.0f, g_settings.filter, x < 1.0f ? shape : game, x, g_settings.fpsMode};
+            const float outAspect = isFullStretch ? 0.0f : (x < 1.0f ? shape : game);
+            const GsxVideo v{static_cast<float>(g_settings.scale4) / 4.0f, g_settings.filter, outAspect, x, g_settings.fpsMode};
             g_gsxSetVideo(&v);
         }
     }
