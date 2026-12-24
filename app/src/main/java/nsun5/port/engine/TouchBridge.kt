@@ -33,6 +33,7 @@ object TouchBridge {
 
     /** Resolution (quarters: 4 = 1x), screen filter, the picture's shape and the frame rate, in effect from the next frame. */
     @JvmStatic external fun nativeSetVideo(scale4: Int, filter: Int, aspectMilli: Int, fpsMode: Int)
+    @JvmStatic external fun nativeSetResPct(pct: Int)
     @JvmStatic external fun nativeSetZeroFg(multiplier: Int)
     @JvmStatic external fun nativeSetVsync(enabled: Boolean)
     @JvmStatic external fun nativeSetFxOff(mask: Int)
@@ -86,6 +87,10 @@ object TouchBridge {
 
     fun setVideo(scale4: Int, filter: Int, aspectMilli: Int, fpsMode: Int) {
         runCatching { nativeSetVideo(scale4, filter, aspectMilli, fpsMode) }
+    }
+
+    fun setResPct(pct: Int) {
+        runCatching { nativeSetResPct(pct) }
     }
 
     fun setZeroFg(multiplier: Int) {

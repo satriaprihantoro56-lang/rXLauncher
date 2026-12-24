@@ -245,6 +245,7 @@ namespace hlgs
             PFN_vkCmdBindDescriptorSets vkCmdBindDescriptorSets = nullptr;
             PFN_vkCmdBindPipeline vkCmdBindPipeline = nullptr;
             PFN_vkCmdBindVertexBuffers vkCmdBindVertexBuffers = nullptr;
+            PFN_vkCmdBlitImage vkCmdBlitImage = nullptr;
             PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage = nullptr;
             PFN_vkCmdDraw vkCmdDraw = nullptr;
             PFN_vkCmdEndRenderPass vkCmdEndRenderPass = nullptr;
@@ -373,6 +374,7 @@ namespace hlgs
                 vkCmdBindDescriptorSets = reinterpret_cast<PFN_vkCmdBindDescriptorSets>(vkGetDeviceProcAddr(dev, "vkCmdBindDescriptorSets"));
                 vkCmdBindPipeline = reinterpret_cast<PFN_vkCmdBindPipeline>(vkGetDeviceProcAddr(dev, "vkCmdBindPipeline"));
                 vkCmdBindVertexBuffers = reinterpret_cast<PFN_vkCmdBindVertexBuffers>(vkGetDeviceProcAddr(dev, "vkCmdBindVertexBuffers"));
+                vkCmdBlitImage = reinterpret_cast<PFN_vkCmdBlitImage>(vkGetDeviceProcAddr(dev, "vkCmdBlitImage"));
                 vkCmdCopyBufferToImage = reinterpret_cast<PFN_vkCmdCopyBufferToImage>(vkGetDeviceProcAddr(dev, "vkCmdCopyBufferToImage"));
                 vkCmdDraw = reinterpret_cast<PFN_vkCmdDraw>(vkGetDeviceProcAddr(dev, "vkCmdDraw"));
                 vkCmdEndRenderPass = reinterpret_cast<PFN_vkCmdEndRenderPass>(vkGetDeviceProcAddr(dev, "vkCmdEndRenderPass"));
@@ -527,10 +529,26 @@ namespace hlgs
         VkSwapchainKHR swapchain = VK_NULL_HANDLE;
         VkFormat swapFormat = VK_FORMAT_B8G8R8A8_UNORM;
         VkExtent2D swapExtent{640, 448};
+        bool swapCanTransferDst = false;
         VkFormat depthFormat = VK_FORMAT_UNDEFINED;
         VkImage depthImage = VK_NULL_HANDLE;
         VkDeviceMemory depthMemory = VK_NULL_HANDLE;
         VkImageView depthView = VK_NULL_HANDLE;
+
+        // Real-time internal resolution scaling (20%..200%) via offscreen RT + linear blit to native swapchain
+        VkImage scaledColorImage = VK_NULL_HANDLE;
+        VkDeviceMemory scaledColorMemory = VK_NULL_HANDLE;
+        VkImageView scaledColorView = VK_NULL_HANDLE;
+        VkImage scaledDepthImage = VK_NULL_HANDLE;
+        VkDeviceMemory scaledDepthMemory = VK_NULL_HANDLE;
+        VkImageView scaledDepthView = VK_NULL_HANDLE;
+        VkRenderPass scaledRenderPass = VK_NULL_HANDLE;
+        VkFramebuffer scaledFb = VK_NULL_HANDLE;
+        VkExtent2D scaledExtent{0, 0};
+        int scaledBuiltPct = 100;
+        VkFormat scaledColorFmt = VK_FORMAT_UNDEFINED;
+        VkFormat scaledDepthFmt = VK_FORMAT_UNDEFINED;
+        bool scaledHasDepth = false;
 
         VkRenderPass renderPass = VK_NULL_HANDLE;
         VkFormat renderPassColorFmt = VK_FORMAT_UNDEFINED;
@@ -598,6 +616,7 @@ namespace hlgs
         std::atomic<bool> wideCam{false}; // true when game applies 3D widescreen camera scaling
         std::atomic<float> hudScale{1.0f}; // (4/3)/effAspect horizontal squeeze for 2D UI on ultrawide
         std::atomic<int> activeFilter{0}; // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
+        std::atomic<int> resPct{100}; // 20..200% internal resolution scale
         std::atomic<int> targetFps{60}; // 0=unlock, or 30, 60, 90, 120, 240
         std::atomic<bool> vsyncEnabled{false}; // true=FIFO, false=IMMEDIATE/MAILBOX
         std::atomic<uint32_t> fxOffMask{0}; // bit 0=shadow, bit 1=particles, bit 3=glow
@@ -1553,6 +1572,242 @@ namespace hlgs
             if (depthMemory) { vk.vkFreeMemory(device, depthMemory, nullptr); depthMemory = VK_NULL_HANDLE; }
         }
 
+        void destroyScaledResources(bool keepRenderPass = false)
+        {
+            if (device == VK_NULL_HANDLE) return;
+            if (scaledFb) { vk.vkDestroyFramebuffer(device, scaledFb, nullptr); scaledFb = VK_NULL_HANDLE; }
+            if (scaledDepthView) { vk.vkDestroyImageView(device, scaledDepthView, nullptr); scaledDepthView = VK_NULL_HANDLE; }
+            if (scaledDepthImage) { vk.vkDestroyImage(device, scaledDepthImage, nullptr); scaledDepthImage = VK_NULL_HANDLE; }
+            if (scaledDepthMemory) { vk.vkFreeMemory(device, scaledDepthMemory, nullptr); scaledDepthMemory = VK_NULL_HANDLE; }
+            if (scaledColorView) { vk.vkDestroyImageView(device, scaledColorView, nullptr); scaledColorView = VK_NULL_HANDLE; }
+            if (scaledColorImage) { vk.vkDestroyImage(device, scaledColorImage, nullptr); scaledColorImage = VK_NULL_HANDLE; }
+            if (scaledColorMemory) { vk.vkFreeMemory(device, scaledColorMemory, nullptr); scaledColorMemory = VK_NULL_HANDLE; }
+            if (!keepRenderPass && scaledRenderPass)
+            {
+                vk.vkDestroyRenderPass(device, scaledRenderPass, nullptr);
+                scaledRenderPass = VK_NULL_HANDLE;
+                scaledColorFmt = VK_FORMAT_UNDEFINED;
+                scaledDepthFmt = VK_FORMAT_UNDEFINED;
+                scaledHasDepth = false;
+            }
+            scaledExtent = {0, 0};
+            scaledBuiltPct = 100;
+        }
+
+        bool ensureScaledTarget(int pct)
+        {
+            if (!swapCanTransferDst || !vk.vkCmdBlitImage || swapExtent.width == 0 || swapExtent.height == 0)
+                return false;
+            const double s = static_cast<double>(std::clamp(pct, 20, 200)) / 100.0;
+            uint32_t w = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.width) * s));
+            uint32_t h = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.height) * s));
+            // Uniform clamp preserves exact swapchain aspect ratio even at 200%.
+            if (w > 4096u || h > 4096u)
+            {
+                const double k = std::min(4096.0 / static_cast<double>(w), 4096.0 / static_cast<double>(h));
+                w = static_cast<uint32_t>(std::lround(static_cast<double>(w) * k));
+                h = static_cast<uint32_t>(std::lround(static_cast<double>(h) * k));
+            }
+            w = std::max(160u, w & ~1u);
+            h = std::max(90u, h & ~1u);
+            const bool wantDepth = (depthView != VK_NULL_HANDLE && depthFormat != VK_FORMAT_UNDEFINED);
+            if (scaledFb != VK_NULL_HANDLE && scaledRenderPass != VK_NULL_HANDLE &&
+                scaledExtent.width == w && scaledExtent.height == h &&
+                scaledColorFmt == swapFormat && scaledDepthFmt == depthFormat && scaledHasDepth == wantDepth)
+                return true;
+
+            vk.vkDeviceWaitIdle(device);
+            const bool rpCompat = (scaledRenderPass != VK_NULL_HANDLE &&
+                                   scaledColorFmt == swapFormat &&
+                                   scaledDepthFmt == depthFormat &&
+                                   scaledHasDepth == wantDepth);
+            destroyScaledResources(rpCompat);
+
+            // Color attachment (TRANSFER_SRC for linear blit to swapchain)
+            VkImageCreateInfo ici{};
+            ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+            ici.imageType = VK_IMAGE_TYPE_2D;
+            ici.format = swapFormat;
+            ici.extent = {w, h, 1};
+            ici.mipLevels = 1;
+            ici.arrayLayers = 1;
+            ici.samples = VK_SAMPLE_COUNT_1_BIT;
+            ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ici.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+            ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+            if (vk.vkCreateImage(device, &ici, nullptr, &scaledColorImage) != VK_SUCCESS)
+            {
+                destroyScaledResources(false);
+                return false;
+            }
+            VkMemoryRequirements mr{};
+            vk.vkGetImageMemoryRequirements(device, scaledColorImage, &mr);
+            const uint32_t cMem = findMemoryType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            if (cMem == UINT32_MAX)
+            {
+                destroyScaledResources(false);
+                return false;
+            }
+            VkMemoryAllocateInfo mai{};
+            mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+            mai.allocationSize = mr.size;
+            mai.memoryTypeIndex = cMem;
+            if (vk.vkAllocateMemory(device, &mai, nullptr, &scaledColorMemory) != VK_SUCCESS ||
+                vk.vkBindImageMemory(device, scaledColorImage, scaledColorMemory, 0) != VK_SUCCESS)
+            {
+                destroyScaledResources(false);
+                return false;
+            }
+            VkImageViewCreateInfo ivci{};
+            ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+            ivci.image = scaledColorImage;
+            ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+            ivci.format = swapFormat;
+            ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            ivci.subresourceRange.levelCount = 1;
+            ivci.subresourceRange.layerCount = 1;
+            if (vk.vkCreateImageView(device, &ivci, nullptr, &scaledColorView) != VK_SUCCESS)
+            {
+                destroyScaledResources(false);
+                return false;
+            }
+
+            // Matching depth attachment
+            if (wantDepth)
+            {
+                VkImageCreateInfo dici{};
+                dici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+                dici.imageType = VK_IMAGE_TYPE_2D;
+                dici.format = depthFormat;
+                dici.extent = {w, h, 1};
+                dici.mipLevels = 1;
+                dici.arrayLayers = 1;
+                dici.samples = VK_SAMPLE_COUNT_1_BIT;
+                dici.tiling = VK_IMAGE_TILING_OPTIMAL;
+                dici.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+                dici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+                dici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                if (vk.vkCreateImage(device, &dici, nullptr, &scaledDepthImage) != VK_SUCCESS)
+                {
+                    destroyScaledResources(false);
+                    return false;
+                }
+                VkMemoryRequirements dmr{};
+                vk.vkGetImageMemoryRequirements(device, scaledDepthImage, &dmr);
+                const uint32_t dMem = findMemoryType(dmr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                if (dMem == UINT32_MAX)
+                {
+                    destroyScaledResources(false);
+                    return false;
+                }
+                VkMemoryAllocateInfo dmai{};
+                dmai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                dmai.allocationSize = dmr.size;
+                dmai.memoryTypeIndex = dMem;
+                if (vk.vkAllocateMemory(device, &dmai, nullptr, &scaledDepthMemory) != VK_SUCCESS ||
+                    vk.vkBindImageMemory(device, scaledDepthImage, scaledDepthMemory, 0) != VK_SUCCESS)
+                {
+                    destroyScaledResources(false);
+                    return false;
+                }
+                VkImageViewCreateInfo divci{};
+                divci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+                divci.image = scaledDepthImage;
+                divci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                divci.format = depthFormat;
+                divci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+                divci.subresourceRange.levelCount = 1;
+                divci.subresourceRange.layerCount = 1;
+                if (vk.vkCreateImageView(device, &divci, nullptr, &scaledDepthView) != VK_SUCCESS)
+                {
+                    destroyScaledResources(false);
+                    return false;
+                }
+            }
+
+            // RenderPass compatible with main pipelines (same formats/samples, TRANSFER_SRC finalLayout)
+            if (scaledRenderPass == VK_NULL_HANDLE)
+            {
+                std::vector<VkAttachmentDescription> atts;
+                VkAttachmentDescription colorAtt{};
+                colorAtt.format = swapFormat;
+                colorAtt.samples = VK_SAMPLE_COUNT_1_BIT;
+                colorAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                colorAtt.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                colorAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                colorAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                colorAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                colorAtt.finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                atts.push_back(colorAtt);
+                VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+                VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+                if (wantDepth)
+                {
+                    VkAttachmentDescription depthAtt{};
+                    depthAtt.format = depthFormat;
+                    depthAtt.samples = VK_SAMPLE_COUNT_1_BIT;
+                    depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                    depthAtt.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                    depthAtt.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                    depthAtt.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                    depthAtt.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                    depthAtt.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+                    atts.push_back(depthAtt);
+                }
+                VkSubpassDescription subpass{};
+                subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+                subpass.colorAttachmentCount = 1;
+                subpass.pColorAttachments = &colorRef;
+                subpass.pDepthStencilAttachment = wantDepth ? &depthRef : nullptr;
+                VkSubpassDependency dep{};
+                dep.srcSubpass = VK_SUBPASS_EXTERNAL;
+                dep.dstSubpass = 0;
+                dep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                   (wantDepth ? VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT : 0u);
+                dep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                   (wantDepth ? VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT : 0u);
+                dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                                    (wantDepth ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : 0u);
+                VkRenderPassCreateInfo rpci{};
+                rpci.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+                rpci.attachmentCount = static_cast<uint32_t>(atts.size());
+                rpci.pAttachments = atts.data();
+                rpci.subpassCount = 1;
+                rpci.pSubpasses = &subpass;
+                rpci.dependencyCount = 1;
+                rpci.pDependencies = &dep;
+                if (vk.vkCreateRenderPass(device, &rpci, nullptr, &scaledRenderPass) != VK_SUCCESS)
+                {
+                    destroyScaledResources(false);
+                    return false;
+                }
+                scaledColorFmt = swapFormat;
+                scaledDepthFmt = depthFormat;
+                scaledHasDepth = wantDepth;
+            }
+
+            VkImageView views[2] = {scaledColorView, scaledDepthView};
+            VkFramebufferCreateInfo fbci{};
+            fbci.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+            fbci.renderPass = scaledRenderPass;
+            fbci.attachmentCount = wantDepth ? 2u : 1u;
+            fbci.pAttachments = views;
+            fbci.width = w;
+            fbci.height = h;
+            fbci.layers = 1;
+            if (vk.vkCreateFramebuffer(device, &fbci, nullptr, &scaledFb) != VK_SUCCESS)
+            {
+                destroyScaledResources(false);
+                return false;
+            }
+            scaledExtent = {w, h};
+            scaledBuiltPct = pct;
+            HLGS_VK_LOGI("scaled RT ready: %d%% -> %ux%u (swap=%ux%u)",
+                         pct, w, h, swapExtent.width, swapExtent.height);
+            return true;
+        }
+
         bool createRenderPass()
         {
             std::vector<VkAttachmentDescription> atts;
@@ -1716,7 +1971,9 @@ namespace hlgs
             sci.imageColorSpace = chosenFmt.colorSpace;
             sci.imageExtent = swapExtent;
             sci.imageArrayLayers = 1;
-            sci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+            swapCanTransferDst = (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0;
+            sci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                             (swapCanTransferDst ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0u);
             sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
             sci.preTransform = preTransform;
             sci.compositeAlpha = compositeAlpha;
@@ -1824,6 +2081,7 @@ namespace hlgs
                 renderPassDepthFmt = VK_FORMAT_UNDEFINED;
                 renderPassHasDepth = false;
             }
+            destroyScaledResources(keepPipelines);
             destroyDepthResources();
             for (VkImageView iv : swapViews)
                 if (iv) vk.vkDestroyImageView(device, iv, nullptr);
@@ -2144,26 +2402,28 @@ namespace hlgs
                 }
             }
 
-            // Phase 2: Single RenderPass across full ultrawide swapExtent
+            // Phase 2: Render into internal scaled RT (20%..200%) or directly into swapchain at 100%
+            const int curResPct = resPct.load(std::memory_order_relaxed);
+            const bool useScaled = (curResPct != 100) && ensureScaledTarget(curResPct);
+            const VkExtent2D targetExtent = useScaled ? scaledExtent : swapExtent;
+
             VkClearValue clears[2]{};
             clears[0].color = {{0.0f, 0.0f, 0.0f, 1.0f}};
             clears[1].depthStencil = {0.0f, 0};
 
             VkRenderPassBeginInfo rpbi{};
             rpbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-            rpbi.renderPass = renderPass;
-            rpbi.framebuffer = framebuffers[imageIndex];
+            rpbi.renderPass = useScaled ? scaledRenderPass : renderPass;
+            rpbi.framebuffer = useScaled ? scaledFb : framebuffers[imageIndex];
             rpbi.renderArea.offset = {0, 0};
-            rpbi.renderArea.extent = swapExtent;
+            rpbi.renderArea.extent = targetExtent;
             rpbi.clearValueCount = (depthView != VK_NULL_HANDLE) ? 2u : 1u;
             rpbi.pClearValues = clears;
             vk.vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 
-            // Compute target viewport inside swapExtent:
-            // - In 3D widescreen (wideCam=true): use full user aspectRatio (0 = full ultrawide).
-            // - In 2D menus (wideCam=false): clamp to 4:3 so circles, portraits, and text never stretch sideways.
-            const float sw = static_cast<float>(swapExtent.width);
-            const float sh = static_cast<float>(swapExtent.height);
+            // Compute target viewport inside targetExtent (always proportional to native swapchain aspect):
+            const float sw = static_cast<float>(targetExtent.width);
+            const float sh = static_cast<float>(targetExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
             // Fill full screen when aspect_milli is wide/full (no forced 4:3 black bars on menus).
             float effAspect = aspectRatio;
@@ -2230,8 +2490,8 @@ namespace hlgs
                 const int liveFilter = activeFilter.load(std::memory_order_relaxed);
                 const int32_t vpMinX = std::max(0, static_cast<int32_t>(vpX));
                 const int32_t vpMinY = std::max(0, static_cast<int32_t>(vpY));
-                const int32_t vpMaxX = std::min(static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(vpX + vpW));
-                const int32_t vpMaxY = std::min(static_cast<int32_t>(swapExtent.height), static_cast<int32_t>(vpY + vpH));
+                const int32_t vpMaxX = std::min(static_cast<int32_t>(targetExtent.width), static_cast<int32_t>(vpX + vpW));
+                const int32_t vpMaxY = std::min(static_cast<int32_t>(targetExtent.height), static_cast<int32_t>(vpY + vpH));
 
                 for (const auto &d : pendingDraws)
                 {
@@ -2489,6 +2749,61 @@ namespace hlgs
             }
 
             vk.vkCmdEndRenderPass(cmd);
+            if (useScaled)
+            {
+                VkImageMemoryBarrier bars[2]{};
+                bars[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                bars[0].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                bars[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                bars[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                bars[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                bars[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bars[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bars[0].image = scaledColorImage;
+                bars[0].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+                bars[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                bars[1].srcAccessMask = 0;
+                bars[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                bars[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+                bars[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                bars[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bars[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                bars[1].image = swapImages[imageIndex];
+                bars[1].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+                vk.vkCmdPipelineBarrier(cmd,
+                                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                        VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                        0, 0, nullptr, 0, nullptr, 2, bars);
+
+                VkImageBlit blit{};
+                blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                blit.srcOffsets[0] = {0, 0, 0};
+                blit.srcOffsets[1] = {static_cast<int32_t>(scaledExtent.width), static_cast<int32_t>(scaledExtent.height), 1};
+                blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                blit.dstOffsets[0] = {0, 0, 0};
+                blit.dstOffsets[1] = {static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(swapExtent.height), 1};
+                vk.vkCmdBlitImage(cmd,
+                                  scaledColorImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                  swapImages[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                  1, &blit, VK_FILTER_LINEAR);
+
+                VkImageMemoryBarrier toPresent{};
+                toPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                toPresent.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                toPresent.dstAccessMask = 0;
+                toPresent.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+                toPresent.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                toPresent.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                toPresent.image = swapImages[imageIndex];
+                toPresent.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                vk.vkCmdPipelineBarrier(cmd,
+                                        VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                        0, 0, nullptr, 0, nullptr, 1, &toPresent);
+            }
             if (vk.vkEndCommandBuffer(cmd) != VK_SUCCESS)
             {
                 clearPendingFrame();
@@ -3133,6 +3448,15 @@ namespace hlgs
             HLGS_VK_LOGI("filter updated: %d (0=Bilinear,1=Sharp,2=FXAA*,3=CAS*)", clamped);
     }
 
+    void VkBackend::setResPct(int pct)
+    {
+        if (!m_impl) return;
+        const int clamped = std::clamp(pct, 20, 200);
+        const int prev = m_impl->resPct.exchange(clamped, std::memory_order_relaxed);
+        if (prev != clamped)
+            HLGS_VK_LOGI("resPct updated: %d%% (offscreen RT + linear blit)", clamped);
+    }
+
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
@@ -3538,6 +3862,7 @@ namespace hlgs
     void VkBackend::setWideCamera(bool) {}
     void VkBackend::setHudScale(float) {}
     void VkBackend::setFilter(int) {}
+    void VkBackend::setResPct(int) {}
     void VkBackend::setTargetFps(int) {}
     void VkBackend::setVsync(bool) {}
     void VkBackend::setFxOff(uint32_t) {}

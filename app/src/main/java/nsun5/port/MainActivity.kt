@@ -93,6 +93,7 @@ class MainActivity : Activity() {
     private var settingsPillRef: View? = null
     private var isoBtnRef: View? = null
     private var modBtnRef: View? = null
+    private var modsManagerBtnRef: View? = null
 
     private val fontCache = HashMap<Int, Typeface>()
     private val clockFormat = SimpleDateFormat("h:mm a", Locale.US)
@@ -398,7 +399,7 @@ class MainActivity : Activity() {
             setPadding(dp(2), dp(if (port) 28 else 22), 0, dp(16))
         }
 
-        val tileSize = dp(if (port) 100 else 104)
+        val tileSize = dp(if (port) 136 else 148)
         val gameTileWrap = FrameLayout(this).apply {
             // Bright active white rounded ring (matching rXL focused tile in photo 2)
             background = GradientDrawable().apply {
@@ -438,6 +439,21 @@ class MainActivity : Activity() {
         isoBtnRef = isoTile
         isoTile.visibility = if (isIsoInstalled()) View.GONE else View.VISIBLE
         stripRow.addView(isoTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
+            leftMargin = dp(if (port) 10 else 12)
+        })
+
+        val hasModsNow = runCatching { modMgr.listMods().isNotEmpty() || texPacks.list().isNotEmpty() }.getOrDefault(false)
+        val modsManagerTile = stripActionTile("folder", t("Mods Manager", "Mods Manager")) {
+            Sfx.click()
+            if (!isIsoInstalled()) {
+                toast(t("Import ISO terlebih dahulu untuk membuka Mods Manager.", "Import ISO first to open Mods Manager."))
+            } else {
+                deck.open(3)
+            }
+        }
+        modsManagerBtnRef = modsManagerTile
+        modsManagerTile.visibility = if (hasModsNow) View.VISIBLE else View.GONE
+        stripRow.addView(modsManagerTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
             leftMargin = dp(if (port) 10 else 12)
         })
 
@@ -530,6 +546,25 @@ class MainActivity : Activity() {
         }
         playBtn = mainBtn
         actions.addView(mainBtn)
+
+        val settingsBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = liquid(26, 0, Lq.T_CARD)
+            setPadding(dp(20), dp(13), dp(22), dp(13))
+            addView(TextView(this@MainActivity).apply {
+                text = t("Pengaturan", "Settings")
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                typeface = font(600)
+            })
+            setOnClickListener {
+                Sfx.click()
+                deck.open(1)
+            }
+            Fx.press(this, 0.95f)
+        }
+        actions.addView(settingsBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
 
         infoCol.addView(actions)
 
@@ -657,12 +692,7 @@ class MainActivity : Activity() {
         }
 
     private fun onMainPlayClicked() {
-        if (!isIsoInstalled()) {
-            toast(t("ISO belum terpasang. Import ISO terlebih dahulu!", "ISO not installed yet. Please import the ISO first!"))
-            return
-        }
-        // Requirement #3 & #14: clicking Main opens Game Deck (not straight into game)
-        deck.open(0)
+        launchNSUN5()
     }
 
     private fun updateGameStatus() {
@@ -687,6 +717,8 @@ class MainActivity : Activity() {
         playBtnText?.text = t("Main", "Play")
         playBtn?.alpha = if (installed) 1f else 0.48f
         isoBtnRef?.visibility = if (installed) View.GONE else View.VISIBLE
+        val hasAnyMods = runCatching { modMgr.listMods().isNotEmpty() || texPacks.list().isNotEmpty() }.getOrDefault(false)
+        modsManagerBtnRef?.visibility = if (hasAnyMods) View.VISIBLE else View.GONE
     }
 
     // ─── Tutorial Overlay (NSUN5) ────────────────────────────────────

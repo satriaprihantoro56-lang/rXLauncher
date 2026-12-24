@@ -66,6 +66,7 @@ namespace
     std::atomic<float> g_videoHudScale{1.0f};
     std::atomic<int> g_videoFilter{0};
     std::atomic<int> g_videoFpsMode{60}; // 0=unlock, or 30/60/90/120/240
+    std::atomic<int> g_videoResPct{100};
     std::atomic<int> g_videoVsync{0};
     std::atomic<uint32_t> g_videoFxOff{0};
     std::atomic<int> g_maxFramesInFlight{2}; // PotatoRecomp cap: prevent Vulkan frame pileup
@@ -408,6 +409,7 @@ namespace
                 vkOwned->setWideCamera(g_wideCamera.load(std::memory_order_relaxed));
                 vkOwned->setHudScale(g_videoHudScale.load(std::memory_order_relaxed));
                 vkOwned->setFilter(g_videoFilter.load(std::memory_order_relaxed));
+                vkOwned->setResPct(g_videoResPct.load(std::memory_order_relaxed));
                 vkOwned->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
                 vkOwned->setVsync(g_videoVsync.load(std::memory_order_relaxed) != 0);
                 vkOwned->setFxOff(g_videoFxOff.load(std::memory_order_relaxed));
@@ -510,6 +512,14 @@ extern "C"
     __attribute__((visibility("default"))) void Bt4Gsx_SetZeroFg(int multiplier)
     {
         g_zeroFg.store(multiplier >= 2 && multiplier <= 4 ? multiplier : 0, std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetResPct(int pct)
+    {
+        const int eff = std::clamp(pct, 20, 200);
+        g_videoResPct.store(eff, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk) g_vk->setResPct(eff);
     }
 
     __attribute__((visibility("default"))) void Bt4Gsx_SetVsync(int enabled)
@@ -633,9 +643,12 @@ extern "C"
             std::lock_guard<std::mutex> lock(g_vkLock);
             g_vk = vkRaw;
             if (g_vk)
+            {
+                g_vk->setResPct(g_videoResPct.load(std::memory_order_relaxed));
                 g_vk->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
                 g_vk->setVsync(g_videoVsync.load(std::memory_order_relaxed) != 0);
                 g_vk->setFxOff(g_videoFxOff.load(std::memory_order_relaxed));
+            }
         }
         bootLog("backend created, entering GS ring stream loop");
         HLGS_LOGI("entering GS ring stream loop");

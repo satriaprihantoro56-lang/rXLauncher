@@ -202,8 +202,8 @@ class GameActivity : Activity() {
         }
         setContentView(contentRoot)
         updateSurfaceAspect()
-        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(35, 200))
-        if (savedResPct != 100) updateSurfaceResolution(savedResPct)
+        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(20, 200)).coerceIn(20, 200)
+        TouchBridge.setResPct(savedResPct)
         gameSurface.requestFocus()
         // the "Naruto Online" entry of the game's Mode Select: only outside a match and with the base game (online is base only)
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
@@ -261,40 +261,227 @@ class GameActivity : Activity() {
     private var meterLevel = 0
 
     private fun addPerfOverlay(layout: ViewGroup) {
-        val text = TextView(this).apply {
-            setTextColor(android.graphics.Color.YELLOW)
-            setBackgroundColor(0x80000000.toInt())
-            textSize = 11f
-            typeface = android.graphics.Typeface.MONOSPACE
+        val density = resources.displayMetrics.density
+        fun d(v: Int): Int = (v * density).toInt()
+
+        val barRoot = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
             visibility = android.view.View.GONE
-            setPadding(8, 2, 8, 2)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = d(10).toFloat()
+                setColor(android.graphics.Color.argb(188, 8, 10, 16))
+                setStroke(d(1), android.graphics.Color.argb(46, 255, 255, 255))
+            }
+            elevation = d(6).toFloat()
         }
-        text.textSize = 16f
-        text.setShadowLayer(6f, 0f, 0f, android.graphics.Color.BLACK)
-        layout.addView(text, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
-        text.post(object : Runnable {
+
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(d(12), d(4), d(12), d(4))
+        }
+
+        // FPS block (Naruto orange bold number + tiny FPS label)
+        val fpsVal = TextView(this).apply {
+            text = "0"
+            setTextColor(android.graphics.Color.parseColor("#FF8A1E"))
+            textSize = 16.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            includeFontPadding = false
+        }
+        val fpsLbl = TextView(this).apply {
+            text = "FPS"
+            setTextColor(android.graphics.Color.parseColor("#FFC857"))
+            textSize = 8.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            letterSpacing = 0.06f
+            setPadding(d(4), d(4), 0, 0)
+        }
+        val fpsWrap = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.BOTTOM
+            addView(fpsVal)
+            addView(fpsLbl)
+        }
+        row.addView(fpsWrap)
+
+        // Full stats container (hidden when mode == FPS only)
+        val fullStats = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(d(10), 0, 0, 0)
+        }
+
+        fun makeSep(): android.view.View = android.view.View(this).apply {
+            setBackgroundColor(android.graphics.Color.argb(55, 255, 255, 255))
+            layoutParams = android.widget.LinearLayout.LayoutParams(d(1), d(12)).apply {
+                leftMargin = d(8)
+                rightMargin = d(8)
+            }
+        }
+
+        fun makeStat(label: String, labelColor: String): Pair<android.widget.LinearLayout, TextView> {
+            val box = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            box.addView(TextView(this).apply {
+                text = label
+                setTextColor(android.graphics.Color.parseColor(labelColor))
+                textSize = 9.5f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                letterSpacing = 0.04f
+                setPadding(0, 0, d(4), 0)
+            })
+            val tv = TextView(this).apply {
+                text = "--"
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 11f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            box.addView(tv)
+            return box to tv
+        }
+
+        val (cpuBox, cpuTv) = makeStat("CPU", "#FF9F43")
+        val (gpuBox, gpuTv) = makeStat("GPU", "#FBBF24")
+        val (ramBox, ramTv) = makeStat("RAM", "#FCD34D")
+        val (tmpBox, tmpTv) = makeStat("TEMP", "#E2E8F0")
+        val pwrIcon = android.widget.ImageView(this).apply {
+            setImageDrawable(nsun5.port.Ic("bolt"))
+            setColorFilter(android.graphics.Color.parseColor("#38BDF8"))
+        }
+        val pwrTv = TextView(this).apply {
+            text = "--"
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val pwrBox = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(pwrIcon, android.widget.LinearLayout.LayoutParams(d(12), d(12)).apply { rightMargin = d(3) })
+            addView(pwrTv)
+        }
+
+        fullStats.addView(cpuBox)
+        fullStats.addView(makeSep())
+        fullStats.addView(gpuBox)
+        fullStats.addView(makeSep())
+        fullStats.addView(ramBox)
+        fullStats.addView(makeSep())
+        fullStats.addView(tmpBox)
+        fullStats.addView(makeSep())
+        fullStats.addView(pwrBox)
+        row.addView(fullStats)
+        barRoot.addView(row)
+
+        // Signature NSUN5 gradient accent bar (Kyubi Orange -> Chakra Gold -> Rasengan Cyan)
+        val accentLine = android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(
+                    android.graphics.Color.parseColor("#FF7A18"),
+                    android.graphics.Color.parseColor("#FFC857"),
+                    android.graphics.Color.parseColor("#38BDF8"),
+                )
+            ).apply {
+                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, d(10).toFloat(), d(10).toFloat(), d(10).toFloat(), d(10).toFloat())
+            }
+        }
+        barRoot.addView(accentLine, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, d(2)))
+
+        val lp = android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL,
+        ).apply { topMargin = d(6) }
+        layout.addView(barRoot, lp)
+
+        val bm = getSystemService(android.os.BatteryManager::class.java)
+        val am = getSystemService(android.app.ActivityManager::class.java)
+
+        fun readCpuFreqGhz(): String {
+            val khz = runCatching {
+                listOf(
+                    "/sys/devices/system/cpu/cpu6/cpufreq/scaling_cur_freq",
+                    "/sys/devices/system/cpu/cpu4/cpufreq/scaling_cur_freq",
+                    "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq",
+                ).firstNotNullOfOrNull { p ->
+                    val f = File(p)
+                    if (f.canRead()) f.readText().trim().toLongOrNull() else null
+                }
+            }.getOrNull() ?: return ""
+            return "%.2fGHz".format(khz / 1_000_000f)
+        }
+
+        fun readAppRamMb(): Int {
+            val rt = Runtime.getRuntime()
+            val javaMb = ((rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)).toInt()
+            val pssMb = runCatching {
+                val mi = am?.getProcessMemoryInfo(intArrayOf(Process.myPid()))?.firstOrNull()
+                if (mi != null) mi.totalPss / 1024 else 0
+            }.getOrDefault(0)
+            return if (pssMb > 0) pssMb else maxOf(1, javaMb)
+        }
+
+        fun readTempAndWatts(): Pair<String, String> {
+            val bat = runCatching {
+                registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+            }.getOrNull()
+            val tempC = bat?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)?.let { if (it > 0) it / 10 else 0 } ?: 0
+            val voltMv = bat?.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            val curUa = runCatching { bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0 }.getOrDefault(0)
+            val watts = if (voltMv > 0 && curUa != 0 && curUa != Int.MIN_VALUE) {
+                val absUa = kotlin.math.abs(curUa.toLong())
+                val amps = if (absUa > 10_000L) absUa / 1_000_000.0 else absUa / 1_000.0
+                (voltMv / 1000.0) * amps
+            } else 0.0
+            val tStr = if (tempC > 0) "${tempC}°C" else "--"
+            val wStr = if (watts > 0.05 && watts < 120.0) "%.1fW".format(watts) else "--"
+            return tStr to wStr
+        }
+
+        barRoot.post(object : Runnable {
             override fun run() {
-                val line = meterText(TouchBridge.perfLine(), meterLevel)
-                text.text = line
-                text.visibility = if (line.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                text.postDelayed(this, 500)
+                if (meterLevel <= 0) {
+                    barRoot.visibility = android.view.View.GONE
+                } else {
+                    val raw = TouchBridge.perfLine()
+                    val vsyncs = raw.substringBefore(' ').toFloatOrNull() ?: 0f
+                    val picture = if (vsyncs > 0f) vsyncs / TouchBridge.divider().coerceAtLeast(1) else 0f
+                    val rate = TouchBridge.presentRate()
+                    val shownFps = if (rate > 0) rate else picture.toInt()
+                    fpsVal.text = shownFps.toString()
+
+                    if (meterLevel == 1) {
+                        fullStats.visibility = android.view.View.GONE
+                    } else {
+                        fullStats.visibility = android.view.View.VISIBLE
+                        val eeMs = Regex("\bEE ([0-9.]+)").find(raw)?.groupValues?.get(1)?.toFloatOrNull() ?: -1f
+                        val gsMs = Regex("\bGS ([0-9.]+)").find(raw)?.groupValues?.get(1)?.toFloatOrNull() ?: -1f
+                        val budget = 1000f / vsyncs.coerceAtLeast(1f)
+                        val cpuPct = if (eeMs >= 0f && vsyncs > 0f) ((eeMs / budget) * 100f).toInt().coerceIn(0, 100) else -1
+                        val gpuPct = if (gsMs >= 0f && vsyncs > 0f) ((gsMs / budget) * 100f).toInt().coerceIn(0, 100) else -1
+                        val freq = readCpuFreqGhz()
+                        cpuTv.text = when {
+                            cpuPct >= 0 && freq.isNotEmpty() -> "$cpuPct% $freq"
+                            cpuPct >= 0 -> "$cpuPct%"
+                            freq.isNotEmpty() -> freq
+                            else -> "--"
+                        }
+                        gpuTv.text = if (gpuPct >= 0) "$gpuPct%" else "--%"
+                        ramTv.text = "${readAppRamMb()} MB"
+                        val (tStr, wStr) = readTempAndWatts()
+                        tmpTv.text = tStr
+                        pwrTv.text = wStr
+                    }
+                    barRoot.visibility = android.view.View.VISIBLE
+                }
+                barRoot.postDelayed(this, 600)
             }
         })
-    }
-
-    /** The engine's line ("50.0 fps | EE .. | worst 21 ms") as much of it as the level shows. */
-    private fun meterText(raw: String, level: Int): String {
-        if (level == 0 || raw.isEmpty()) return ""
-        val vsyncs = raw.substringBefore(' ').toFloatOrNull() ?: return ""
-        val picture = vsyncs / TouchBridge.divider().coerceAtLeast(1)
-        val rate = TouchBridge.presentRate()
-        val fps = if (rate > 0) getString(R.string.meter_interpolated, rate, picture.toInt()) else "%.0f fps (%.0f Hz)".format(picture, vsyncs)
-        if (level == 1) return fps
-        val worst = Regex("worst ([0-9.]+)").find(raw)?.groupValues?.get(1) ?: "?"
-        val frame = "$fps  %.1f ms  max %s".format(1000f / vsyncs.coerceAtLeast(1f), worst)
-        if (level == 2) return frame
-        fun cat(n: String) = Regex("\\b$n ([0-9.]+)").find(raw)?.groupValues?.get(1) ?: "?"
-        return "$frame\nEE ${cat("EE")}  VU1 ${cat("VU1")}  GS ${cat("GS")}  IOP ${cat("IOP")}  idle ${cat("idle")}"
     }
 
     // ---- the online menu inside the game (OnlineMenu.kt): over the game's Mode Select, the game frozen behind it
@@ -400,6 +587,7 @@ class GameActivity : Activity() {
         if (graphicsMenu != null) return
         val layout = contentRoot
         releaseInputs()
+        if (online == null) TouchBridge.setPaused(true)
         TouchBridge.setPadHeld(true)
         refreshRendererLabel()
         val dm = resources.displayMetrics
@@ -422,6 +610,7 @@ class GameActivity : Activity() {
         (host.parent as? ViewGroup)?.removeView(host)
         graphicsMenu = null
         TouchBridge.setPadHeld(false)
+        if (online == null) TouchBridge.setPaused(false)
         focusGame()
     }
 
@@ -506,16 +695,19 @@ class GameActivity : Activity() {
         es.set(key, value)
         when (key) {
             EngineSettings.RES_PCT -> {
-                val pct = value.coerceIn(35, 200)
-                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(2, 8))
+                val pct = value.coerceIn(20, 200)
+                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(1, 8))
                 es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
-                updateSurfaceResolution(pct)
+                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0) // Auto HD texture at >=100%, smooth below 100%
+                TouchBridge.setResPct(pct)
                 applyVideo()
             }
             EngineSettings.SCALE4 -> {
-                es.set(EngineSettings.RES_PCT, (value * 25).coerceIn(35, 200))
+                val pct = (value * 25).coerceIn(20, 200)
+                es.set(EngineSettings.RES_PCT, pct)
                 es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
-                updateSurfaceResolution(es.get(EngineSettings.RES_PCT, 100))
+                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
+                TouchBridge.setResPct(pct)
                 applyVideo()
             }
             EngineSettings.ASPECT -> applyVideo()
@@ -562,27 +754,14 @@ class GameActivity : Activity() {
         }
     }
 
-    private fun updateSurfaceResolution(pctRaw: Int) {
-        if (!::gameSurface.isInitialized) return
-        val pct = pctRaw.coerceIn(35, 200)
-        val dm = resources.displayMetrics
-        val baseW = maxOf(dm.widthPixels, dm.heightPixels)
-        val baseH = minOf(dm.widthPixels, dm.heightPixels)
-        if (baseW <= 0 || baseH <= 0) return
-        val w = ((baseW * pct / 100.0).toInt().coerceIn(320, 4096) / 2) * 2
-        val h = ((baseH * pct / 100.0).toInt().coerceIn(240, 4096) / 2) * 2
-        gameSurface.post {
-            runCatching {
-                gameSurface.holder.setFixedSize(w, h)
-                android.util.Log.i("nsun5", "resolution updated live: ${pct}% -> ${w}x${h}")
-            }
-        }
-    }
-
     private fun applyVideo() {
         updateSurfaceAspect()
+        val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(20, 200)).coerceIn(20, 200)
+        val autoFilter = if (pct >= 100) 1 else 0
+        es.set(EngineSettings.FILTER, autoFilter)
+        TouchBridge.setResPct(pct)
         TouchBridge.setVideo(
-            es.get(EngineSettings.SCALE4, 4), 0,
+            es.get(EngineSettings.SCALE4, 4), autoFilter,
             es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 60),
         )
         TouchBridge.setVsync(es.get(EngineSettings.VSYNC, 0) != 0)

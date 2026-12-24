@@ -352,112 +352,105 @@ class DeckUi(private val act: MainActivity) {
 
     // ─── Tab 2: Grafis, Driver GPU & Audio ───────────────────────────
     private fun renderGraphics(box: LinearLayout) {
-        box.addView(sectionHeader(act.t("Grafis & Performa", "Graphics & Performance")))
+        box.addView(sectionHeader(act.t("Grafis", "Graphics")))
 
-        box.addView(choiceRow(
-            act.t("Renderer GPU (perlu restart)", "GPU Renderer (restart req.)"),
-            listOf(act.t("Otomatis", "Auto"), "Vulkan", "OpenGL ES"),
-            es.get(EngineSettings.RENDERER, 0).coerceIn(0, 2)
-        ) { idx ->
-            es.set(EngineSettings.RENDERER, idx)
-            runCatching { Renderer.apply(es, paths) }
+        val curRes = es.get(
+            EngineSettings.RES_PCT,
+            (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(20, 200)
+        ).coerceIn(20, 200)
+        val dm = act.resources.displayMetrics
+        val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
+        val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
+        fun resLabel(p: Int): String {
+            val w = ((baseW * p / 100.0).toInt().coerceIn(160, 4096) / 2) * 2
+            val h = ((baseH * p / 100.0).toInt().coerceIn(90, 4096) / 2) * 2
+            val tex = if (p >= 100) "HD" else "Smooth"
+            return "$p% · ${w}×${h} · $tex"
+        }
+
+        // 1. Resolusi (20% - 200%, auto HD texture >= 100%, smooth < 100%)
+        box.addView(sliderRow(
+            act.t("Resolusi", "Resolution"),
+            resLabel(curRes),
+            20,
+            200,
+            curRes,
+            "%"
+        ) { raw ->
+            val p = (((raw + 2) / 5) * 5).coerceIn(20, 200)
+            es.set(EngineSettings.RES_PCT, p)
+            es.set(EngineSettings.SCALE4, (p / 25).coerceIn(1, 8))
+            es.set(EngineSettings.SCALE, maxOf(1, (p + 50) / 100))
+            es.set(EngineSettings.FILTER, if (p >= 100) 1 else 0)
         })
 
-        box.addView(actionRow(
-            act.t("Preset HP Low-End (Ringan & Lancar)", "Low-End Smooth Preset"),
-            act.t("0.75x, Light Mode, Frame Skip, Fast Depth", "0.75x, Light Mode, Frame Skip, Fast Depth"),
-            act.t("Terapkan", "Apply")
-        ) {
-            es.set(EngineSettings.SCALE4, 3)
-            es.set(EngineSettings.SCALE, 1)
-            es.set(EngineSettings.LIGHT_MODE, 1)
-            es.set(EngineSettings.FRAME_SKIP, 1)
-            es.set(EngineSettings.FRAG_DEPTH, 0)
-            es.set(EngineSettings.PRESENT, 3)
-            es.set(EngineSettings.FILTER, 0)
-            Toast.makeText(act, act.t("Preset HP Low-End aktif", "Low-End preset applied"), Toast.LENGTH_SHORT).show()
-            renderTab()
-        })
-
-        val resValues = listOf(2, 3, 4, 6, 8)
-        val resLabels = listOf("0.5x", "0.75x", "1x", "1.5x", "2x")
-        val curResIdx = resValues.indexOfFirst { it == es.get(EngineSettings.SCALE4, 4) }.let { if (it >= 0) it else 2 }
-        box.addView(choiceRow(
-            act.t("Resolusi Internal (perlu restart)", "Internal Resolution (restart req.)"),
-            resLabels,
-            curResIdx
-        ) { idx ->
-            val q = resValues[idx]
-            es.set(EngineSettings.SCALE4, q)
-            es.set(EngineSettings.SCALE, EngineSettings.wholeScale(q))
-        })
-
-        box.addView(switchRow(
-            act.t("Light Mode (HP Kentang, perlu restart)", "Light Mode (Low-End, restart req.)"),
-            act.t("Optimasi VU1/GS ringan ala PotatoRecomp", "PotatoRecomp-style fast VU1/GS path"),
-            es.get(EngineSettings.LIGHT_MODE, 1) == 1
-        ) { on ->
-            es.set(EngineSettings.LIGHT_MODE, if (on) 1 else 0)
-        })
-
-        box.addView(switchRow(
-            act.t("Frame Skip Otomatis", "Auto Frame Skip"),
-            act.t("Lewati frame saat berat agar tidak patah-patah", "Skip frames under load to stay playable"),
-            es.get(EngineSettings.FRAME_SKIP, 1) == 1
-        ) { on ->
-            es.set(EngineSettings.FRAME_SKIP, if (on) 1 else 0)
-        })
-
-        box.addView(switchRow(
-            act.t("Depth Presisi (Matikan untuk FPS)", "Precise Depth (Off = Faster)"),
-            act.t("Matikan di HP low-end untuk FPS lebih tinggi", "Disable on low-end GPUs for more FPS"),
-            es.get(EngineSettings.FRAG_DEPTH, 0) == 1
-        ) { on ->
-            es.set(EngineSettings.FRAG_DEPTH, if (on) 1 else 0)
-        })
-
-        box.addView(switchRow(
-            act.t("Renderer Mandiri (hlgs Native)", "Native hlgs Renderer"),
-            act.t("Gunakan renderer terpadu libnsun5port.so", "Use integrated libnsun5port.so renderer"),
-            es.get(EngineSettings.NATIVE_RENDER, 0) == 1
-        ) { on ->
-            es.set(EngineSettings.NATIVE_RENDER, if (on) 1 else 0)
-        })
-
-        box.addView(choiceRow(
-            act.t("Filter Layar", "Screen Filter"),
-            listOf("Bilinear", "Sharp", "FXAA", "CAS"),
-            es.get(EngineSettings.FILTER, 0).coerceIn(0, 3)
-        ) { idx ->
-            es.set(EngineSettings.FILTER, idx)
-        })
-
+        // 2. Rasio Aspek (Full, 4:3, 16:9, Wide)
         val aspectVals = listOf(0, 1333, 1778, 2389)
-        val aspIdx = aspectVals.indexOfFirst { it == es.get(EngineSettings.ASPECT, 0) }.let { if (it >= 0) it else 1 }
+        val aspIdx = aspectVals.indexOfFirst { it == es.get(EngineSettings.ASPECT, 0) }.let { if (it >= 0) it else 0 }
         box.addView(choiceRow(
             act.t("Rasio Aspek", "Aspect Ratio"),
-            listOf(act.t("Penuh", "Full"), "4:3", "16:9", "21:9"),
+            listOf("Full", "4:3", "16:9", "Wide"),
             aspIdx
         ) { idx ->
             es.set(EngineSettings.ASPECT, aspectVals[idx])
         })
 
+        // 3. Frame (30, 60, 90, 120)
         val fpsVals = listOf(30, 60, 90, 120)
         val fpsIdx = fpsVals.indexOfFirst { it == es.get(EngineSettings.FPS_MODE, 60) }.let { if (it >= 0) it else 1 }
         box.addView(choiceRow(
-            act.t("Batas FPS", "FPS Limit"),
+            act.t("Frame", "Frame Rate"),
             listOf("30", "60", "90", "120"),
             fpsIdx
         ) { idx ->
             es.set(EngineSettings.FPS_MODE, fpsVals[idx])
         })
 
+        // 4. Partikel Efek (Full, Off)
+        val fxOff = es.get(EngineSettings.FX_OFF, 0)
+        val fxIsOff = (fxOff and (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW)) != 0
         box.addView(choiceRow(
-            act.t("Penghitung FPS", "FPS Meter"),
-            listOf(act.t("Mati", "Off"), "FPS", "FPS+ms", "Detail"),
-            es.get(EngineSettings.METER, 0).coerceIn(0, 3)
+            act.t("Partikel Efek", "Effects"),
+            listOf("Full", "Off"),
+            if (fxIsOff) 1 else 0
         ) { idx ->
-            es.set(EngineSettings.METER, idx)
+            es.set(EngineSettings.FX_OFF, if (idx == 0) 0 else (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW))
+        })
+
+        // 5. VSync (On, Off)
+        val vsyncOn = es.get(EngineSettings.VSYNC, 0) == 1
+        box.addView(choiceRow(
+            "VSync",
+            listOf("On", "Off"),
+            if (vsyncOn) 0 else 1
+        ) { idx ->
+            es.set(EngineSettings.VSYNC, if (idx == 0) 1 else 0)
+        })
+
+        // 6. Perf Overlay (Off, FPS, Full)
+        val meterVal = es.get(EngineSettings.METER, 0)
+        val meterIdx = when {
+            meterVal <= 0 -> 0
+            meterVal == 1 -> 1
+            else -> 2
+        }
+        val meterTargets = listOf(0, 1, 3)
+        box.addView(choiceRow(
+            "Perf Overlay",
+            listOf("Off", "FPS", "Full"),
+            meterIdx
+        ) { idx ->
+            es.set(EngineSettings.METER, meterTargets[idx])
+        })
+
+        // 7. Renderer (Auto, Vulkan, GLES)
+        box.addView(choiceRow(
+            act.t("Renderer  Restart", "Renderer  Restart"),
+            listOf("Auto", "Vulkan", "GLES"),
+            es.get(EngineSettings.RENDERER, 0).coerceIn(0, 2)
+        ) { idx ->
+            es.set(EngineSettings.RENDERER, idx)
+            runCatching { Renderer.apply(es, paths) }
         })
 
         // GPU Drivers (Turnip / custom Adreno drivers)

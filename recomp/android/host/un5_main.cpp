@@ -188,6 +188,7 @@ namespace
         int scale4 = 4;      // internal resolution in quarters: 4 = 1x
         int filter = 0;      // on the way to the screen: 0 bilinear, 1 sharp bilinear, 2 FXAA, 3 CAS
         int aspectMilli = 0; // the shape of the picture: 0 the screen's, 1333 the game's, or width/height*10000
+        int resPct = 100;    // 20..200% internal resolution scale
         int fpsMode = 60;    // 0 (unlock), 30 / 60 / 90 / 120 / 240
         int vsync = 0;       // 0 = immediate/mailbox, 1 = FIFO
         uint32_t fxOff = 0;  // bit 0=shadow, bit 1=particles, bit 3=glow
@@ -219,6 +220,8 @@ namespace
                 g_settings.filter = v;
             else if (!std::strcmp(line, "aspect_milli"))
                 g_settings.aspectMilli = v;
+            else if (!std::strcmp(line, "res_pct"))
+                g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
                 g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
@@ -280,6 +283,7 @@ namespace
         int fpsMode;
     };
     void (*g_gsxSetVideo)(const GsxVideo *) = nullptr;
+    void (*g_gsxSetResPct)(int) = nullptr;
     void (*g_gsxSetZeroFg)(int) = nullptr;
     void (*g_gsxSetVsync)(int) = nullptr;
     void (*g_gsxSetFxOff)(uint32_t) = nullptr;
@@ -567,6 +571,12 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZe
     if (g_gsxSetZeroFg)
         g_gsxSetZeroFg(eff);
 }
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetResPct(JNIEnv *, jclass, jint pct)
+{
+    g_settings.resPct = (pct < 20) ? 20 : (pct > 200 ? 200 : pct);
+    if (g_gsxSetResPct)
+        g_gsxSetResPct(g_settings.resPct);
+}
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVsync(JNIEnv *, jclass, jboolean enabled)
 {
     g_settings.vsync = enabled ? 1 : 0;
@@ -840,8 +850,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     const auto gsxStop = reinterpret_cast<void (*)(void)>(dlsym(gsx, "Bt4Gsx_Stop"));
     g_gsxSetVideo = reinterpret_cast<void (*)(const GsxVideo *)>(dlsym(gsx, "Bt4Gsx_SetVideo"));
     g_gsxSetZeroFg = reinterpret_cast<void (*)(int)>(dlsym(gsx, "Bt4Gsx_SetZeroFg"));
+    g_gsxSetResPct = reinterpret_cast<void (*)(int)>(dlsym(gsx, "Bt4Gsx_SetResPct"));
     g_gsxSetVsync = reinterpret_cast<void (*)(int)>(dlsym(gsx, "Bt4Gsx_SetVsync"));
     g_gsxSetFxOff = reinterpret_cast<void (*)(uint32_t)>(dlsym(gsx, "Bt4Gsx_SetFxOff"));
+    if (g_gsxSetResPct) g_gsxSetResPct(g_settings.resPct);
     if (g_gsxSetVsync) g_gsxSetVsync(g_settings.vsync);
     if (g_gsxSetFxOff) g_gsxSetFxOff(g_settings.fxOff);
     g_gsxPresentRate = reinterpret_cast<int (*)()>(dlsym(gsx, "Bt4Gsx_PresentRate"));

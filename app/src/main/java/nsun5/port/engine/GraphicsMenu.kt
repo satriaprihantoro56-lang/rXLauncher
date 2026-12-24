@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -17,8 +18,8 @@ import nsun5.port.data.EngineSettings
 import kotlin.math.roundToInt
 
 /**
- * Pure Kotlin liquid-glass in-game Graphics overlay (zero Compose).
- * Simple, properly ordered, 100% real-time controls (except Render API switch which needs restart).
+ * Full-screen PS GameDeck × Liquid Glass iOS 27.3 Graphics overlay (zero Compose).
+ * Contains the exact 7 NSUN5 graphics settings, 100% synced with Lobby & In-Game menu.
  */
 class GraphicsMenuHost(
     context: Context,
@@ -32,22 +33,25 @@ class GraphicsMenuHost(
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).roundToInt()
 
-    private val accent = 0xFFFFFFFF.toInt()
-    private val accentRed = 0xFFE53935.toInt()
-    private val onAccent = 0xFF0A0C12.toInt()
+    private val accentBlue = Color.parseColor("#3B82F6")
+    private val accentAmber = Color.parseColor("#F59E0B")
+    private val onAccent = Color.parseColor("#0A0C12")
+    private val glassRowBg = Color.argb(26, 255, 255, 255)
+    private val glassStroke = Color.argb(38, 255, 255, 255)
     private val values = LinkedHashMap(initial)
+    private val card: LinearLayout
     private val content: LinearLayout
     private val summaryView: TextView
 
     init {
-        setBackgroundColor(Color.argb(198, 5, 6, 10))
+        setBackgroundColor(Color.argb(215, 6, 8, 14))
         isClickable = true
         isFocusable = true
 
-        val card = LinearLayout(context).apply {
+        card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = Liquid(dp(28).toFloat(), density, 0, Lq.T_SHEET)
-            val p = dp(18)
+            val p = dp(22)
             setPadding(p, p, p, p)
         }
 
@@ -55,63 +59,75 @@ class GraphicsMenuHost(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(TextView(context).apply {
+        val titleCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(context).apply {
             text = "Grafis"
             setTextColor(Color.WHITE)
-            textSize = 19f
+            textSize = 21f
             typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        summaryView = TextView(context).apply {
+            setTextColor(Color.argb(185, 210, 224, 245))
+            textSize = 11.5f
+            setPadding(0, dp(2), 0, 0)
+        }
+        titleCol.addView(summaryView)
+        header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
+
         header.addView(TextView(context).apply {
             text = "Selesai"
             setTextColor(onAccent)
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            background = pillBg(accent, 14)
-            setPadding(dp(14), dp(7), dp(14), dp(7))
-            setOnClickListener { close() }
+            background = pillBg(Color.WHITE, 16)
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setOnClickListener { animateOutAndClose() }
         })
         card.addView(header)
-
-        summaryView = TextView(context).apply {
-            setTextColor(Color.argb(190, 255, 255, 255))
-            textSize = 11.5f
-            setPadding(0, dp(3), 0, dp(10))
-        }
-        card.addView(summaryView)
 
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(content, FrameLayout.LayoutParams(-1, -2))
-        card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        card.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(14) })
 
-        addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER).apply {
-            setMargins(dp(18), dp(18), dp(18), dp(18))
+        addView(card, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(16), dp(16), dp(16), dp(16))
         })
-        setOnClickListener { close() }
+        setOnClickListener { animateOutAndClose() }
         card.setOnClickListener { /* consume */ }
         render()
+
+        alpha = 0f
+        card.scaleX = 0.96f
+        card.scaleY = 0.96f
+        card.translationY = dp(16).toFloat()
+        animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        card.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(260)
+            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+    }
+
+    private fun animateOutAndClose() {
+        animate().alpha(0f).setDuration(150).withEndAction { close() }.start()
     }
 
     fun installOwners(@Suppress("UNUSED_PARAMETER") vararg roots: View) {}
     fun focus() { requestFocus() }
-    fun back() { close() }
+    fun back() { animateOutAndClose() }
 
-    private fun resPct(): Int = (values[EngineSettings.RES_PCT] ?: defaultResPct()).coerceIn(35, 200)
+    private fun resPct(): Int = (values[EngineSettings.RES_PCT] ?: defaultResPct()).coerceIn(20, 200)
 
     private fun defaultResPct(): Int {
         val s4 = values[EngineSettings.SCALE4] ?: 4
-        return (s4 * 25).coerceIn(35, 200)
+        return (s4 * 25).coerceIn(20, 200)
     }
 
     private fun scaledSize(pct: Int): Pair<Int, Int> {
         val baseW = if (panelW > 0) panelW else 1920
         val baseH = if (panelH > 0) panelH else 1080
-        val w = ((baseW * pct / 100.0).roundToInt().coerceIn(320, 4096) / 2) * 2
-        val h = ((baseH * pct / 100.0).roundToInt().coerceIn(240, 4096) / 2) * 2
+        val w = ((baseW * pct / 100.0).roundToInt().coerceIn(160, 4096) / 2) * 2
+        val h = ((baseH * pct / 100.0).roundToInt().coerceIn(90, 4096) / 2) * 2
         return w to h
     }
-
-    private fun fxOff(): Int = values[EngineSettings.FX_OFF] ?: 0
 
     private fun setVal(key: String, v: Int, rerender: Boolean = true) {
         values[key] = v
@@ -119,118 +135,73 @@ class GraphicsMenuHost(
         if (rerender) render() else updateSummary()
     }
 
-    private fun setFxBit(bit: Int, off: Boolean) {
-        val next = if (off) (fxOff() or bit) else (fxOff() and bit.inv())
-        setVal(EngineSettings.FX_OFF, next)
-    }
-
-    private fun applyPreset(res: Int, shadowOn: Boolean, particlesOn: Boolean, glowOn: Boolean) {
-        var mask = fxOff()
-        mask = if (shadowOn) mask and EngineSettings.FX_OFF_SHADOW.inv() else mask or EngineSettings.FX_OFF_SHADOW
-        mask = if (particlesOn) mask and EngineSettings.FX_OFF_PARTICLES.inv() else mask or EngineSettings.FX_OFF_PARTICLES
-        mask = if (glowOn) mask and EngineSettings.FX_OFF_GLOW.inv() else mask or EngineSettings.FX_OFF_GLOW
-        values[EngineSettings.RES_PCT] = res
-        values[EngineSettings.FX_OFF] = mask
-        onSetting(EngineSettings.RES_PCT, res)
-        onSetting(EngineSettings.FX_OFF, mask)
-        render()
-    }
-
-    private fun activePresetIndex(): Int {
-        val r = resPct()
-        val m = fxOff()
-        val sh = (m and EngineSettings.FX_OFF_SHADOW) == 0
-        val pt = (m and EngineSettings.FX_OFF_PARTICLES) == 0
-        val gl = (m and EngineSettings.FX_OFF_GLOW) == 0
-        return when {
-            r == 55 && !sh && !pt && !gl -> 0
-            r == 80 && !sh && pt && !gl -> 1
-            r == 100 && sh && pt && gl -> 2
-            r == 150 && sh && pt && gl -> 3
-            else -> -1
-        }
-    }
-
     private fun updateSummary() {
         val pct = resPct()
         val (w, h) = scaledSize(pct)
+        val texLbl = if (pct >= 100) "HD" else "Smooth"
         val fps = values[EngineSettings.FPS_MODE] ?: 60
-        val fpsLbl = if (fps == 0) "UNLOCK" else "$fps FPS"
         val aspLbl = when (values[EngineSettings.ASPECT] ?: 0) {
             1333 -> "4:3"
             1778 -> "16:9"
-            2389 -> "WIDE"
-            else -> "PENUH"
+            2389 -> "Wide"
+            else -> "Full"
         }
-        summaryView.text = "${w}×${h} ($pct%)  ·  $fpsLbl  ·  $aspLbl  ·  $rendererInUse"
+        summaryView.text = "${w}×${h} ($pct% · $texLbl)  ·  $aspLbl  ·  $fps FPS  ·  $rendererInUse"
     }
 
     private fun render() {
         updateSummary()
         content.removeAllViews()
 
-        // 1. Kualitas Cepat (preset satu ketuk)
-        content.addView(choiceRow(
-            "Kualitas",
-            listOf("Ringan", "Sedang", "Tinggi", "Ultra"),
-            activePresetIndex(),
-        ) { i ->
-            when (i) {
-                0 -> applyPreset(55, shadowOn = false, particlesOn = false, glowOn = false)
-                1 -> applyPreset(80, shadowOn = false, particlesOn = true, glowOn = false)
-                2 -> applyPreset(100, shadowOn = true, particlesOn = true, glowOn = true)
-                3 -> applyPreset(150, shadowOn = true, particlesOn = true, glowOn = true)
-            }
-        })
-
-        // 2. Resolusi (35% - 200%, step 5%, real-time)
+        // 1. Resolusi (20% - 200%, auto HD texture >= 100%, smooth < 100%)
         content.addView(resolutionSliderRow())
 
-        // 3. Rasio Aspek
+        // 2. Rasio Aspek (Full, 4:3, 16:9, Wide)
         val aspVals = listOf(0, 1333, 1778, 2389)
-        val aspLbls = listOf("Penuh", "4:3", "16:9", "Wide")
+        val aspLbls = listOf("Full", "4:3", "16:9", "Wide")
         val curAsp = values[EngineSettings.ASPECT] ?: 0
-        content.addView(choiceRow("Rasio Aspek", aspLbls, aspVals.indexOf(curAsp).coerceAtLeast(0)) { i ->
+        content.addView(choiceRow("Rasio Aspek", aspLbls, aspVals.indexOf(curAsp).coerceAtLeast(0), null) { i ->
             setVal(EngineSettings.ASPECT, aspVals[i])
         })
 
-        // 4. FPS Limit (30, 60, 90, 120, 240, Unlock)
-        val fpsVals = listOf(30, 60, 90, 120, 240, 0)
-        val fpsLbls = listOf("30", "60", "90", "120", "240", "Max")
+        // 3. Frame (30, 60, 90, 120)
+        val fpsVals = listOf(30, 60, 90, 120)
+        val fpsLbls = listOf("30", "60", "90", "120")
         val curFps = values[EngineSettings.FPS_MODE] ?: 60
         val fpsIdx = fpsVals.indexOf(curFps).let { if (it >= 0) it else 1 }
-        content.addView(choiceRow("FPS Limit", fpsLbls, fpsIdx) { i ->
+        content.addView(choiceRow("Frame", fpsLbls, fpsIdx, null) { i ->
             setVal(EngineSettings.FPS_MODE, fpsVals[i])
         })
 
-        // 5. VSync (real-time swapchain recreate)
+        // 4. Partikel Efek (Full, Off)
+        val fxOff = values[EngineSettings.FX_OFF] ?: 0
+        val fxIsOff = (fxOff and (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW)) != 0
+        content.addView(choiceRow("Partikel Efek", listOf("Full", "Off"), if (fxIsOff) 1 else 0, null) { i ->
+            setVal(EngineSettings.FX_OFF, if (i == 0) 0 else (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW))
+        })
+
+        // 5. VSync (On, Off)
         val vsyncOn = (values[EngineSettings.VSYNC] ?: 0) == 1
-        content.addView(toggleRow("VSync", vsyncOn) { on ->
-            setVal(EngineSettings.VSYNC, if (on) 1 else 0)
+        content.addView(choiceRow("VSync", listOf("On", "Off"), if (vsyncOn) 0 else 1, null) { i ->
+            setVal(EngineSettings.VSYNC, if (i == 0) 1 else 0)
         })
 
-        // 6. Efek Visual (semua real-time)
-        val m = fxOff()
-        content.addView(toggleRow("Bayangan", (m and EngineSettings.FX_OFF_SHADOW) == 0) { on ->
-            setFxBit(EngineSettings.FX_OFF_SHADOW, !on)
-        })
-        content.addView(toggleRow("Partikel", (m and EngineSettings.FX_OFF_PARTICLES) == 0) { on ->
-            setFxBit(EngineSettings.FX_OFF_PARTICLES, !on)
-        })
-        content.addView(toggleRow("Efek Glow", (m and EngineSettings.FX_OFF_GLOW) == 0) { on ->
-            setFxBit(EngineSettings.FX_OFF_GLOW, !on)
-        })
-
-        // 7. FPS Panel
-        val meterLbls = listOf("Mati", "FPS", "ms", "Detail")
-        content.addView(choiceRow("Panel FPS", meterLbls, (values[EngineSettings.METER] ?: 0).coerceIn(0, 3)) { i ->
-            setVal(EngineSettings.METER, i)
+        // 6. Perf Overlay (Off, FPS, Full)
+        val meterVal = values[EngineSettings.METER] ?: 0
+        val meterIdx = when {
+            meterVal <= 0 -> 0
+            meterVal == 1 -> 1
+            else -> 2
+        }
+        val meterTargets = listOf(0, 1, 3)
+        content.addView(choiceRow("Perf Overlay", listOf("Off", "FPS", "Full"), meterIdx, null) { i ->
+            setVal(EngineSettings.METER, meterTargets[i])
         })
 
-        // 8. Render API (butuh restart)
+        // 7. Renderer (Auto, Vulkan, GLES) — Restart badge
         val renLbls = listOf("Auto", "Vulkan", "GLES")
         val curRen = (values[EngineSettings.RENDERER] ?: 0).coerceIn(0, 2)
-        content.addView(choiceRow("Render (butuh restart)", renLbls, curRen) { i ->
+        content.addView(choiceRow("Renderer", renLbls, curRen, "Restart") { i ->
             setVal(EngineSettings.RENDERER, i)
         })
     }
@@ -240,9 +211,9 @@ class GraphicsMenuHost(
         val (initW, initH) = scaledSize(pct)
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = pillBg(Color.argb(35, 255, 255, 255), 16)
-            setPadding(dp(12), dp(12), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            background = cardRowBg()
+            setPadding(dp(16), dp(14), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -251,33 +222,47 @@ class GraphicsMenuHost(
         top.addView(TextView(context).apply {
             text = "Resolusi"
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val badge = TextView(context).apply {
+            text = if (pct >= 100) "AUTO HD" else "SMOOTH"
+            setTextColor(if (pct >= 100) Color.parseColor("#60A5FA") else Color.argb(200, 220, 228, 240))
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            background = pillBg(if (pct >= 100) Color.argb(46, 59, 130, 246) else Color.argb(26, 255, 255, 255), 8)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+        top.addView(badge, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
+
         val valueLbl = TextView(context).apply {
             text = "$pct% · ${initW}×${initH}"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
         }
         top.addView(valueLbl)
         box.addView(top)
 
         val seek = SeekBar(context).apply {
-            max = (200 - 35) / 5 // 33 steps -> 35%..200% in 5% steps
-            progress = ((pct - 35) / 5).coerceIn(0, max)
-            setPadding(dp(4), dp(8), dp(4), dp(4))
+            max = (200 - 20) / 5 // 36 steps -> 20%..200% in 5% steps
+            progress = ((pct - 20) / 5).coerceIn(0, max)
+            setPadding(dp(2), dp(10), dp(2), dp(4))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
-                    val p = (35 + prog * 5).coerceIn(35, 200)
+                    val p = (20 + prog * 5).coerceIn(20, 200)
                     val (w, h) = scaledSize(p)
                     valueLbl.text = "$p% · ${w}×${h}"
+                    badge.text = if (p >= 100) "AUTO HD" else "SMOOTH"
+                    badge.setTextColor(if (p >= 100) Color.parseColor("#60A5FA") else Color.argb(200, 220, 228, 240))
+                    badge.background = pillBg(if (p >= 100) Color.argb(46, 59, 130, 246) else Color.argb(26, 255, 255, 255), 8)
                     values[EngineSettings.RES_PCT] = p
                     updateSummary()
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) {
-                    val p = (35 + (sb?.progress ?: 0) * 5).coerceIn(35, 200)
+                    val p = (20 + (sb?.progress ?: 0) * 5).coerceIn(20, 200)
                     setVal(EngineSettings.RES_PCT, p, rerender = false)
                 }
             })
@@ -286,61 +271,74 @@ class GraphicsMenuHost(
         return box
     }
 
-    private fun choiceRow(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit): View {
+    private fun choiceRow(
+        title: String,
+        options: List<String>,
+        selected: Int,
+        tag: String?,
+        onPick: (Int) -> Unit,
+    ): View {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = pillBg(Color.argb(35, 255, 255, 255), 16)
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            background = cardRowBg()
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         }
-        box.addView(TextView(context).apply {
+        val hdr = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        hdr.addView(TextView(context).apply {
             text = title
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, 0, dp(7))
-        })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (!tag.isNullOrEmpty()) {
+            hdr.addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = pillBg(Color.argb(42, 245, 158, 11), 8)
+                setPadding(dp(7), dp(3), dp(8), dp(3))
+                addView(android.widget.ImageView(context).apply {
+                    setImageDrawable(nsun5.port.Ic("refresh"))
+                    setColorFilter(accentAmber)
+                }, LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(4) })
+                addView(TextView(context).apply {
+                    text = tag
+                    setTextColor(accentAmber)
+                    textSize = 10f
+                    typeface = Typeface.DEFAULT_BOLD
+                })
+            })
+        }
+        box.addView(hdr)
+
         val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         options.forEachIndexed { i, lbl ->
             val sel = i == selected
             bar.addView(TextView(context).apply {
                 text = lbl
-                setTextColor(if (sel) Color.WHITE else Color.argb(220, 255, 255, 255))
-                textSize = 11f
+                setTextColor(if (sel) onAccent else Color.argb(220, 235, 242, 255))
+                textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                background = pillBg(if (sel) accentRed else Color.argb(24, 255, 255, 255), 11)
-                setPadding(dp(3), dp(7), dp(3), dp(7))
+                background = pillBg(if (sel) Color.WHITE else Color.argb(22, 255, 255, 255), 12)
+                setPadding(dp(6), dp(9), dp(6), dp(9))
                 setOnClickListener { onPick(i) }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = dp(4) })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = dp(6) })
         }
         box.addView(bar)
         return box
     }
 
-    private fun toggleRow(title: String, on: Boolean, onChange: (Boolean) -> Unit): View =
-        LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = pillBg(Color.argb(35, 255, 255, 255), 16)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-            addView(TextView(context).apply {
-                text = title
-                setTextColor(Color.WHITE)
-                textSize = 13f
-                typeface = Typeface.DEFAULT_BOLD
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(context).apply {
-                text = if (on) "ON" else "OFF"
-                setTextColor(Color.WHITE)
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                background = pillBg(if (on) accentRed else Color.argb(36, 255, 255, 255), 10)
-                setPadding(dp(12), dp(4), dp(12), dp(4))
-            })
-            setOnClickListener { onChange(!on) }
-        }
+    private fun cardRowBg(): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(18).toFloat()
+        setColor(glassRowBg)
+        setStroke(dp(1), glassStroke)
+    }
 
     private fun pillBg(color: Int, radDp: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE

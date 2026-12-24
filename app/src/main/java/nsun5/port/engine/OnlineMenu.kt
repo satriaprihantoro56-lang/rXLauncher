@@ -8,6 +8,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -27,8 +28,8 @@ import nsun5.port.data.OnlineLobby
 import kotlin.math.roundToInt
 
 /**
- * Pure Kotlin liquid-glass in-game Online overlay (zero Compose).
- * Sits on the left side so the Mode Select scene and Naruto mascot stay visible behind it.
+ * NSUN5 ONLINE — PS GameDeck × Liquid Glass iOS 27.3 in-game online overlay.
+ * Frosted dark glass panel anchored on the left so the Mode Select & Naruto mascot remain visible.
  */
 enum class OnlinePage { MAIN, CODE, LAN, RANKED, LOBBY }
 
@@ -47,58 +48,83 @@ class OnlineMenuHost(
     private var curState: LobbyState = LobbyState.Idle
     private var curLanHosts: List<Lan.Found> = emptyList()
 
-    private val accent = Color.WHITE
-    private val accentMuted = Color.argb(200, 255, 255, 255)
-    private val rowBg = Color.argb(170, 56, 36, 20)
-    private val rowStroke = Color.argb(140, 240, 195, 120)
-    private val dangerBg = Color.argb(190, 130, 32, 32)
-    private val primaryBg = Color.argb(225, 224, 124, 34)
+    private val onAccent = Color.parseColor("#0A0C12")
+    private val accentOrange = Color.parseColor("#FF8A1E")
+    private val accentBlue = Color.parseColor("#60A5FA")
+    private val glassRowBg = Color.argb(30, 255, 255, 255)
+    private val glassStroke = Color.argb(42, 255, 255, 255)
+    private val dangerBg = Color.parseColor("#DC2626")
 
+    private val panel: LinearLayout
     private val content = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
     }
     private val statusText = TextView(context).apply {
-        setTextColor(Color.argb(235, 255, 232, 178))
-        textSize = 12f
-        setPadding(dp(4), dp(8), dp(4), dp(6))
+        setTextColor(Color.argb(225, 215, 228, 248))
+        textSize = 11.5f
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(12).toFloat()
+            setColor(Color.argb(24, 255, 255, 255))
+            setStroke(dp(1), Color.argb(26, 255, 255, 255))
+        }
+        setPadding(dp(10), dp(8), dp(10), dp(8))
     }
     private val footerBtn = TextView(context).apply {
-        textSize = 13f
+        textSize = 12.5f
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(dp(16), dp(9), dp(16), dp(9))
+        setPadding(dp(16), dp(10), dp(16), dp(10))
         isFocusable = true
     }
     private var firstFocusView: View? = null
 
     init {
-        // Keep Mode Select & Naruto mascot visible on the right side
-        setBackgroundColor(Color.argb(95, 0, 0, 0))
+        setBackgroundColor(Color.argb(110, 4, 6, 12))
         isClickable = true
         isFocusable = true
 
-        val panel = LinearLayout(context).apply {
+        panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = Liquid(dp(22).toFloat(), density, 0, Lq.T_SHEET)
-            val padH = dp(16)
-            val padV = dp(14)
+            background = Liquid(dp(26).toFloat(), density, 0, Lq.T_SHEET)
+            val padH = dp(18)
+            val padV = dp(16)
             setPadding(padH, padV, padH, padV)
         }
 
-        val playerName = lobby.prefs.state.value.name.ifBlank { "Ninja" }
-        panel.addView(TextView(context).apply {
-            text = "NARUTO ONLINE"
-            setTextColor(Color.rgb(255, 228, 160))
-            textSize = 18f
+        // Sleek GameDeck header with NSUN5 accent badge
+        val badge = TextView(context).apply {
+            text = "MULTIPLAYER"
+            setTextColor(accentOrange)
+            textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.14f
+            gravity = Gravity.CENTER
+            background = pillBg(Color.argb(40, 255, 138, 30), 10)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+        }
+        panel.addView(badge, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(6)
+        })
+
+        panel.addView(TextView(context).apply {
+            text = "NSUN5 ONLINE"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.03f
             gravity = Gravity.CENTER
         })
+
+        val playerName = lobby.prefs.state.value.name.ifBlank { "Ninja" }
         panel.addView(TextView(context).apply {
-            text = "Playing as $playerName"
-            setTextColor(accentMuted)
-            textSize = 11.5f
+            text = "$playerName  ·  SLES-55605"
+            setTextColor(Color.argb(175, 210, 224, 245))
+            textSize = 11f
             gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(10))
+            setPadding(0, dp(2), 0, dp(12))
         })
 
         val scroll = ScrollView(context).apply {
@@ -106,12 +132,15 @@ class OnlineMenuHost(
             addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        panel.addView(statusText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        panel.addView(statusText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
         panel.addView(footerBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
-        val panelW = (context.resources.displayMetrics.widthPixels * 0.44f).roundToInt().coerceIn(dp(280), dp(420))
+        val panelW = (context.resources.displayMetrics.widthPixels * 0.44f).roundToInt().coerceIn(dp(290), dp(420))
         val lp = LayoutParams(panelW, LayoutParams.MATCH_PARENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-            setMargins(dp(12), dp(10), 0, dp(10))
+            setMargins(dp(14), dp(14), 0, dp(14))
         }
         addView(panel, lp)
 
@@ -120,6 +149,12 @@ class OnlineMenuHost(
 
         render()
         lobby.checkService(fp)
+
+        // Smooth entrance animation
+        alpha = 0f
+        panel.translationX = -dp(28).toFloat()
+        animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        panel.animate().translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator(1.4f)).start()
 
         scope.launch {
             lobby.state.collectLatest { st ->
@@ -145,30 +180,35 @@ class OnlineMenuHost(
         st is LobbyState.Working || st is LobbyState.Waiting || st is LobbyState.Searching ||
             st is LobbyState.Starting || st is LobbyState.LanHosting || st is LobbyState.LanSearching
 
-    private fun buttonView(title: String, subtitle: String? = null, bg: Int = rowBg, onClick: () -> Unit): LinearLayout {
+    private fun buttonView(
+        title: String,
+        subtitle: String? = null,
+        primary: Boolean = false,
+        onClick: () -> Unit,
+    ): LinearLayout {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             isFocusable = true
             isClickable = true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(bg)
-                setStroke(dp(1), rowStroke)
+                cornerRadius = dp(16).toFloat()
+                setColor(if (primary) Color.WHITE else glassRowBg)
+                if (!primary) setStroke(dp(1), glassStroke)
             }
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(15), dp(11), dp(15), dp(11))
             setOnClickListener { onClick() }
         }
         box.addView(TextView(context).apply {
             text = title
-            setTextColor(accent)
+            setTextColor(if (primary) onAccent else Color.WHITE)
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
         })
         if (!subtitle.isNullOrBlank()) {
             box.addView(TextView(context).apply {
                 text = subtitle
-                setTextColor(Color.argb(205, 255, 240, 210))
+                setTextColor(if (primary) Color.argb(190, 10, 12, 18) else Color.argb(175, 210, 224, 245))
                 textSize = 10.5f
                 setPadding(0, dp(2), 0, 0)
             })
@@ -178,7 +218,7 @@ class OnlineMenuHost(
 
     private fun addRow(view: View) {
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(7)
+            bottomMargin = dp(8)
         }
         content.addView(view, lp)
         if (firstFocusView == null && view.isFocusable) firstFocusView = view
@@ -190,24 +230,24 @@ class OnlineMenuHost(
 
         when (page) {
             OnlinePage.MAIN -> {
-                addRow(buttonView("Quick Match", "Cari lawan acak otomatis", primaryBg) {
+                addRow(buttonView("Quick Match", "Cari lawan acak otomatis", primary = true) {
                     lobby.cancel()
                     lobby.quick(fp, ranked = false, start = start)
                 })
-                addRow(buttonView("Ranked Match", "Match kompetitif (ELO / Rank)") {
+                addRow(buttonView("Ranked Match", "Match kompetitif & ELO") {
                     lobby.cancel()
                     lobby.quick(fp, ranked = true, start = start)
                 })
-                addRow(buttonView("Create a Room", "Buat room dan dapatkan kode 6 digit") {
+                addRow(buttonView("Create Room", "Buat room dengan kode 6 digit") {
                     lobby.cancel()
                     lobby.create(fp, start = start)
                 })
-                addRow(buttonView("Join with a Code", "Masukkan kode 6 digit dari teman") {
+                addRow(buttonView("Join Code", "Masukkan kode 6 digit dari teman") {
                     lobby.cancel()
                     page = OnlinePage.CODE
                     render()
                 })
-                addRow(buttonView("Local Network (Wi-Fi)", "Main bareng satu jaringan Wi-Fi / hotspot") {
+                addRow(buttonView("Local Wi-Fi", "Main bareng satu hotspot / LAN") {
                     lobby.cancel()
                     page = OnlinePage.LAN
                     render()
@@ -216,27 +256,28 @@ class OnlineMenuHost(
 
             OnlinePage.CODE -> {
                 val input = EditText(context).apply {
-                    hint = "Kode 6 digit (contoh: 123456)"
-                    setHintTextColor(Color.argb(140, 255, 255, 255))
+                    hint = "Kode 6 digit"
+                    setHintTextColor(Color.argb(130, 255, 255, 255))
                     setTextColor(Color.WHITE)
-                    textSize = 16f
+                    textSize = 17f
+                    typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                     inputType = InputType.TYPE_CLASS_NUMBER
                     filters = arrayOf(InputFilter.LengthFilter(6))
                     background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dp(12).toFloat()
-                        setColor(Color.argb(190, 20, 20, 28))
-                        setStroke(dp(1), rowStroke)
+                        cornerRadius = dp(14).toFloat()
+                        setColor(Color.argb(40, 255, 255, 255))
+                        setStroke(dp(1), Color.argb(80, 96, 165, 250))
                     }
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
                 }
                 addRow(input)
-                addRow(buttonView("Join Room", "Masuk ke room teman", primaryBg) {
+                addRow(buttonView("Masuk Room", "Gabung ke room teman", primary = true) {
                     lobby.cancel()
                     lobby.join(input.text?.toString().orEmpty(), fp, start = start)
                 })
-                addRow(buttonView("Kembali", "Balik ke menu Online") {
+                addRow(buttonView("Kembali", "Balik ke NSUN5 ONLINE") {
                     lobby.cancel()
                     page = OnlinePage.MAIN
                     render()
@@ -244,29 +285,30 @@ class OnlineMenuHost(
             }
 
             OnlinePage.LAN -> {
-                addRow(buttonView("Host LAN Room", "Buka room di Wi-Fi / hotspot ini", primaryBg) {
+                addRow(buttonView("Host Room LAN", "Buka room di Wi-Fi / hotspot ini", primary = true) {
                     lobby.cancel()
                     lobby.hostLan(fp, start = start)
                 })
-                addRow(buttonView("Search LAN Rooms", "Cari room di jaringan yang sama") {
+                addRow(buttonView("Cari Room LAN", "Pindai host di jaringan yang sama") {
                     lobby.cancel()
                     lobby.searchLan()
                 })
                 if (curLanHosts.isNotEmpty()) {
                     for (host in curLanHosts) {
-                        addRow(buttonView(host.beacon.name.ifBlank { "Room LAN" }, "Tap untuk gabung (${host.from})") {
+                        addRow(buttonView(host.beacon.name.ifBlank { "Room LAN" }, "Gabung (${host.from})") {
                             lobby.joinLan(host, fp, start = start)
                         })
                     }
                 } else if (curState is LobbyState.LanSearching) {
                     content.addView(TextView(context).apply {
-                        text = "Mencari host di jaringan Wi-Fi yang sama..."
-                        setTextColor(accentMuted)
+                        text = "Mencari room LAN..."
+                        setTextColor(accentBlue)
                         textSize = 11.5f
-                        setPadding(dp(6), dp(6), dp(6), dp(6))
+                        gravity = Gravity.CENTER
+                        setPadding(dp(6), dp(8), dp(6), dp(8))
                     })
                 }
-                addRow(buttonView("Kembali", "Balik ke menu Online") {
+                addRow(buttonView("Kembali", "Balik ke NSUN5 ONLINE") {
                     lobby.cancel()
                     page = OnlinePage.MAIN
                     render()
@@ -288,35 +330,30 @@ class OnlineMenuHost(
         statusText.text = when (st) {
             is LobbyState.Idle -> "Pilih mode online untuk mulai."
             is LobbyState.Working -> runCatching { context.getString(st.step) }.getOrDefault("Menghubungkan...")
-            is LobbyState.Waiting -> "Room aktif! Kode: ${st.code}  (menunggu lawan...)"
+            is LobbyState.Waiting -> "Kode Room: ${st.code}  ·  Menunggu lawan..."
             is LobbyState.Searching -> "Mencari lawan..."
-            is LobbyState.Starting -> "Lawan ditemukan: ${st.peer} (${st.code}). Memulai..."
-            is LobbyState.LanHosting -> "Host LAN aktif (${st.ips.joinToString()}). Menunggu lawan..."
-            is LobbyState.LanSearching -> "Mencari match LAN di Wi-Fi..."
+            is LobbyState.Starting -> "Lawan siap: ${st.peer} (${st.code})"
+            is LobbyState.LanHosting -> "Host aktif: ${st.ips.joinToString()}"
+            is LobbyState.LanSearching -> "Memindai jaringan Wi-Fi..."
             is LobbyState.Failed -> runCatching { context.getString(st.message) }.getOrDefault("Gagal terhubung.")
         }
 
         val busy = isBusy(st)
-        footerBtn.text = if (busy) "Batal" else if (page == OnlinePage.MAIN) "Tutup (Mode Select)" else "Kembali"
+        footerBtn.text = if (busy) "Batal" else if (page == OnlinePage.MAIN) "Tutup" else "Kembali"
         footerBtn.setTextColor(Color.WHITE)
-        footerBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(12).toFloat()
-            setColor(if (busy) dangerBg else Color.argb(150, 255, 255, 255).let { Color.argb(95, 255, 255, 255) })
-            setStroke(dp(1), Color.argb(110, 255, 255, 255))
-        }
+        footerBtn.background = pillBg(if (busy) dangerBg else Color.argb(34, 255, 255, 255), 14)
         footerBtn.setOnClickListener {
-            if (busy) {
-                lobby.cancel()
-            } else {
-                back()
-            }
+            if (busy) lobby.cancel() else back()
         }
     }
 
-    fun installOwners(@Suppress("UNUSED_PARAMETER") vararg roots: View) {
-        // No-op: pure Android View requires no Compose owners.
+    private fun pillBg(color: Int, radDp: Int): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radDp).toFloat()
+        setColor(color)
     }
+
+    fun installOwners(@Suppress("UNUSED_PARAMETER") vararg roots: View) {}
 
     fun focus() {
         (firstFocusView ?: footerBtn).requestFocus()
@@ -332,6 +369,6 @@ class OnlineMenuHost(
             render()
             return
         }
-        close()
+        animate().alpha(0f).setDuration(150).withEndAction { close() }.start()
     }
 }
