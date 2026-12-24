@@ -3173,6 +3173,30 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
+        if (p.frame.fbp == 0u && !p.key.tme && !d.key.depthWrite &&
+            d.key.depthOp == hl::gfx::CompareOp::Always &&
+            d.key.maskR && d.key.maskG && d.key.maskB &&
+            m_verts.size() == 6u &&
+            m_verts[0].r >= 254.0f && m_verts[0].g >= 254.0f &&
+            m_verts[0].b >= 254.0f && m_verts[0].a >= 254.0f &&
+            m_verts[0].z <= 1.0f &&
+            p.scissor.x0 <= 2 && p.scissor.y0 <= 2 && p.scissor.x1 >= 509 && p.scissor.y1 >= 445)
+        {
+            float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
+            float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
+            bool wAllOpaqueZ0 = true;
+            for (const auto &vv : m_verts)
+            {
+                if (vv.x < wMinX) wMinX = vv.x;
+                if (vv.x > wMaxX) wMaxX = vv.x;
+                if (vv.y < wMinY) wMinY = vv.y;
+                if (vv.y > wMaxY) wMaxY = vv.y;
+                if (vv.r < 254.0f || vv.g < 254.0f || vv.b < 254.0f || vv.a < 254.0f || vv.z > 1.0f)
+                    wAllOpaqueZ0 = false;
+            }
+            if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
+                d.key.depthWrite = true;
+        }
 
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
         m_impl->logicalW = targetW;
