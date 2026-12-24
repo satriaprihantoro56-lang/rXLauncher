@@ -2054,6 +2054,7 @@ namespace
                 static uint32_t s_lastState = 0xDEADBEEFu, s_lastCnt = 0xDEADBEEFu, s_lastCur = 0xDEADBEEFu, s_lastId = 0xDEADBEEFu, s_lastRaw = 0xDEADBEEFu;
                 if (msState != s_lastState || msCnt != s_lastCnt || msCur != s_lastCur || msId != s_lastId || rawId != s_lastRaw)
                 {
+                    const uint32_t prevState = s_lastState;
                     s_lastState = msState;
                     s_lastCnt = msCnt;
                     s_lastCur = msCur;
@@ -2061,6 +2062,20 @@ namespace
                     s_lastRaw = rawId;
                     std::fprintf(stderr, "[mm-diag] v%llu menu=%x state=%u count=%u cursor=%u modeId=%u ovl=%d rawId=%u\n",
                                  static_cast<unsigned long long>(tick), msMenu, msState, msCnt, msCur, msId, curOvl, rawId);
+                    // Master Mode with save progress enters 0x396000 -> state=5, which bounces back to state=2 in 2 vsyncs.
+                    // Redirect straight into the normal mode-entry path (gp-0x6518 = 0, state = 1) so ADV.BIN loads cleanly.
+                    if (prevState == 2u && msState == 5u && msId == 0u)
+                    {
+                        const uint32_t msgId = read32(msMenu + 0xC4u);
+                        const uint32_t prevGp = read32(0x6119D8u);
+                        const uint32_t zero = 0u, one = 1u;
+                        std::memcpy(g_rdram + (0x6119D8u & 0x1FFFFFFu), &zero, 4);
+                        std::memcpy(g_rdram + ((msMenu + 0x00u) & 0x1FFFFFFu), &one, 4);
+                        std::memset(g_rdram + ((msMenu + 0x30u) & 0x1FFFFFFu), 0, 0x14u);
+                        s_lastState = 1u;
+                        std::fprintf(stderr, "[mm-fix] v%llu Master Mode state 2->5 (msgId=%u prevGp=%u) -> forced state=1 modeId=0\n",
+                                     static_cast<unsigned long long>(tick), msgId, prevGp);
+                    }
                 }
             }
         }
