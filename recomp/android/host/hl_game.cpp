@@ -925,8 +925,21 @@ namespace
     // BTL.BIN's functions are in its own table (recomp/overlays.py), which answers only while it is the one in memory.
     void hookOverlay()
     {
+        static bool s_loggedAdv = false;
         hookAdv(kAdvFree, g_advFreeOriginal, advFree);
         hookAdv(kAdvTalk, g_advTalkOriginal, advTalk);
+        if (!s_loggedAdv)
+        {
+            s_loggedAdv = true;
+            const bool advLinked = (&un5_adv_table != nullptr);
+            std::fprintf(stderr, "[overlay] advLinked=%d advBase=0x%x advSlots=%u advFree=%d advTalk=%d btlLinked=%d\n",
+                         advLinked ? 1 : 0,
+                         advLinked ? un5_adv_base : 0u,
+                         advLinked ? un5_adv_slots : 0u,
+                         g_advFreeOriginal != nullptr ? 1 : 0,
+                         g_advTalkOriginal != nullptr ? 1 : 0,
+                         (&un5_btl_table != nullptr) ? 1 : 0);
+        }
         if (&un5_btl_table == nullptr || g_promptOriginal != nullptr)
             return;
         const uint32_t slot = (kPromptPressed - un5_btl_base) >> 2;
@@ -1064,12 +1077,14 @@ namespace
         if (!std::all_of(empty, empty + kLabelRows * kLabelWidth, [](uint8_t b) { return b == 0u; }))
             return; // (already written, or a version with its own name there)
         auto shadow = [](uint8_t v) { return v >= 28u && v <= 33u; }; // (the indices of the dark outline around the letters)
+        static constexpr int kKern[6] = {-5, -4, -3, -3, -4, 0};
         int width = 0;
-        for (const auto &letter : kOnlineLabel)
-            width += letter[0].b - letter[0].a - 2;
+        for (size_t li = 0; li < 6; ++li)
+            width += static_cast<int>(kOnlineLabel[li][0].b - kOnlineLabel[li][0].a) + kKern[li];
         int x = (static_cast<int>(kLabelWidth) - width) / 2;
-        for (const auto &letter : kOnlineLabel)
+        for (size_t li = 0; li < 6; ++li)
         {
+            const auto &letter = kOnlineLabel[li];
             for (const LabelPiece &piece : letter)
                 for (uint32_t row = piece.r0; row < piece.r1; ++row)
                 {
@@ -1085,7 +1100,7 @@ namespace
                             dst[tx] = src[sx];
                     }
                 }
-            x += letter[0].b - letter[0].a - 2;
+            x += static_cast<int>(letter[0].b - letter[0].a) + kKern[li];
         }
         std::fprintf(stderr, "[online] board name written into %x\n", pixels);
     }
@@ -1918,8 +1933,16 @@ namespace
             static const uint64_t s_divFrom = std::getenv("HL_GFX_DIV_FROM") ? std::strtoull(std::getenv("HL_GFX_DIV_FROM"), nullptr, 10) : 0u;
             if (g_divider > 0 && tick >= s_divFrom)
                 g_rdram[(gfx + 1u) & 0x1FFFFFFu] = static_cast<uint8_t>(g_divider);
+            static int s_lastOvl = -1;
+            const int curOvl = hl_game::overlay();
+            if (curOvl != s_lastOvl)
+            {
+                s_lastOvl = curOvl;
+                std::fprintf(stderr, "[hl_game] v%llu overlay changed -> %d (raw id=%u)\n", static_cast<unsigned long long>(tick), curOvl,
+                             std::memcmp(g_rdram + kOverlayBase, "MWo3", 4) == 0 ? read32(kOverlayBase + 4u) : 0u);
+            }
             if (tick % 500u == 0u)
-                std::fprintf(stderr, "[hl_game] v%llu gfx divider %u overlay %u\n", static_cast<unsigned long long>(tick), g_rdram[(gfx + 1u) & 0x1FFFFFFu], hl_game::overlay());
+                std::fprintf(stderr, "[hl_game] v%llu gfx divider %u overlay %u\n", static_cast<unsigned long long>(tick), g_rdram[(gfx + 1u) & 0x1FFFFFFu], curOvl);
         }
         // the panel's pause: this thread is the EE's and everything of the game (the IOP too) runs from it
         while (hl_game::g_paused.load(std::memory_order_acquire) != 0)
