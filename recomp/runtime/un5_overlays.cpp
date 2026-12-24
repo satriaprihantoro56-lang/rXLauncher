@@ -107,6 +107,14 @@ namespace
                 return lookupIn(o, address);
             }
         }
+        static uint32_t s_lastMiss = 0u;
+        if (address >= 0x6C6D00u && address < 0x8F3D00u && address != s_lastMiss)
+        {
+            s_lastMiss = address;
+            const uint8_t *hdr = rdram + (0x6C6D00u & 0x1FFFFFFu);
+            const uint32_t rawId = (std::memcmp(hdr, "MWo3", 4) == 0) ? *reinterpret_cast<const uint32_t *>(hdr + 4) : 0u;
+            std::cerr << "[un5] overlay miss addr=0x" << std::hex << address << std::dec << " rawId=" << rawId << std::endl;
+        }
         return nullptr;
     }
 

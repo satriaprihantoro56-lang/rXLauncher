@@ -2043,6 +2043,26 @@ namespace
             }
             if (tick % 500u == 0u)
                 std::fprintf(stderr, "[hl_game] v%llu gfx divider %u overlay %u\n", static_cast<unsigned long long>(tick), g_rdram[(gfx + 1u) & 0x1FFFFFFu], curOvl);
+            const uint32_t msMenu = g_modeSelectObj.load(std::memory_order_relaxed);
+            if (msMenu != 0u && validAddress(msMenu))
+            {
+                const uint32_t msState = read32(msMenu + 0x00u);
+                const uint32_t msCnt = read32(msMenu + kMsCount);
+                const uint32_t msCur = read32(msMenu + kMsCursor);
+                const uint32_t msId = msCur < kMsMax ? msEntry(msMenu, msCur) : 0xFFFFFFFFu;
+                const uint32_t rawId = std::memcmp(g_rdram + kOverlayBase, "MWo3", 4) == 0 ? read32(kOverlayBase + 4u) : 0u;
+                static uint32_t s_lastState = 0xDEADBEEFu, s_lastCnt = 0xDEADBEEFu, s_lastCur = 0xDEADBEEFu, s_lastId = 0xDEADBEEFu, s_lastRaw = 0xDEADBEEFu;
+                if (msState != s_lastState || msCnt != s_lastCnt || msCur != s_lastCur || msId != s_lastId || rawId != s_lastRaw)
+                {
+                    s_lastState = msState;
+                    s_lastCnt = msCnt;
+                    s_lastCur = msCur;
+                    s_lastId = msId;
+                    s_lastRaw = rawId;
+                    std::fprintf(stderr, "[mm-diag] v%llu menu=%x state=%u count=%u cursor=%u modeId=%u ovl=%d rawId=%u\n",
+                                 static_cast<unsigned long long>(tick), msMenu, msState, msCnt, msCur, msId, curOvl, rawId);
+                }
+            }
         }
         // the panel's pause: this thread is the EE's and everything of the game (the IOP too) runs from it
         while (hl_game::g_paused.load(std::memory_order_acquire) != 0)
