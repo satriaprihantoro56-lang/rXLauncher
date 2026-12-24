@@ -54,7 +54,9 @@ namespace hlgs
         void setWideCamera(bool wide); // true in 3D fights (true widescreen), false in 2D menus (squeeze HUD to 4:3)
         void setHudScale(float hudScale); // (4/3)/effAspect to keep 2D UI proportional on ultrawide
         void setFilter(int filter);   // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
-        void setTargetFps(int fps);   // 30, 60, 90, or 120 Hz cap/pace
+        void setTargetFps(int fps);   // 0=unlock, or 30/60/90/120/240 Hz cap/pace
+        void setVsync(bool enabled); // true=FIFO, false=IMMEDIATE/MAILBOX (recreates swapchain lazily)
+        void setFxOff(uint32_t mask); // bit 0=shadow, bit 1=particles, bit 3=glow
         int measuredPresentFps() const;
         bool isReady() const { return m_ready; }
 

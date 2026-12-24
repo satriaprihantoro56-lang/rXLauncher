@@ -188,7 +188,9 @@ namespace
         int scale4 = 4;      // internal resolution in quarters: 4 = 1x
         int filter = 0;      // on the way to the screen: 0 bilinear, 1 sharp bilinear, 2 FXAA, 3 CAS
         int aspectMilli = 0; // the shape of the picture: 0 the screen's, 1333 the game's, or width/height*10000
-        int fpsMode = 60;    // 30 / 60 / 90 / 120
+        int fpsMode = 60;    // 0 (unlock), 30 / 60 / 90 / 120 / 240
+        int vsync = 0;       // 0 = immediate/mailbox, 1 = FIFO
+        uint32_t fxOff = 0;  // bit 0=shadow, bit 1=particles, bit 3=glow
         int zeroFg = 0;      // ZeroFG 1.2 Vulkan frame generation (OFFLINE ONLY): 0 off, 2 = 2x, 3 = 3x, 4 = 4x
     };
     Settings g_settings;
@@ -218,7 +220,11 @@ namespace
             else if (!std::strcmp(line, "aspect_milli"))
                 g_settings.aspectMilli = v;
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 30 || v == 60 || v == 90 || v == 120) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
+            else if (!std::strcmp(line, "vsync"))
+                g_settings.vsync = v != 0 ? 1 : 0;
+            else if (!std::strcmp(line, "fx_off"))
+                g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
             else if (!std::strcmp(line, "zero_fg"))
                 g_settings.zeroFg = (v == 2 || v == 3 || v == 4) ? v : 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
@@ -253,7 +259,7 @@ namespace
         // Higher fps_mode (60/90/120) controls present/interpolation pacing without accelerating the PS2 clock.
         if (std::getenv("HL_VBLANK_US") == nullptr)
         {
-            if (g_settings.fpsMode >= 60)
+            if (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60)
                 setenv("HL_VBLANK_US", "16667", 0);
             // fps_mode == 30 leaves native PAL vblank (20000 us / 50 Hz).
         }
@@ -275,6 +281,8 @@ namespace
     };
     void (*g_gsxSetVideo)(const GsxVideo *) = nullptr;
     void (*g_gsxSetZeroFg)(int) = nullptr;
+    void (*g_gsxSetVsync)(int) = nullptr;
+    void (*g_gsxSetFxOff)(uint32_t) = nullptr;
     int (*g_gsxPresentRate)() = nullptr;
 #if defined(HL_USE_NATIVE_SEAMS)
     std::unique_ptr<hl::audio::Backend> g_audioBackend;
@@ -548,7 +556,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
-    g_settings.fpsMode = (fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120) ? fpsMode : 60;
+    g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
     hl_game_set_divider(0); // Keep native gfx divider for clean audio.
     applyVideo();
 }
@@ -558,6 +566,18 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZe
     g_settings.zeroFg = eff;
     if (g_gsxSetZeroFg)
         g_gsxSetZeroFg(eff);
+}
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVsync(JNIEnv *, jclass, jboolean enabled)
+{
+    g_settings.vsync = enabled ? 1 : 0;
+    if (g_gsxSetVsync)
+        g_gsxSetVsync(g_settings.vsync);
+}
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetFxOff(JNIEnv *, jclass, jint mask)
+{
+    g_settings.fxOff = static_cast<uint32_t>(mask < 0 ? 0 : mask);
+    if (g_gsxSetFxOff)
+        g_gsxSetFxOff(g_settings.fxOff);
 }
 // The game menu's Controls tab: the one-tap special, its button, and what a tap is worth where the game asks to press repeatedly, at once
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetAssist(JNIEnv *, jclass, jint specialOne, jint specialButton, jint mashPercent)
@@ -820,6 +840,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     const auto gsxStop = reinterpret_cast<void (*)(void)>(dlsym(gsx, "Bt4Gsx_Stop"));
     g_gsxSetVideo = reinterpret_cast<void (*)(const GsxVideo *)>(dlsym(gsx, "Bt4Gsx_SetVideo"));
     g_gsxSetZeroFg = reinterpret_cast<void (*)(int)>(dlsym(gsx, "Bt4Gsx_SetZeroFg"));
+    g_gsxSetVsync = reinterpret_cast<void (*)(int)>(dlsym(gsx, "Bt4Gsx_SetVsync"));
+    g_gsxSetFxOff = reinterpret_cast<void (*)(uint32_t)>(dlsym(gsx, "Bt4Gsx_SetFxOff"));
+    if (g_gsxSetVsync) g_gsxSetVsync(g_settings.vsync);
+    if (g_gsxSetFxOff) g_gsxSetFxOff(g_settings.fxOff);
     g_gsxPresentRate = reinterpret_cast<int (*)()>(dlsym(gsx, "Bt4Gsx_PresentRate"));
     hl_game::g_nativeOn = reinterpret_cast<bool (*)()>(dlsym(gsx, "Bt4Gsx_NativeOn"));
     hl_game::g_liveFight = reinterpret_cast<void (*)(bool)>(dlsym(gsx, "Bt4Gsx_LiveFight"));

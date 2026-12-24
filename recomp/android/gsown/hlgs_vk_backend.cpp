@@ -598,7 +598,9 @@ namespace hlgs
         std::atomic<bool> wideCam{false}; // true when game applies 3D widescreen camera scaling
         std::atomic<float> hudScale{1.0f}; // (4/3)/effAspect horizontal squeeze for 2D UI on ultrawide
         std::atomic<int> activeFilter{0}; // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
-        std::atomic<int> targetFps{60}; // 30, 60, 90, or 120
+        std::atomic<int> targetFps{60}; // 0=unlock, or 30, 60, 90, 120, 240
+        std::atomic<bool> vsyncEnabled{false}; // true=FIFO, false=IMMEDIATE/MAILBOX
+        std::atomic<uint32_t> fxOffMask{0}; // bit 0=shadow, bit 1=particles, bit 3=glow
         std::chrono::steady_clock::time_point lastPresentTime{};
         std::chrono::steady_clock::time_point fpsWindowStart{};
         uint32_t fpsWindowFrames = 0;
@@ -1683,9 +1685,9 @@ namespace hlgs
                     ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
                     : caps.currentTransform;
 
-            // Prefer low-latency MAILBOX or IMMEDIATE when supported; fallback to FIFO.
+            // Honor realtime VSync toggle: ON = strict FIFO, OFF = prefer IMMEDIATE -> MAILBOX -> FIFO.
             VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
-            if (vk.vkGetPhysicalDeviceSurfacePresentModesKHR)
+            if (!vsyncEnabled.load(std::memory_order_relaxed) && vk.vkGetPhysicalDeviceSurfacePresentModesKHR)
             {
                 uint32_t pmCount = 0;
                 vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, nullptr);
@@ -1695,12 +1697,12 @@ namespace hlgs
                     vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, pms.data());
                     for (auto m : pms)
                     {
-                        if (m == VK_PRESENT_MODE_MAILBOX_KHR)
+                        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR)
                         {
                             presentMode = m;
                             break;
                         }
-                        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR && presentMode == VK_PRESENT_MODE_FIFO_KHR)
+                        if (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode == VK_PRESENT_MODE_FIFO_KHR)
                             presentMode = m;
                     }
                 }
@@ -2028,7 +2030,8 @@ namespace hlgs
                     if (!seen && auxCount < kMaxOffscreenRTs)
                         auxFbps[auxCount++] = d.fbp;
                 }
-                if (auxCount > 0 && ensureOffscreenResources())
+                const bool skipGlowFx = (fxOffMask.load(std::memory_order_relaxed) & 8u) != 0u;
+                if (!skipGlowFx && auxCount > 0 && ensureOffscreenResources())
                 {
                     VkDeviceSize offVbZero = 0;
                     vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &offVbZero);
@@ -3133,9 +3136,29 @@ namespace hlgs
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
-        const int clamped = (fps == 30 || fps == 60 || fps == 90 || fps == 120) ? fps : 60;
+        const int clamped = (fps == 0 || fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 60;
         m_impl->targetFps.store(clamped, std::memory_order_relaxed);
-        HLGS_VK_LOGI("targetFps updated: %d Hz", clamped);
+        HLGS_VK_LOGI("targetFps updated: %d Hz (0=unlock)", clamped);
+    }
+
+    void VkBackend::setVsync(bool enabled)
+    {
+        if (!m_impl) return;
+        const bool prev = m_impl->vsyncEnabled.exchange(enabled, std::memory_order_relaxed);
+        if (prev != enabled)
+        {
+            m_impl->swapchainDirty = true;
+            HLGS_VK_LOGI("vsync updated: %d (swapchain marked dirty)", enabled ? 1 : 0);
+        }
+    }
+
+    void VkBackend::setFxOff(uint32_t mask)
+    {
+        if (!m_impl) return;
+        const uint32_t prev = m_impl->fxOffMask.exchange(mask, std::memory_order_relaxed);
+        if (prev != mask)
+            HLGS_VK_LOGI("fxOff updated: 0x%x (shadow=%d particles=%d glow=%d)",
+                         mask, (mask & 1u) ? 0 : 1, (mask & 2u) ? 0 : 1, (mask & 8u) ? 0 : 1);
     }
 
     int VkBackend::measuredPresentFps() const
@@ -3157,6 +3180,40 @@ namespace hlgs
         m_tex.markRenderTarget(p.frame.fbp);
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) { ++m_impl->statEarlyEmptyVerts; return; }
+
+        // Realtime graphics effect toggles (fxOffMask: bit 0=shadow, bit 1=particles, bit 3=glow)
+        const uint32_t fxOff = m_impl->fxOffMask.load(std::memory_order_relaxed);
+        if (fxOff != 0u && p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
+            p.key.blendEnable && !p.key.depthWrite)
+        {
+            const auto &v0 = m_verts[0];
+            if ((fxOff & 1u) != 0u && !p.key.tme &&
+                v0.r <= 40.0f && v0.g <= 40.0f && v0.b <= 40.0f && v0.a < 220.0f)
+            {
+                ++m_impl->statEarlyDrop;
+                return;
+            }
+            if ((fxOff & 2u) != 0u && p.key.tme && m_verts.size() <= 6u)
+            {
+                float pMinX = v0.x, pMaxX = v0.x, pMinY = v0.y, pMaxY = v0.y;
+                for (const auto &vv : m_verts)
+                {
+                    if (vv.x < pMinX) pMinX = vv.x;
+                    if (vv.x > pMaxX) pMaxX = vv.x;
+                    if (vv.y < pMinY) pMinY = vv.y;
+                    if (vv.y > pMaxY) pMaxY = vv.y;
+                }
+                const float pw = pMaxX - pMinX;
+                const float ph = pMaxY - pMinY;
+                const bool inHudBand = (pMaxY <= 110.0f) || (pMinY >= 340.0f);
+                const bool isFullQuad = (pw >= 400.0f && ph >= 320.0f);
+                if (!inHudBand && !isFullQuad && pw <= 192.0f && ph <= 192.0f)
+                {
+                    ++m_impl->statEarlyDrop;
+                    return;
+                }
+            }
+        }
 
         // Normalize 24-bit/16-bit GS Z values up to 32-bit range so gs_tfx.vert's /4294967295.0 keeps full depth precision.
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
@@ -3240,6 +3297,42 @@ namespace hlgs
                 {
                     d.scissorX0 = static_cast<int32_t>(std::floor(kCx + (static_cast<float>(d.scissorX0) - kCx) * hs));
                     d.scissorX1 = static_cast<int32_t>(std::ceil(kCx + (static_cast<float>(d.scissorX1) - kCx) * hs));
+                }
+            }
+        }
+        else if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
+                 (m_verts.size() == 4u || m_verts.size() == 6u))
+        {
+            // In 3D widescreen (e.g. Master Mode "NOW LOADING..."), a 4:3 full-height background quad gets
+            // camera-scaled to x = [256*(1-hs) .. 256*(1+hs)], leaving black pillarboxes behind 3D gears.
+            // Widen exact axis-aligned 4:3 full-height background quads edge-to-edge (0..512).
+            float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
+            float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
+            for (const auto &vv : m_verts)
+            {
+                if (vv.x < bMinX) bMinX = vv.x;
+                if (vv.x > bMaxX) bMaxX = vv.x;
+                if (vv.y < bMinY) bMinY = vv.y;
+                if (vv.y > bMaxY) bMaxY = vv.y;
+            }
+            const float expectedL = 256.0f * (1.0f - hs);
+            const float expectedR = 256.0f * (1.0f + hs);
+            if (bMinY <= 8.0f && bMaxY >= 440.0f &&
+                std::fabs(bMinX - expectedL) <= 14.0f && std::fabs(bMaxX - expectedR) <= 14.0f)
+            {
+                bool isRect = true;
+                for (const auto &vv : m_verts)
+                {
+                    const bool onX = (std::fabs(vv.x - bMinX) <= 1.5f) || (std::fabs(vv.x - bMaxX) <= 1.5f);
+                    const bool onY = (std::fabs(vv.y - bMinY) <= 1.5f) || (std::fabs(vv.y - bMaxY) <= 1.5f);
+                    if (!onX || !onY) { isRect = false; break; }
+                }
+                if (isRect)
+                {
+                    for (auto &vv : m_verts)
+                        vv.x = (std::fabs(vv.x - bMinX) <= 1.5f) ? 0.0f : 512.0f;
+                    d.scissorX0 = 0;
+                    d.scissorX1 = 511;
                 }
             }
         }
@@ -3446,6 +3539,8 @@ namespace hlgs
     void VkBackend::setHudScale(float) {}
     void VkBackend::setFilter(int) {}
     void VkBackend::setTargetFps(int) {}
+    void VkBackend::setVsync(bool) {}
+    void VkBackend::setFxOff(uint32_t) {}
     int VkBackend::measuredPresentFps() const { return 0; }
     void VkBackend::draw(const DrawCall &call)
     {

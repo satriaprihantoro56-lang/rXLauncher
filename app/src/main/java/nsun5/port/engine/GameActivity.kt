@@ -202,6 +202,8 @@ class GameActivity : Activity() {
         }
         setContentView(contentRoot)
         updateSurfaceAspect()
+        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(35, 200))
+        if (savedResPct != 100) updateSurfaceResolution(savedResPct)
         gameSurface.requestFocus()
         // the "Naruto Online" entry of the game's Mode Select: only outside a match and with the base game (online is base only)
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
@@ -223,14 +225,14 @@ class GameActivity : Activity() {
             val esNow = EngineSettings(paths.settings)
             val fg = esNow.get(EngineSettings.ZERO_FG, 0)
             val fpsMode = esNow.get(EngineSettings.FPS_MODE, 60).let {
-                if (it == 30 || it == 60 || it == 90 || it == 120) it else 60
+                if (it == 0 || it == 30 || it == 60 || it == 90 || it == 120 || it == 240) it else 60
             }
             val display = windowManager.defaultDisplay
             val now = display.mode
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             val best = when {
-                fg >= 2 -> sameRes.maxByOrNull { it.refreshRate }
+                fg >= 2 || fpsMode == 0 || fpsMode >= 240 -> sameRes.maxByOrNull { it.refreshRate }
                 else -> {
                     val target = fpsMode.toFloat()
                     sameRes.filter { it.refreshRate + 0.5f >= target }.minByOrNull { it.refreshRate }
@@ -400,8 +402,11 @@ class GameActivity : Activity() {
         releaseInputs()
         TouchBridge.setPadHeld(true)
         refreshRendererLabel()
+        val dm = resources.displayMetrics
+        val panelW = maxOf(dm.widthPixels, dm.heightPixels)
+        val panelH = minOf(dm.widthPixels, dm.heightPixels)
         val host = GraphicsMenuHost(
-            this, es.snapshot(), rendererInUse,
+            this, es.snapshot(), rendererInUse, panelW, panelH,
             onSetting = { k, v -> applySetting(k, v) },
             close = ::closeGraphicsMenu,
         )
@@ -500,16 +505,26 @@ class GameActivity : Activity() {
     private fun applySetting(key: String, value: Int) {
         es.set(key, value)
         when (key) {
-            EngineSettings.SCALE4 -> {
-                // (the GS takes a new resolution at the next start: hl_gsx.cpp applyVideoIfAsked)
-                es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
+            EngineSettings.RES_PCT -> {
+                val pct = value.coerceIn(35, 200)
+                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(2, 8))
+                es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
+                updateSurfaceResolution(pct)
                 applyVideo()
             }
-            EngineSettings.FILTER, EngineSettings.ASPECT -> applyVideo()
+            EngineSettings.SCALE4 -> {
+                es.set(EngineSettings.RES_PCT, (value * 25).coerceIn(35, 200))
+                es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
+                updateSurfaceResolution(es.get(EngineSettings.RES_PCT, 100))
+                applyVideo()
+            }
+            EngineSettings.ASPECT -> applyVideo()
             EngineSettings.FPS_MODE -> {
                 applyVideo()
                 preferRefresh()
             }
+            EngineSettings.VSYNC -> TouchBridge.setVsync(value != 0)
+            EngineSettings.FX_OFF -> TouchBridge.setFxOff(value)
             EngineSettings.ZERO_FG -> {
                 TouchBridge.setZeroFg(value)
                 preferRefresh()
@@ -547,12 +562,31 @@ class GameActivity : Activity() {
         }
     }
 
+    private fun updateSurfaceResolution(pctRaw: Int) {
+        if (!::gameSurface.isInitialized) return
+        val pct = pctRaw.coerceIn(35, 200)
+        val dm = resources.displayMetrics
+        val baseW = maxOf(dm.widthPixels, dm.heightPixels)
+        val baseH = minOf(dm.widthPixels, dm.heightPixels)
+        if (baseW <= 0 || baseH <= 0) return
+        val w = ((baseW * pct / 100.0).toInt().coerceIn(320, 4096) / 2) * 2
+        val h = ((baseH * pct / 100.0).toInt().coerceIn(240, 4096) / 2) * 2
+        gameSurface.post {
+            runCatching {
+                gameSurface.holder.setFixedSize(w, h)
+                android.util.Log.i("nsun5", "resolution updated live: ${pct}% -> ${w}x${h}")
+            }
+        }
+    }
+
     private fun applyVideo() {
         updateSurfaceAspect()
         TouchBridge.setVideo(
-            es.get(EngineSettings.SCALE4, 4), es.get(EngineSettings.FILTER, 0),
+            es.get(EngineSettings.SCALE4, 4), 0,
             es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 60),
         )
+        TouchBridge.setVsync(es.get(EngineSettings.VSYNC, 0) != 0)
+        TouchBridge.setFxOff(es.get(EngineSettings.FX_OFF, 0))
     }
 
     /** The on-screen controls' settings; another layout (the game's or the classic) is another view, made here. */

@@ -55,6 +55,11 @@ class EngineSettings(private val file: File) {
         // The engine's own (defaults as in port/src/gs/gs_draw.c)
         const val SCALE = "scale"                 // internal resolution 1..8, default 2 (whole; kept for older engines)
         const val SCALE4 = "scale4"               // the same in quarters: 2 = 0.5x, 4 = 1x, 6 = 1.5x .. 32 = 8x (wins over "scale")
+        const val RES_PCT = "res_pct"             // realtime surface resolution scale: 35..200 (%)
+        const val VSYNC = "vsync"                 // realtime Vulkan present mode: 0 off (immediate/mailbox), 1 on (FIFO)
+        const val FX_OFF_SHADOW = 1
+        const val FX_OFF_PARTICLES = 2
+        const val FX_OFF_GLOW = 8
         const val ASPECT = "aspect_milli"         // 1333, 1600, 1778, 2389, 3556
         const val FX_OFF = "fx_off"               // bits: 1 outline, 2 see-through tint, 4 depth tint, 8 glow, 16 blur
         const val GLOW = "glow"                   // 0..200 %, default 60

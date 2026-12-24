@@ -34,6 +34,8 @@ object TouchBridge {
     /** Resolution (quarters: 4 = 1x), screen filter, the picture's shape and the frame rate, in effect from the next frame. */
     @JvmStatic external fun nativeSetVideo(scale4: Int, filter: Int, aspectMilli: Int, fpsMode: Int)
     @JvmStatic external fun nativeSetZeroFg(multiplier: Int)
+    @JvmStatic external fun nativeSetVsync(enabled: Boolean)
+    @JvmStatic external fun nativeSetFxOff(mask: Int)
 
     /** "Naruto Online" in the game's own Mode Select (under Free Battle; docs/menu-online.md), on or off. */
     @JvmStatic external fun nativeSetMenuOnline(on: Boolean)
@@ -88,6 +90,14 @@ object TouchBridge {
 
     fun setZeroFg(multiplier: Int) {
         runCatching { nativeSetZeroFg(multiplier) }
+    }
+
+    fun setVsync(enabled: Boolean) {
+        runCatching { nativeSetVsync(enabled) }
+    }
+
+    fun setFxOff(mask: Int) {
+        runCatching { nativeSetFxOff(mask) }
     }
 
     private var nativeMissing = false

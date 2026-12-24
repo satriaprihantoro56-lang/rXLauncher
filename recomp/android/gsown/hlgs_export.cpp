@@ -65,7 +65,9 @@ namespace
     std::atomic<float> g_videoAspect{0.0f};
     std::atomic<float> g_videoHudScale{1.0f};
     std::atomic<int> g_videoFilter{0};
-    std::atomic<int> g_videoFpsMode{60}; // 30 / 60 / 90 / 120
+    std::atomic<int> g_videoFpsMode{60}; // 0=unlock, or 30/60/90/120/240
+    std::atomic<int> g_videoVsync{0};
+    std::atomic<uint32_t> g_videoFxOff{0};
     std::atomic<int> g_maxFramesInFlight{2}; // PotatoRecomp cap: prevent Vulkan frame pileup
 
     std::mutex g_vkLock;
@@ -407,6 +409,8 @@ namespace
                 vkOwned->setHudScale(g_videoHudScale.load(std::memory_order_relaxed));
                 vkOwned->setFilter(g_videoFilter.load(std::memory_order_relaxed));
                 vkOwned->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
+                vkOwned->setVsync(g_videoVsync.load(std::memory_order_relaxed) != 0);
+                vkOwned->setFxOff(g_videoFxOff.load(std::memory_order_relaxed));
                 writeActiveRenderer(root, "Vulkan Standalone (GPU)");
                 HLGS_LOGI("backend active: standalone Vulkan GPU (%dx%d)", w, h);
                 bootLog("standalone Vulkan GPU active");
@@ -484,7 +488,7 @@ extern "C"
             g_resScale.store(v->upscale, std::memory_order_release);
         g_videoFilter.store(v->filter, std::memory_order_release);
         g_videoAspect.store(v->aspect, std::memory_order_release);
-        const int fpsMode = (v->fpsMode == 30 || v->fpsMode == 60 || v->fpsMode == 90 || v->fpsMode == 120) ? v->fpsMode : 60;
+        const int fpsMode = (v->fpsMode == 0 || v->fpsMode == 30 || v->fpsMode == 60 || v->fpsMode == 90 || v->fpsMode == 120 || v->fpsMode == 240) ? v->fpsMode : 60;
         g_videoFpsMode.store(fpsMode, std::memory_order_release);
         {
             std::lock_guard<std::mutex> lock(g_vkLock);
@@ -506,6 +510,21 @@ extern "C"
     __attribute__((visibility("default"))) void Bt4Gsx_SetZeroFg(int multiplier)
     {
         g_zeroFg.store(multiplier >= 2 && multiplier <= 4 ? multiplier : 0, std::memory_order_release);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetVsync(int enabled)
+    {
+        const int eff = enabled != 0 ? 1 : 0;
+        g_videoVsync.store(eff, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk) g_vk->setVsync(eff != 0);
+    }
+
+    __attribute__((visibility("default"))) void Bt4Gsx_SetFxOff(uint32_t mask)
+    {
+        g_videoFxOff.store(mask, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk) g_vk->setFxOff(mask);
     }
 
     __attribute__((visibility("default"))) void Bt4Gsx_SetResolutionScale(float scale)
@@ -615,6 +634,8 @@ extern "C"
             g_vk = vkRaw;
             if (g_vk)
                 g_vk->setTargetFps(g_videoFpsMode.load(std::memory_order_relaxed));
+                g_vk->setVsync(g_videoVsync.load(std::memory_order_relaxed) != 0);
+                g_vk->setFxOff(g_videoFxOff.load(std::memory_order_relaxed));
         }
         bootLog("backend created, entering GS ring stream loop");
         HLGS_LOGI("entering GS ring stream loop");
