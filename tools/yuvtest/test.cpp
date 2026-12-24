@@ -1,8 +1,3 @@
-// tools/yuvtest: the film converter of patch 0062 (hl_yuv2rgba.h) against swscale's C path, frame by frame.
-// Input: raw yuv420p 512x448 frames, e.g. ffmpeg -i build/disc/PSS/OPENING.PSS -frames:v 200 -f rawvideo -pix_fmt yuv420p o.yuv
-// PC:      g++ -O2 -I build/PS2Recomp/ps2xRuntime/src/lib/Kernel/Stubs tools/yuvtest/test.cpp $(pkg-config --cflags --libs libswscale libavutil)
-// Android: the NDK clang++ (aarch64-linux-android29) with DragonRage's port/build/bt4/ffmpeg libswscale.a and libavutil.a,
-//          pushed to /data/local/tmp and run there with the .yuv next to it.
 #include "hl_yuv2rgba.h"
 #include <cstdio>
 #include <cstdlib>

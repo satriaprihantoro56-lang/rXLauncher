@@ -32,24 +32,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Online play: the rooms service (online/worker, a Cloudflare Worker) and what the engine needs to start a match.
- *
- * The service only puts two players in touch: a room with a six-digit code, each one's addresses, and the room's relay for when the two
- * phones cannot reach each other directly. The match itself goes between the two engines (recomp/android/host/online), started afresh
- * with the session file this writes (<root>/online/session.txt): who created the room, the UDP port the lobby used (the other side's
- * router knows that one), the other's addresses, the input delay and whether the relay may be used. GameActivity (OnlineGame) reads
- * the same file for the relay's address.
- *
- * The same network version is in the engine (HL_NET_VERSION, net_version.h) and in the service (ALLOWED_VERSIONS).
- */
 object Online {
     const val NET_VERSION = 1
     const val GAME = "un5"
-    /** The developer's Worker (online/worker, published 2026-11-13); the Online page can still point at another one. */
+    
     const val DEFAULT_SERVER = "https://hiddenleaf-online.hiddenleaf.workers.dev"
     const val MAX_NAME = 16
-    /** The engine takes a session file this many seconds old at most (hl_online.cpp, kSessionMaxAge). */
+    
     const val SESSION_MAX_AGE_S = 180L
 
     class Failure(val why: String) : Exception(why)
@@ -58,10 +47,10 @@ object Online {
     data class Room(val code: String, val key: String, val token: String = "", val inputMode: String = "any")
     data class Joined(val key: String, val host: Peer, val opts: Opts, val token: String = "", val inputMode: String = "any")
     data class Hello(val ok: Boolean, val ms: Long, val colo: String, val country: String)
-    /** A quick match's answer: [host] set = put in that player's room as its guest; null = a room of one's own, waiting in the queue. */
+    
     data class Quick(val code: String, val key: String, val host: Peer?, val opts: Opts, val token: String = "", val inputMode: String = "any")
 
-    /** Detects whether an external physical gamepad is currently connected. */
+    
     fun hasExternalGamepad(): Boolean = runCatching {
         android.view.InputDevice.getDeviceIds().any { id ->
             val d = android.view.InputDevice.getDevice(id) ?: return@any false
@@ -80,39 +69,34 @@ object Online {
 
     fun isPlaceholder(server: String) = server.contains("SEU-SUBDOMINIO")
 
-    /** The address as typed: spaces and the last slash off. */
+    
     fun cleanServer(s: String): String = s.trim().trimEnd('/')
 
-    /** The name as the service takes it: printable ASCII without quotes, 16 letters at most. */
+    
     fun cleanName(s: String): String = s.filter { it.code in 0x20..0x7e && it != '"' && it != '\\' }.trim().take(MAX_NAME)
 
-    /** What must be the same on both phones for the two games to stay the same: the app's build, the engine and the mods switched on. */
+    
     fun fingerprint(context: Context, paths: GamePaths): String {
-        // (the older processors' build, libnsun5port_v80.so on the Mi A3, is the same game code compiled for ARMv8.0: it plays with the
-        // others, so its suffix is not part of the name; the match's memory checks say if the two ever differ)
-        val lib = runCatching { EngineBridge.libraryFor(context, paths.activeMods) }.getOrDefault("un5").removeSuffix("_v80")
-        // (the engine's list of mods switched on: "modlib/<id>/disc" a line)
+        val lib = runCatching { EngineBridge.libraryFor(context, paths.activeMods) }.getOrDefault("nsun5").removeSuffix("_v80")
         val enabled = runCatching { paths.activeMods.readLines() }.getOrDefault(emptyList())
             .map { it.trim().removePrefix("modlib/").substringBefore('/') }.filter { it.isNotEmpty() }
         val mods = enabled.sorted().joinToString("+").ifEmpty { "none" }
         return "a${BuildConfig.VERSION_CODE}.$lib.$mods".replace(Regex("[^0-9A-Za-z._:+-]"), "_").take(96)
     }
 
-    /** Whether any mod is switched on (the engine's list, un5_mods.txt): online and local matches are base game only for now. */
+    
     fun modsOn(paths: GamePaths): Boolean = runCatching { paths.activeMods.readLines() }.getOrDefault(emptyList()).any { it.isNotBlank() }
-
-    // ---- the service
 
     suspend fun hello(server: String): Hello = withContext(Dispatchers.IO) {
         val body = JSONObject().put("v", NET_VERSION).put("game", GAME)
-        post(server, "/v1/hello", body) // (the first one pays for the name lookup and the TLS handshake: the second is the round trip)
+        post(server, "/v1/hello", body)
         val t0 = System.nanoTime()
         val r = post(server, "/v1/hello", body)
         val ms = (System.nanoTime() - t0) / 1_000_000
         Hello(r.optBoolean("ok"), ms, r.optString("colo"), r.optString("country"))
     }
 
-    /** One /v1/hello with this phone's [fp] (no timing): keeps the free-plan notice current; how many search a quick match it would meet. */
+    
     fun status(server: String, fp: String, inputMode: String = "any"): Int =
         post(server, "/v1/hello", JSONObject().put("v", NET_VERSION).put("game", GAME).put("fp", fp).put("input_mode", inputMode)).optInt("waiting", 0)
 
@@ -123,7 +107,7 @@ object Online {
         return Room(r.getString("code"), r.getString("key"), r.optString("token", ""), r.optString("input_mode", inputMode))
     }
 
-    /** Quick match: the room of whoever waits longest with the same [fp], or one of this phone's own that waits in the queue. */
+    
     fun quick(server: String, name: String, fp: String, addrs: List<String>, opts: Opts, who: String, inputMode: String = "any", playerId: String = ""): Quick {
         val body = base(name, fp, addrs).put("opts", optsJson(opts)).put("who", who).put("input_mode", inputMode)
         if (playerId.isNotEmpty()) body.put("player_id", playerId)
@@ -147,7 +131,7 @@ object Online {
         return Joined(r.getString("key"), peer(r.getJSONObject("host")), opts(r.optJSONObject("opts")), r.optString("token", ""), r.optString("input_mode", "any"))
     }
 
-    /** The host's poll: the one who joined, once there. */
+    
     fun pollGuest(server: String, room: Room): Peer? =
         post(server, "/v1/poll", JSONObject().put("code", room.code).put("key", room.key)).optJSONObject("guest")?.let(::peer)
 
@@ -185,13 +169,12 @@ object Online {
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-            // (the free plan used up for the day: Cloudflare's own page, which is no JSON, or the Worker's "quota")
             if (code >= 400 && OnlineQuota.isQuotaAnswer(code, text)) {
                 OnlineQuota.exhausted()
                 throw Failure("quota")
             }
             val json = JSONObject(text)
-            OnlineQuota.working() // (the Worker itself answered, even if with an error of its own)
+            OnlineQuota.working()
             json.optString("error").takeIf { it.isNotEmpty() }?.let { throw Failure(it) }
             return json
         } catch (e: Failure) {
@@ -203,7 +186,7 @@ object Online {
         }
     }
 
-    /** What the service said, as a text of this screen. */
+    
     fun explain(why: String): Int = when (why) {
         "version" -> R.string.online_err_version
         "game" -> R.string.online_err_version
@@ -218,12 +201,7 @@ object Online {
         else -> R.string.online_err_other
     }
 
-    // ---- this phone's addresses
-
-    /**
-     * The address the router shows to the internet for [socket] (a STUN Binding request to two public servers, no account), as "ip:port".
-     * The other player sends there; the router lets it in once this socket has sent something out (the engine's hellos do that).
-     */
+    
     fun stun(socket: DatagramSocket, timeoutMs: Long = 1500): List<String> {
         val servers = listOf("stun.l.google.com" to 19302, "stun.cloudflare.com" to 3478).mapNotNull { (host, port) ->
             runCatching { InetSocketAddress(InetAddress.getAllByName(host).first { it is Inet4Address }, port) }.getOrNull()
@@ -243,7 +221,7 @@ object Online {
                     rounds++
                     for (s in servers) {
                         val m = ByteArray(20)
-                        m[1] = 1 // Binding request, no attributes
+                        m[1] = 1
                         COOKIE.copyInto(m, 4)
                         val tx = ByteArray(12).also { random.nextBytes(it) }
                         tx.copyInto(m, 8)
@@ -262,7 +240,6 @@ object Online {
                 parseStun(buf, p.length, asked)?.let { found += it }
             }
         } catch (e: Exception) {
-            // (no network: the local addresses are all there is)
         } finally {
             runCatching { socket.soTimeout = old }
         }
@@ -272,7 +249,7 @@ object Online {
     private val COOKIE = byteArrayOf(0x21, 0x12, 0xA4.toByte(), 0x42)
 
     private fun parseStun(p: ByteArray, n: Int, asked: List<ByteArray>): String? {
-        if (n < 20 || p[0].toInt() != 1 || p[1].toInt() != 1) return null // Binding success
+        if (n < 20 || p[0].toInt() != 1 || p[1].toInt() != 1) return null
         if ((0 until 4).any { p[4 + it] != COOKIE[it] }) return null
         if (asked.none { tx -> (0 until 12).all { p[8 + it] == tx[it] } }) return null
         var at = 20
@@ -292,7 +269,7 @@ object Online {
         return null
     }
 
-    /** This phone's own addresses with [port] (Wi-Fi and cable first), for a player on the same network. */
+    
     fun localAddresses(port: Int): List<String> = runCatching {
         NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
             .sortedBy { i -> if (listOf("wlan", "swlan", "eth", "ap").any { i.name.startsWith(it) }) 0 else 1 }
@@ -302,7 +279,7 @@ object Online {
             .map { "$it:$port" }.take(3)
     }.getOrDefault(emptyList())
 
-    /** The other player's addresses for the engine: what they reported, then the address the service saw them under with each of their ports. */
+    
     fun candidates(peer: Peer): List<String> {
         val out = LinkedHashSet(peer.addrs.filter { Regex("""[0-9.]{7,15}:\d{1,5}""").matches(it) })
         if (Regex("""[0-9.]{7,15}""").matches(peer.seen)) {
@@ -310,8 +287,6 @@ object Online {
         }
         return out.take(8)
     }
-
-    // ---- the session file (read by the engine, hl_online.cpp, and by GameActivity, OnlineGame)
 
     fun sessionFile(paths: GamePaths) = File(paths.root, "online/session.txt")
 
@@ -344,7 +319,6 @@ object Online {
             if (s.inputMode.isNotEmpty()) append("input_mode=${s.inputMode}\n")
             s.addrs.forEach { append("addr=$it\n") }
         }
-        // (written aside and renamed: the engine must never read half of it)
         val aside = File(f.parentFile, "session.tmp")
         aside.writeText(text)
         if (!aside.renameTo(f)) {
@@ -353,7 +327,7 @@ object Online {
         }
     }
 
-    /** Writes a read-only live Spectator session file so the engine opens the game and replays P1 vs P2 in real time. */
+    
     fun writeSpectatorSession(paths: GamePaths, code: String, me: String, matchLabel: String, relayUrl: String) {
         val f = sessionFile(paths)
         f.parentFile?.mkdirs()
@@ -377,7 +351,7 @@ object Online {
         }
     }
 
-    /** The session file's lines as key -> values; empty when it is missing or older than the engine takes. */
+    
     fun readSession(paths: GamePaths): Map<String, List<String>> {
         val f = sessionFile(paths)
         val lines = runCatching { f.readLines() }.getOrDefault(emptyList())
@@ -389,11 +363,10 @@ object Online {
     }
 }
 
-/** The Online screen's choices, kept in the launcher's preferences. */
 class OnlinePrefs(context: Context) {
     private val p = context.getSharedPreferences("online", Context.MODE_PRIVATE)
 
-    /** [lan]: the page's choice between the internet (rooms service) and the local network (data/Lan.kt). */
+    
     data class State(val server: String, val name: String, val delay: Int, val relay: Boolean, val lan: Boolean = false, val inputMode: String = "any")
 
     private val _state = MutableStateFlow(read())
@@ -414,20 +387,19 @@ class OnlinePrefs(context: Context) {
     }
 }
 
-/** Where the lobby is. Texts are this screen's string resources. */
 sealed interface LobbyState {
     data object Idle : LobbyState
     data class Working(val step: Int) : LobbyState
-    /** The room is open: its code, while nobody has joined. */
+    
     data class Waiting(val code: String) : LobbyState
-    /** Quick match: searching for an opponent since [since] (ms), in another player's room or in one of this phone's that waits. */
+    
     data class Searching(val since: Long) : LobbyState
-    /** The other player is there: the game is starting. */
+    
     data class Starting(val peer: String, val code: String) : LobbyState
     data class Failed(val message: Int) : LobbyState
-    /** A local match is open (data/Lan.kt): this phone's LAN addresses, for the other player to check they are on the same network. */
+    
     data class LanHosting(val ips: List<String>) : LobbyState
-    /** Listening for local matches: what was found is in OnlineLobby.lanHosts. */
+    
     data object LanSearching : LobbyState
 }
 
@@ -438,12 +410,6 @@ sealed interface ServerTest {
     data class Failed(val message: Int) : ServerTest
 }
 
-/**
- * The lobby: creating or joining a room, and starting the match. A room's UDP socket is opened first, so the addresses given to the
- * service are that socket's (its port goes to the engine, which opens the same port again); it stays open while the room waits, and a
- * STUN request every 20 s keeps the router's mapping alive. A local network match (data/Lan.kt) opens the same kind of socket and
- * meets on it without the service; both end in launchMatch.
- */
 class OnlineLobby(app: Application) : AndroidViewModel(app) {
     val prefs = OnlinePrefs(app)
     private val paths = GamePaths(app)
@@ -457,18 +423,18 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
     private var socket: DatagramSocket? = null
     private var room: Online.Room? = null
     private var roomServer = ""
-    /** This phone for the quick-match queue (the service never gives it a room it left waiting itself). */
+    
     private val who = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     private val _waiting = MutableStateFlow(0)
-    /** How many players search a quick match this phone would meet (the service's answer when the page opened). */
+    
     val waiting: StateFlow<Int> = _waiting.asStateFlow()
 
     init {
         OnlineQuota.attach(app)
     }
 
-    /** The page opened: one cheap request, so that the free-plan notice and the number searching are current. */
+    
     fun checkService(fp: String) {
         if (!autoCheck) return
         val p = prefs.state.value
@@ -483,7 +449,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Online and local matches are base game only for now: false (and the page's notice) while a mod is switched on. */
+    
     private fun baseGameOnly(): Boolean {
         if (!Online.modsOn(paths)) return true
         _state.value = LobbyState.Failed(R.string.online_mods_only)
@@ -508,10 +474,10 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Opens the room and waits for someone; [start] runs on the main thread once the session file is written. */
+    
     fun create(fp: String, start: () -> Unit) = createForLobby(fp, null, start)
 
-    /** Opens a room and optionally notifies [onCode] as soon as the 6-digit code is assigned (used by Casual Custom Lobbies with spectators). */
+    
     fun createForLobby(fp: String, onCode: ((String) -> Unit)?, start: () -> Unit) {
         if (job?.isActive == true || !baseGameOnly()) return
         val p = prefs.state.value
@@ -543,10 +509,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * The host's wait in its room [r]: a poll every 2 s (up to [maxBackoff] apart while the service does not answer), the router's
-     * mapping kept alive, and the match once someone has joined. True once it started; false at [until] (ms) with nobody.
-     */
+    
     private suspend fun waitForGuest(server: String, r: Online.Room, s: DatagramSocket, p: OnlinePrefs.State, start: () -> Unit, maxBackoff: Long, until: Long, broadcastSpec: Boolean = false, ranked: Boolean = false): Boolean {
         var every = 2000L
         var lastStun = System.currentTimeMillis()
@@ -560,22 +523,18 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
             if (guest != null) {
                 ActivityLog.info("online", "room ${r.code}: ${guest.name} joined from ${guest.seen}, addresses ${guest.addrs.joinToString()}")
                 launchMatch(Online.Session(true, s.localPort, r.code, p.name, guest.name, Online.candidates(guest), p.delay, p.relay || broadcastSpec, Online.relayUrl(server, r.code, r.key), r.token, r.inputMode, broadcastSpec = broadcastSpec, ranked = ranked, server = server, opponentId = guest.playerId), start)
-                room = null // (the room stays on the service for the relay's connection; it goes by itself)
+                room = null
                 return true
             }
             if (System.currentTimeMillis() - lastStun > 20_000) {
                 lastStun = System.currentTimeMillis()
-                Online.stun(s, 600) // (keeps the router's mapping of this port alive while the room waits)
+                Online.stun(s, 600)
             }
         }
         return false
     }
 
-    /**
-     * Quick match: a random opponent with the same app and mods (the same fingerprint). The service puts this phone in the room of whoever
-     * waits longest, or gives it a room of its own that waits in the queue (polled as a created room is); a waiting room the service let
-     * go (no poll for 15 s: the network was away) is searched again. It gives up after [QUICK_MAX_MS]. [start] as for [create].
-     */
+    
     fun quick(fp: String, ranked: Boolean = false, inputModeOverride: String? = null, start: () -> Unit) {
         if (job?.isActive == true || !baseGameOnly()) return
         val p = prefs.state.value
@@ -628,7 +587,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Joins the room [code]; [start] runs on the main thread once the session file is written. */
+    
     fun join(code: String, fp: String, start: () -> Unit) {
         if (job?.isActive == true || !baseGameOnly()) return
         val p = prefs.state.value
@@ -660,17 +619,12 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- the local network (data/Lan.kt): no service, the two phones find each other by broadcast
-
     private val _lanHosts = MutableStateFlow<List<Lan.Found>>(emptyList())
-    /** The local matches heard while searching, newest name order; empty when not searching. */
+    
     val lanHosts: StateFlow<List<Lan.Found>> = _lanHosts.asStateFlow()
     @Volatile private var scanSocket: DatagramSocket? = null
 
-    /**
-     * Opens a local match: the game socket says so by broadcast every second and takes the first guest with the same fingerprint;
-     * [start] runs on the main thread once the session file is written.
-     */
+    
     fun hostLan(fp: String, start: () -> Unit) {
         if (job?.isActive == true || !baseGameOnly()) return
         val p = prefs.state.value
@@ -700,7 +654,6 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
                 val buf = ByteArray(1500)
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    // (the accept said again without waiting for the guest's repeat: a lost one costs 150 ms, not the match)
                     if (acceptTo != null && acceptBytes != null && now - lastAccept >= Lan.ACCEPT_EVERY_MS) {
                         lastAccept = now
                         runCatching { s.send(DatagramPacket(acceptBytes, acceptBytes.size, acceptTo)) }
@@ -717,11 +670,10 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                     if (guest == null && now - lastBeacon >= Lan.BEACON_EVERY_MS) {
-                        if (lastBeacon != 0L && (now / 1000) % 10 == 0L) targets = Lan.broadcastTargets() // (the Wi-Fi may have changed)
+                        if (lastBeacon != 0L && (now / 1000) % 10 == 0L) targets = Lan.broadcastTargets()
                         lastBeacon = now
                         for (t in targets) runCatching { s.send(DatagramPacket(beacon, beacon.size, t, Lan.PORT)) }
                     }
-                    // (and to each address of the network directly, where the router keeps broadcasts from the guest)
                     if (guest == null && now - lastSweep >= Lan.SWEEP_EVERY_MS) {
                         lastSweep = now
                         for (t in Lan.sweepTargets()) runCatching { s.send(DatagramPacket(beacon, beacon.size, t, Lan.PORT)) }
@@ -753,7 +705,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
                     runCatching { s.send(DatagramPacket(bytes, bytes.size, packet.socketAddress)) }
                 }
             } catch (e: java.io.IOException) {
-                if (!isActive) return@launch // (cancelled: the socket was closed under the receive)
+                if (!isActive) return@launch
                 ActivityLog.info("online", "local match failed: ${e.message}")
                 _state.value = LobbyState.Failed(R.string.lan_err_network)
                 closeSocket()
@@ -761,7 +713,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Listens for local matches ([lanHosts]) until one is picked, the screen is left or [Lan.SEARCH_MAX_MS] goes by. */
+    
     fun searchLan() {
         if (job?.isActive == true || !baseGameOnly()) return
         _lanHosts.value = emptyList()
@@ -775,7 +727,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
                 }
                 _state.value = LobbyState.LanSearching
                 listen = DatagramSocket(null).apply {
-                    reuseAddress = true // (a second phone app, or this one a moment ago, may still hold it)
+                    reuseAddress = true
                     broadcast = true
                     soTimeout = 300
                     bind(InetSocketAddress(Lan.PORT))
@@ -819,7 +771,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Joins the local match [host] (from [lanHosts]); [start] runs on the main thread once the session file is written. */
+    
     fun joinLan(host: Lan.Found, fp: String, start: () -> Unit) {
         val p = prefs.state.value
         val before = job
@@ -827,7 +779,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         closeScan()
         job = viewModelScope.launch(Dispatchers.IO) {
             try {
-                before?.join() // (the search's own cleanup first: its socket and its lock)
+                before?.join()
                 _state.value = LobbyState.Working(R.string.lan_step_join)
                 val s = openSocket().apply { soTimeout = 200 }
                 val nonce = Lan.newNonce()
@@ -881,7 +833,7 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The Online page was left: a local match or search stops (nobody would see a guest arrive), a match already starting goes on. */
+    
     fun leaveScreen() {
         val s = _state.value
         if (s is LobbyState.LanHosting || s is LobbyState.LanSearching || (s is LobbyState.Working && s.step == R.string.lan_step_join)) cancel()
@@ -892,9 +844,9 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
         scanSocket = null
     }
 
-    /** The match is agreed (a room on the service, or a local one): the session file for the engine, then the game, as [start] does. */
+    
     private suspend fun launchMatch(session: Online.Session, start: () -> Unit) {
-        closeSocket() // (the engine opens this port again, session.port: the other side's router knows it)
+        closeSocket()
         Online.writeSession(paths, session)
         _state.value = LobbyState.Starting(session.peer, session.code)
         withContext(Dispatchers.Main) { start() }
@@ -943,9 +895,9 @@ class OnlineLobby(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        /** A quick match gives up after this long with nobody (each minute waiting is ~12 rows written on the free plan). */
+        
         const val QUICK_MAX_MS = 10 * 60_000L
-        /** The page's request when it opens ([checkService]); off in the screen tests, which must not reach the real service. */
+        
         @Volatile var autoCheck = true
     }
 }

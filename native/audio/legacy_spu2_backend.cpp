@@ -31,10 +31,10 @@ namespace hl::audio
                 return "legacy-armsx2-spu2-sdl3";
             }
         };
-    } // namespace
+    }
 
     std::unique_ptr<Backend> makeLegacySpu2Backend()
     {
         return std::make_unique<LegacySpu2Backend>();
     }
-} // namespace hl::audio
+}

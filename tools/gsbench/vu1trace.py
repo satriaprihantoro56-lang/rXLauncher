@@ -1,5 +1,3 @@
-# vu1trace.py <a_vu1.cap> <a_first> <b_vu1.cap> <b_first> [n]: the VU1 instruction traces (HLB_VU1TRACE) of the
-# starts a_first.. and b_first.. side by side: for each start, the first instruction whose pc, VI or VF differ
 import struct, sys
 def load(fn):
     d = open(fn, 'rb').read(); p = 0; starts = []; code = None

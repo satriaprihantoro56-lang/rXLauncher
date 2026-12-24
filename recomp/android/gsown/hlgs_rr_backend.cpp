@@ -53,16 +53,16 @@ namespace hlgs
         GSVertex decodeVertex(const Vertex &v)
         {
             GSVertex o;
-            o.x = static_cast<float>(v.x) / 16.0f;   // 12.4 -> pixels; o XYOFFSET quem tira é o backend
+            o.x = static_cast<float>(v.x) / 16.0f;
             o.y = static_cast<float>(v.y) / 16.0f;
             o.z = static_cast<double>(v.z);
             o.r = v.r; o.g = v.g; o.b = v.b; o.a = v.a;
             o.q = v.q; o.s = v.s; o.t = v.t;
-            o.u = v.u; o.v = v.v;                    // 12.4 cru, como o backend espera
+            o.u = v.u; o.v = v.v;
             o.fog = v.fog;
             return o;
         }
-    } // namespace
+    }
 
     GSContext RrBackend::decodeContext(const Context &c)
     {
@@ -90,7 +90,7 @@ namespace hlgs
         o.xyoffset.ofx = static_cast<uint16_t>(bits(c.xyoffset, 0, 16));
         o.xyoffset.ofy = static_cast<uint16_t>(bits(c.xyoffset, 32, 16));
         o.zbuf.zbp = static_cast<uint32_t>(bits(c.zbuf, 0, 9));
-        o.zbuf.psm = static_cast<uint8_t>(bits(c.zbuf, 24, 4) | 0x30u);   // Z32/Z24/Z16/Z16S = 0x30 | n
+        o.zbuf.psm = static_cast<uint8_t>(bits(c.zbuf, 24, 4) | 0x30u);
         o.zbuf.zmask = bits(c.zbuf, 32, 1) != 0;
         o.tex1 = c.tex1;
         o.miptbp1 = c.miptbp1;
@@ -133,7 +133,7 @@ namespace hlgs
         const uint64_t tex1 = s.context.tex1;
         const uint32_t mmag = static_cast<uint32_t>(bits(tex1, 5, 1));
         const uint32_t mmin = static_cast<uint32_t>(bits(tex1, 6, 3));
-        s.linearFilter = mmag != 0u || mmin == 1u || (mmin & 0x4u) != 0u;   // mesma regra do front-end do Rumble
+        s.linearFilter = mmag != 0u || mmin == 1u || (mmin & 0x4u) != 0u;
         return s;
     }
 
@@ -176,7 +176,7 @@ namespace hlgs
         if (!m_raster || !call.verts || call.primCount == 0 || !call.ctx || !call.env) return;
         const uint32_t per = verticesPerPrim(call.kind);
         GSPrimitiveBatch batch;
-        batch.state = decodeState(call);          // o estado vale para o lote todo; só os vértices mudam
+        batch.state = decodeState(call);
         batch.vertexCount = static_cast<uint8_t>(per);
         m_lastFrames[call.attr.ctxt ? 1 : 0] = batch.state.context.frame;
         if (m_prims == 0) RR_LOGI("rr: first draw (kind=%d count=%u)", static_cast<int>(call.kind), call.primCount);
@@ -197,7 +197,7 @@ namespace hlgs
     void RrBackend::beginDownload(const Transfer &t)
     {
         if (!m_raster) return;
-        m_raster->Sync(GSSyncReason::LocalToHost);   // o que o jogo lê precisa ver tudo o que já foi desenhado
+        m_raster->Sync(GSSyncReason::LocalToHost);
         m_raster->BeginTransfer(decodeTransfer(t, 1));
     }
 
@@ -219,10 +219,6 @@ namespace hlgs
         const uint32_t fbw = static_cast<uint32_t>((dispfb >> 9) & 63u);
         const uint32_t psm = static_cast<uint32_t>((dispfb >> 15) & 31u);
 
-        // Guard against calling Present() before display output is configured:
-        // When fbw==0 or psm is not CT32/CT24, GSHwBackend::PresentFrame falls back to
-        // cpu.Present(r), which crosses the PS2Recomp vs Rumble-Racing GSCpuBackend ABI boundary
-        // and can SIGSEGV with null pointer dereference (x0=0).
         if ((!en1 && !en2) || fbw == 0 || (psm != GS_PSM_CT32 && psm != GS_PSM_CT24))
         {
             if (m_vsyncTick <= 5 || m_vsyncTick % 120 == 0)
@@ -266,8 +262,8 @@ namespace hlgs
                     static_cast<bool>(f) ? 1 : 0,
                     f.width, f.height);
         }
-        if (f.pending) return;                       // ainda sem imagem nova: a tela mantém a anterior
+        if (f.pending) return;
         if (m_sink && static_cast<bool>(f)) m_sink(f);
         m_last = std::move(f);
     }
-} // namespace hlgs
+}

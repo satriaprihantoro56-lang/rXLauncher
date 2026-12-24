@@ -21,7 +21,7 @@ diff --git a/ps2xRuntime/include/ps2_runtime.h b/ps2xRuntime/include/ps2_runtime
      (void)op;
      (void)ctx;
 +#if defined(HL_WATCH_BUILD)
-+    // Hidden Leaf (lab builds only, -DHL_WATCH_BUILD): HL_WATCH=<hex address> logs every guest write that touches the 8 bytes
++    // NSUN5 (lab builds only, -DHL_WATCH_BUILD): HL_WATCH=<hex address> logs every guest write that touches the 8 bytes
 +    // there, with the writer's pc and ra (the first 400)
 +    if (guestAddr < hl_watch::g_addr + 8u && guestAddr + size > hl_watch::g_addr)
 +        hl_watch::hit(guestAddr, size, valueLo, valueHi, op, ctx != nullptr ? ctx->pc : 0u,
@@ -50,7 +50,7 @@ diff --git a/ps2xRuntime/include/ps2_runtime_macros.h b/ps2xRuntime/include/ps2_
  }
  
 +#if defined(HL_WATCH_BUILD)
-+// Hidden Leaf (lab builds only): the generated code's fast stores, for HL_WATCH (host/hl_watch.cpp, patch 0061)
++// NSUN5 (lab builds only): the generated code's fast stores, for HL_WATCH (host/hl_watch.cpp, patch 0061)
 +namespace hl_watch
 +{
 +    extern uint32_t g_addr;
@@ -111,7 +111,7 @@ diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runti
                                       const char *debugName)
  {
 +#if defined(HL_WATCH_BUILD)
-+    // Hidden Leaf (lab builds only): HL_WATCH also notices a change of the watched bytes made by anything (DMA, the IOP,
++    // NSUN5 (lab builds only): HL_WATCH also notices a change of the watched bytes made by anything (DMA, the IOP,
 +    // host code), at the first guest call or jump after it
 +    hl_watch::poll(rdram, sourcePc, targetPc, static_cast<uint32_t>(_mm_cvtsi128_si32(ctx->r[31])));
 +#endif

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Hidden Leaf: decodes the hl_gif.bin the runtime writes with HL_GIF_LOG=N@S (u32 path, u32 size, the packet) into
+NSUN5: decodes the hl_gif.bin the runtime writes with HL_GIF_LOG=N@S (u32 path, u32 size, the packet) into
 GIFtags and GS register writes, one line per loop.
 
   gifdec.py <hl_gif.bin> [max lines]

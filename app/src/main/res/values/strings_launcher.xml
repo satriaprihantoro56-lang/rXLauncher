@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's navigation and its pages (More, Cheats, Debug, the screen and renderer settings). -->
 <resources>
     <string name="ln_nav_online">Online</string>
     <string name="ln_nav_more">More</string>

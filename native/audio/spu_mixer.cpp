@@ -6,7 +6,6 @@ namespace hl::audio
 {
     namespace
     {
-        // One envelope tick from a 7-bit rate (shift<<2 | step bits). Returns the new level.
         void tick(Voice &v, uint32_t rate, bool decrease, bool exponential, int32_t target)
         {
             const int shift = static_cast<int>(rate >> 2);
@@ -28,7 +27,7 @@ namespace hl::audio
             }
             (void)target;
         }
-    } // namespace
+    }
 
     SpuMixer::SpuMixer(size_t voices) : m_ram(kSpuRamBytes, 0), m_voices(voices) {}
 
@@ -83,7 +82,6 @@ namespace hl::audio
             break;
         }
         case EnvPhase::Sustain:
-            // ADSR2 bits 12..6 are the 7-bit rate (shift<<2 | step); bit 14 decrease, bit 15 exponential
             tick(v, (v.adsr2 >> 6) & 0x7Fu, (v.adsr2 >> 14) & 1u, (v.adsr2 >> 15) & 1u, 0x7FFF);
             break;
         case EnvPhase::Release:
@@ -128,7 +126,7 @@ namespace hl::audio
         while (v.base + v.window.size() <= idx + 1 && !v.streamEnded)
             decodeNext(v);
         if (idx >= v.base + v.window.size())
-        {   // past the last decoded sample of a stream that ended without a loop: the voice stops
+        {
             v.active = false;
             v.phase = EnvPhase::Off;
             v.level = 0;
@@ -140,7 +138,7 @@ namespace hl::audio
 
         v.pos12 += std::min<uint32_t>(v.pitch, 0x3FFFu);
         if (idx - v.base > 96)
-        {   // drop what is behind the playhead
+        {
             const size_t drop = static_cast<size_t>(idx - v.base - 32);
             v.window.erase(v.window.begin(), v.window.begin() + static_cast<std::ptrdiff_t>(drop));
             v.base += drop;
@@ -149,8 +147,8 @@ namespace hl::audio
         const float env = static_cast<float>(v.level) * (1.0f / 32767.0f);
         auto vol = [](uint16_t raw) {
             if (raw & 0x8000u)
-                return 0.0f; // sweep: not supported
-            const int32_t s = static_cast<int16_t>(static_cast<uint16_t>(raw << 1)) >> 1; // 15-bit signed
+                return 0.0f;
+            const int32_t s = static_cast<int16_t>(static_cast<uint16_t>(raw << 1)) >> 1;
             return static_cast<float>(s) * (1.0f / 16384.0f);
         };
         left = sample * env * vol(v.volL);
@@ -178,4 +176,4 @@ namespace hl::audio
             out[2 * f + 1] = std::clamp(out[2 * f + 1] + r * m_master, -1.0f, 1.0f);
         }
     }
-} // namespace hl::audio
+}

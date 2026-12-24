@@ -4,12 +4,10 @@ namespace hl::gfx
 {
     namespace
     {
-        constexpr uint32_t kCs = 0, kCd = 1, kZero = 2; // A, B, D selectors
+        constexpr uint32_t kCs = 0, kCd = 1, kZero = 2;
 
         struct Entry { BlendOp op; BlendFactor src, dst; bool ok; };
 
-        // The GS computes (A - B) * C + D, then clamps. For each A, B, D the fixed-function blend that equals it; `c` / `nc` stand for
-        // C and 1 - C as blend factors. ok=false: not expressible as src*sf op dst*df (a factor of 1 + C), the shader must do it.
         Entry lookup(uint32_t a, uint32_t b, uint32_t d, BlendFactor c, BlendFactor nc)
         {
             using BF = BlendFactor;
@@ -17,7 +15,7 @@ namespace hl::gfx
             const Entry none{BO::Add, BF::One, BF::Zero, false};
             if (a > 2 || b > 2 || d > 2)
                 return none;
-            if (a == b) // (A - B) = 0: the result is D
+            if (a == b)
                 return d == kCs ? Entry{BO::Add, BF::One, BF::Zero, true}
                       : d == kCd ? Entry{BO::Add, BF::Zero, BF::One, true}
                                  : Entry{BO::Add, BF::Zero, BF::Zero, true};
@@ -27,7 +25,7 @@ namespace hl::gfx
                 if (a == kCs && b == kZero) return {BO::Add, c, BF::One, true};
                 if (a == kZero && b == kCs) return {BO::ReverseSubtract, c, BF::One, true};
                 if (a == kZero && b == kCd) return {BO::Add, BF::Zero, nc, true};
-                return none; // Cd * (1 + C) - Cs * C and Cd * (1 + C)
+                return none;
             }
             if (d == kCs)
             {
@@ -35,23 +33,21 @@ namespace hl::gfx
                 if (a == kCd && b == kZero) return {BO::Add, BF::One, c, true};
                 if (a == kZero && b == kCd) return {BO::Subtract, BF::One, c, true};
                 if (a == kZero && b == kCs) return {BO::Add, nc, BF::Zero, true};
-                return none; // Cs * (1 + C) - Cd * C and Cs * (1 + C)
+                return none;
             }
-            // D = 0
             if (a == kCs && b == kCd) return {BO::Subtract, c, c, true};
             if (a == kCs && b == kZero) return {BO::Add, c, BF::Zero, true};
             if (a == kCd && b == kCs) return {BO::ReverseSubtract, c, c, true};
             if (a == kCd && b == kZero) return {BO::Add, BF::Zero, c, true};
-            // 0 - Cs*C, 0 - Cd*C: negative, clamped to 0
             return {BO::Add, BF::Zero, BF::Zero, true};
         }
-    } // namespace
+    }
 
     BlendState mapBlend(uint64_t alphaReg, bool abe, bool dstHasAlpha, bool colclamp)
     {
         BlendState s;
         if (!abe)
-            return s; // writes Cs
+            return s;
         const uint32_t a = alphaReg & 3u, b = (alphaReg >> 2) & 3u, c = (alphaReg >> 4) & 3u, d = (alphaReg >> 6) & 3u;
         s.fix = static_cast<uint8_t>((alphaReg >> 32) & 0xFFu);
         BlendFactor cf, ncf;
@@ -68,7 +64,7 @@ namespace hl::gfx
                 ncf = BlendFactor::OneMinusDstAlpha;
             }
             else
-            {   // a 24 bit target reads Ad as 0x80: 1.0
+            {
                 cf = BlendFactor::One;
                 ncf = BlendFactor::Zero;
             }
@@ -90,7 +86,6 @@ namespace hl::gfx
         s.op = e.op;
         s.src = e.src;
         s.dst = e.dst;
-        // COLCLAMP=0: the GS wraps a result outside 0..255 instead of clamping it; a hardware blend always clamps. (classify() sends these to the GS too.)
         if (!colclamp)
             s.unsupported = true;
         return s;
@@ -150,4 +145,4 @@ namespace hl::gfx
         s.mask = mapColorMask(r.frame, r.dstHasAlpha);
         return s;
     }
-} // namespace hl::gfx
+}

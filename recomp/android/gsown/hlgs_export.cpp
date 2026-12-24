@@ -1,10 +1,3 @@
-// hlgs_export.cpp — Drop-in ABI libhlgs.so -> libnsun5.so
-// Dioptimalkan mengikuti arsitektur native Android PotatoRecomp:
-//   - Maksimal 2 frame in-flight (mencegah antrean GPU menumpuk / drop ke ~5 fps)
-//   - Dynamic resolution tracking (turun halus saat GPU kewalahan di HP low-end)
-//   - Surface lifecycle aman (ANativeWindow acquire/release + geometry caching)
-//   - Fallback berurutan: rr-vulkan -> vulkan -> rr-cpu -> soft (tidak pernah diam-diam survey/blank)
-//   - Logging Android logcat lengkap untuk diagnosa black screen
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -48,7 +41,6 @@
 #if __has_include("runtime/gs/gs_diligent_backend.h")
 #include "runtime/gs/gs_diligent_backend.h"
 #endif
-// Deklarasi ada di gs_backend.h milik rr-engine, tetapi target un5 memakai gs_backend.h PS2Recomp lebih dulu.
 std::unique_ptr<GSRasterBackend> CreateDiligentGSBackend(const char *api);
 #endif
 #endif
@@ -65,16 +57,15 @@ namespace
     std::atomic<float> g_videoAspect{0.0f};
     std::atomic<float> g_videoHudScale{1.0f};
     std::atomic<int> g_videoFilter{0};
-    std::atomic<int> g_videoFpsMode{60}; // 0=unlock, or 30/60/90/120/240
+    std::atomic<int> g_videoFpsMode{60};
     std::atomic<int> g_videoResPct{100};
     std::atomic<int> g_videoVsync{0};
     std::atomic<uint32_t> g_videoFxOff{0};
-    std::atomic<int> g_maxFramesInFlight{2}; // PotatoRecomp cap: prevent Vulkan frame pileup
+    std::atomic<int> g_maxFramesInFlight{2};
 
     std::mutex g_vkLock;
     hlgs::VkBackend *g_vk = nullptr;
 
-    // Rolling frame pacing tracker for dynamic resolution scaling on low-end phones.
     struct DynResController
     {
         float currentScale = 1.0f;
@@ -153,7 +144,7 @@ namespace
 
     int readVkProbeCache(const char *root)
     {
-        if (!root || !root[0]) return 0; // unknown
+        if (!root || !root[0]) return 0;
         const std::string base = baseRoot(root); if (base.empty()) return 0; const std::string path = base + "/vk_probe_v6.txt";
         if (FILE *fp = std::fopen(path.c_str(), "r"))
         {
@@ -237,8 +228,6 @@ namespace
             if (m[0]) return m;
         }
 #if defined(HLGS_HAS_VULKAN)
-        // Default to NSUN5's own standalone Vulkan GPU renderer (zero Rumble Racing code).
-        // Falls back automatically to SoftBackend if device init fails.
         return "vulkan";
 #else
         return "soft";
@@ -275,13 +264,7 @@ namespace
 #if defined(PS2X_HAS_DILIGENT_GS)
         if (mode == "rr-vulkan")
         {
-            // Match Rumble-Racing-Android's native hardware rasterizer configuration:
-            // PS2_GS_HW=1 selects CreateHwGSBackend("vulkan") instead of the heavy 6-compute-pipeline
-            // GSDiligentBackend tiler that hangs/fails on Mali-G57 (Helio G99 / MT6789).
-            // PS2_HW_SHARE=0 avoids requiring VK_ANDROID_external_memory_android_hardware_buffer since
-            // hlgs_present.h blits PresentationFrame pixels directly via ANativeWindow_lock.
             setenv("PS2_GS_GPU", "vulkan", 0);
-            // Do NOT force PS2_GS_HW=1: crashes with SIGSEGV (x0=0) at Present #2 on Mali-G57 MC2.
             setenv("PS2_GS_HW", "0", 0);
             setenv("PS2_HW_SHARE", "0", 0);
             for (const char *flag : {
@@ -302,7 +285,6 @@ namespace
             auto raster = CreateDiligentGSBackend("vulkan");
             if (raster)
             {
-                // Guard against DiligentCore Vulkan hanging forever inside Initialize() on broken drivers.
                 struct InitSlot {
                     std::atomic<bool> abandoned{false};
                     std::mutex mtx;
@@ -371,7 +353,6 @@ namespace
                     std::string bmsg = "rr-vulkan failed: " + (initErr.empty() ? std::string("unknown") : initErr);
                     bootLog(bmsg.c_str());
                 }
-                // Fall straight through to SoftBackend (avoids stubbed GSCpuBackend paths & blank screen)
                 const int softW = 640;
                 const int softH = 512;
                 writeActiveRenderer(root, "Software (CPU)");
@@ -424,7 +405,6 @@ namespace
         }
 #endif
 
-        // Safe visual fallback so we never end up silently black in survey mode.
         const int softW = 640;
         const int softH = 512;
         writeActiveRenderer(root, "Software (CPU)");
@@ -433,11 +413,11 @@ namespace
         if (softOut) *softOut = softOwned.get();
         return softOwned;
     }
-} // namespace
+}
 
 extern "C"
 {
-    struct Bt4GsxArgs
+    struct Nsun5GsxArgs
     {
         void *ring;
         void *window;
@@ -451,16 +431,16 @@ extern "C"
         const char *hookDir;
     };
 
-    __attribute__((visibility("default"))) bool Bt4Gsx_NativeOn() { return true; }
-    __attribute__((visibility("default"))) void Bt4Gsx_WideCamera(bool wide)
+    __attribute__((visibility("default"))) bool Nsun5Gsx_NativeOn() { return true; }
+    __attribute__((visibility("default"))) void Nsun5Gsx_WideCamera(bool wide)
     {
         g_wideCamera.store(wide, std::memory_order_relaxed);
         std::lock_guard<std::mutex> lock(g_vkLock);
         if (g_vk)
             g_vk->setWideCamera(wide);
     }
-    __attribute__((visibility("default"))) void Bt4Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
-    __attribute__((visibility("default"))) int Bt4Gsx_PresentRate()
+    __attribute__((visibility("default"))) void Nsun5Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
+    __attribute__((visibility("default"))) int Nsun5Gsx_PresentRate()
     {
         {
             std::lock_guard<std::mutex> lock(g_vkLock);
@@ -482,7 +462,7 @@ extern "C"
         int fpsMode;
     };
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetVideo(const void *ptr)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetVideo(const void *ptr)
     {
         if (!ptr) return;
         const auto *v = static_cast<const GsxVideoCfg *>(ptr);
@@ -509,12 +489,12 @@ extern "C"
                   v->fpsMode, g_wideCamera.load(std::memory_order_relaxed) ? 1 : 0);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetZeroFg(int multiplier)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetZeroFg(int multiplier)
     {
         g_zeroFg.store(multiplier >= 2 && multiplier <= 4 ? multiplier : 0, std::memory_order_release);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetResPct(int pct)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetResPct(int pct)
     {
         const int eff = std::clamp(pct, 20, 200);
         g_videoResPct.store(eff, std::memory_order_release);
@@ -522,7 +502,7 @@ extern "C"
         if (g_vk) g_vk->setResPct(eff);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetVsync(int enabled)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetVsync(int enabled)
     {
         const int eff = enabled != 0 ? 1 : 0;
         g_videoVsync.store(eff, std::memory_order_release);
@@ -530,59 +510,59 @@ extern "C"
         if (g_vk) g_vk->setVsync(eff != 0);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetFxOff(uint32_t mask)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetFxOff(uint32_t mask)
     {
         g_videoFxOff.store(mask, std::memory_order_release);
         std::lock_guard<std::mutex> lock(g_vkLock);
         if (g_vk) g_vk->setFxOff(mask);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetResolutionScale(float scale)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetResolutionScale(float scale)
     {
         g_resScale.store(std::clamp(scale, 0.5f, 3.0f), std::memory_order_release);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SetDynamicRes(int enabled)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetDynamicRes(int enabled)
     {
         g_dynRes.store(enabled != 0, std::memory_order_release);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SurfaceChanged(void *window, int width, int height)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SurfaceChanged(void *window, int width, int height)
     {
         std::lock_guard<std::mutex> lock(g_vkLock);
         hlgs::present::setWindow(window);
         if (g_vk) g_vk->surfaceChanged(window, width, height);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_SurfaceDestroyed(void)
+    __attribute__((visibility("default"))) void Nsun5Gsx_SurfaceDestroyed(void)
     {
         std::lock_guard<std::mutex> lock(g_vkLock);
         hlgs::present::setWindow(nullptr);
         if (g_vk) g_vk->surfaceDestroyed();
     }
 
-    __attribute__((visibility("default"))) int Bt4Gsx_PageSize(void)
+    __attribute__((visibility("default"))) int Nsun5Gsx_PageSize(void)
     {
         return static_cast<int>(sysconf(_SC_PAGESIZE));
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_GsDump(const char *, int) {}
+    __attribute__((visibility("default"))) void Nsun5Gsx_GsDump(const char *, int) {}
 
-    __attribute__((visibility("default"))) void Bt4Gsx_Hold(int hold)
+    __attribute__((visibility("default"))) void Nsun5Gsx_Hold(int hold)
     {
         g_hold.store(hold != 0, std::memory_order_release);
     }
 
-    __attribute__((visibility("default"))) void Bt4Gsx_Stop(void)
+    __attribute__((visibility("default"))) void Nsun5Gsx_Stop(void)
     {
         g_stop.store(true, std::memory_order_release);
     }
 
-    __attribute__((visibility("default"))) int Bt4Gsx_Run(const Bt4GsxArgs *a)
+    __attribute__((visibility("default"))) int Nsun5Gsx_Run(const Nsun5GsxArgs *a)
     {
         if (!a || !a->ring)
         {
-            HLGS_LOGE("Bt4Gsx_Run called with null args or ring!");
+            HLGS_LOGE("Nsun5Gsx_Run called with null args or ring!");
             return 1;
         }
         auto *ring = static_cast<ps2live::RingHeader *>(a->ring);
@@ -604,9 +584,9 @@ extern "C"
 
         if (a->root && a->root[0])
         {
-            g_bootLogPath = baseRoot(a->root) + "/un5_boot.txt";
+            g_bootLogPath = baseRoot(a->root) + "/nsun5_boot.txt";
         }
-        bootLog("Bt4Gsx_Run entered");
+        bootLog("Nsun5Gsx_Run entered");
 
         std::string mode = chooseMode();
         const char *forcedMode = std::getenv("HL_GS_MODE");
@@ -767,4 +747,4 @@ extern "C"
                   hlgs::present::frameCount());
         return 0;
     }
-} // extern "C"
+}

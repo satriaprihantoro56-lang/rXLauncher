@@ -6,7 +6,7 @@ index 49f3ff9..8daac39 100644
          std::lock_guard<std::mutex> lock(g_mpeg_stub_mutex);
          g_mpeg_stub_state.initialized = true;
          MpegPlaybackState &playback = getPlaybackState(mpegAddr);
-+        // Hidden Leaf: UN5 streams its PSS files without the last sector, which holds only the program end code, so the
++        // NSUN5: UN5 streams its PSS files without the last sector, which holds only the program end code, so the
 +        // CD stream never reaches its EOF. Once the video sequence has ended and all that was read went through the
 +        // demux, the stream is over.
 +        const bool sequenceDrained =

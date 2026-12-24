@@ -18,7 +18,7 @@ std::uint32_t nowMs() {
 }
 
 void Stun::reset() {
-    servers_.clear();                                    // (a lookup still running keeps its record and ends alone)
+    servers_.clear();
     began_ = false;
     rounds_ = 0;
 }
@@ -26,7 +26,6 @@ void Stun::reset() {
 void Stun::begin() {
     reset();
     began_ = true;
-    // (four, from three operators: one name that does not resolve, or one operator a carrier blocks, must not leave the game without its address)
     const char* names[4][2] = {{"stun.l.google.com", "19302"}, {"stun.cloudflare.com", "3478"}, {"stun1.l.google.com", "19302"}, {"global.stun.twilio.com", "3478"}};
     static std::mt19937 random{std::random_device{}() ^ nowMs()};
     for (const auto& n : names) {
@@ -54,14 +53,14 @@ void Stun::poll(int socket) {
     if (!began_ || socket < 0 || finished()) return;
     bool any = false;
     for (const auto& s : servers_) any = any || (s->ready.load(std::memory_order_acquire) && s->ip != 0 && !s->answered);
-    if (!any) return;                                    // (no name is resolved yet: the tries do not count)
+    if (!any) return;
     const std::uint32_t t = nowMs();
     if (rounds_ > 0 && t - lastAsk_ < ask_every) return;
     lastAsk_ = t;
     ++rounds_;
     for (auto& s : servers_) {
         if (!s->ready.load(std::memory_order_acquire) || s->answered || s->ip == 0) continue;
-        std::uint8_t m[20] = {0x00, 0x01, 0x00, 0x00};   // a Binding request without attributes
+        std::uint8_t m[20] = {0x00, 0x01, 0x00, 0x00};
         std::memcpy(m + 4, cookie, 4);
         std::memcpy(m + 8, s->transaction, 12);
         sockaddr_in a{};
@@ -77,7 +76,7 @@ bool Stun::handle(const std::uint8_t* p, int size, std::uint32_t fromIp, std::ui
     for (auto& sp : servers_) {
         Server& s = *sp;
         if (!s.ready.load(std::memory_order_acquire) || s.ip != fromIp || s.portNet != fromPort || std::memcmp(p + 8, s.transaction, 12) != 0) continue;
-        if ((unsigned(p[0]) << 8 | p[1]) == 0x0101) {   // Binding success: XOR-MAPPED-ADDRESS (0x0020), or the older MAPPED-ADDRESS (0x0001)
+        if ((unsigned(p[0]) << 8 | p[1]) == 0x0101) {
             for (int at = 20; at + 4 <= size;) {
                 const unsigned type = unsigned(p[at]) << 8 | p[at + 1];
                 const int length = int(p[at + 2]) << 8 | p[at + 3];

@@ -5,9 +5,6 @@ import nsun5.port.touch.PadMap
 import nsun5.port.touch.PadScene
 import nsun5.port.touch.TouchConfig
 
-/**
- * Pure Kotlin state and action contracts for the in-game liquid glass menu (zero Compose).
- */
 class GameMenuState(
     var engine: Map<String, Int>,
     var touch: TouchConfig,
@@ -67,7 +64,6 @@ interface GameMenuActions {
     fun touch(c: TouchConfig)
     fun padMap(m: PadMap)
     fun editLayout()
-    fun openGraphicsMenu() {}
     fun resume()
     fun quit()
 }

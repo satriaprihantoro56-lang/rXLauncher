@@ -14,7 +14,7 @@ index 504b63d..b80371a 100644
                  node.lsn = cursor;
                  cursor += node.sectors;
              }
-+            // Hidden Leaf: hl_lbn.txt next to the extracted files (tools/un5.py lbn) puts each file on its sector of the real
++            // NSUN5: hl_lbn.txt next to the extracted files (tools/nsun5.py lbn) puts each file on its sector of the real
 +            // disc, as the EE side does, so the game and the drive see the disc's layout; the files it does not list
 +            // (the runtime's own) go after the real volume's end
 +            std::unordered_map<std::string, uint32_t> realLbn;
@@ -77,7 +77,7 @@ index f5a2733..94c996c 100644
          return value;
      }
  
-+    // Hidden Leaf: where each file sits on the real disc. hl_lbn.txt next to the extracted files (tools/un5.py lbn:
++    // NSUN5: where each file sits on the real disc. hl_lbn.txt next to the extracted files (tools/nsun5.py lbn:
 +    // "<first sector, hex> <bytes> <path>" per line) gives the files their sectors on the disc instead of pseudo ones,
 +    // so the game sees the numbers it sees on the PS2 and in PCSX2 (docs/registro.md, 2026-11-08).
 +    std::unordered_map<std::string, uint32_t> g_cdRealLbn;

@@ -4,10 +4,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.Calendar
 
-/**
- * A PlayStation 2 memory card image (what PCSX2 keeps as a .ps2 file): read and written whole, in memory.
- * [Entry.path] is relative to the card's root with "/" between folders; a folder is an entry with data == null.
- */
 object Ps2Card {
     class Entry(val path: String, val data: ByteArray?)
 
@@ -22,9 +18,9 @@ object Ps2Card {
     private const val FAT_FIRST = 9
     private const val ALLOC_OFFSET = 41
     private const val ALLOC_END = 8135
-    private const val FAT_END = -1                  // 0xFFFFFFFF: the last cluster of a chain
+    private const val FAT_END = -1
     private const val FAT_FREE = 0x7FFFFFFF
-    private const val FAT_USED = Int.MIN_VALUE      // 0x80000000
+    private const val FAT_USED = Int.MIN_VALUE
     private const val DIR_ENTRY = 512
     private const val MODE_DIR = 0x8427
     private const val MODE_FILE = 0x8417
@@ -35,7 +31,6 @@ object Ps2Card {
     fun isCard(image: ByteArray): Boolean =
         image.size >= PAGE && String(image, 0, MAGIC.length, Charsets.ISO_8859_1) == MAGIC
 
-    // ---- reading
     fun parse(image: ByteArray): List<Entry> {
         require(isCard(image)) { "not a memory card" }
         val b = ByteBuffer.wrap(image).order(ByteOrder.LITTLE_ENDIAN)
@@ -45,7 +40,6 @@ object Ps2Card {
         val alloc = b.getInt(52)
         val root = b.getInt(60)
         val clusterBytes = pageLen * perCluster
-        // (with or without the spare bytes after each page)
         val raw = if (image.size.toLong() == clusters.toLong() * perCluster * pageLen) pageLen else pageLen + (pageLen / PAGE) * SPARE
 
         fun cluster(n: Int): ByteArray {
@@ -112,12 +106,11 @@ object Ps2Card {
         return result
     }
 
-    // ---- writing
     private class Node(val name: String, val data: ByteArray?) {
         val children = ArrayList<Node>()
     }
 
-    /** A freshly formatted 8 MB card holding [entries]. Throws if they do not fit. */
+    
     fun build(entries: List<Entry>): ByteArray {
         val root = Node("", null)
         fun folder(path: List<String>): Node {
@@ -170,8 +163,6 @@ object Ps2Card {
             val n = name.toByteArray(Charsets.ISO_8859_1)
             out.position(at + 64); out.put(n, 0, minOf(n.size, 31))
         }
-        // A folder's entries come after its contents' clusters are known, and its own first cluster goes into its children's
-        // "." : so its clusters are taken first, then written at the end.
         fun folderOut(node: Node, parentCluster: Int, parentIndex: Int, isRoot: Boolean): Pair<Int, Int> {
             val count = node.children.size + 2
             val clusters = (count * DIR_ENTRY + CLUSTER - 1) / CLUSTER
@@ -200,7 +191,6 @@ object Ps2Card {
         }
         folderOut(root, 0, 0, true)
 
-        // the tables
         val perFat = CLUSTER / 4
         val fatClusters = (ALLOC_OFFSET - FAT_FIRST)
         for (i in 0 until fatClusters) {
@@ -214,7 +204,6 @@ object Ps2Card {
         for (i in 0 until fatClusters) w.putInt(i * 4, FAT_FIRST + i)
         writeCluster(IFC, ifc, 0)
 
-        // the superblock
         val sb = ByteArray(PAGE) { 0xFF.toByte() }
         val s = ByteBuffer.wrap(sb).order(ByteOrder.LITTLE_ENDIAN)
         val text = (MAGIC + "1.2.0.0").toByteArray(Charsets.ISO_8859_1)
@@ -256,7 +245,7 @@ object Ps2Card {
         m
     }
 
-    /** The Hamming code of 128 bytes, as the console's card driver computes it. */
+    
     internal fun ecc(d: ByteArray, from: Int): ByteArray {
         var column = 0x77
         var line0 = 0x7F

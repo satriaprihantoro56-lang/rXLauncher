@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
-project(hiddenleaf_native C CXX)
+project(nsun5_native C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-option(HL_NATIVE_USE_LEGACY_GSX "Use existing libbt4gsx.so (ARMSX2 + hl_native) behind hl::gfx" ON)
-option(HL_NATIVE_EMBED_GSOWN "Call embedded hlgs Bt4Gsx_* directly inside libnsun5port.so (no dlopen)" OFF)
+option(HL_NATIVE_USE_LEGACY_GSX "Use existing libnsun5port.so (ARMSX2 + hl_native) behind hl::gfx" ON)
+option(HL_NATIVE_EMBED_GSOWN "Call embedded hlgs Nsun5Gsx_* directly inside libnsun5port.so (no dlopen)" OFF)
 option(HL_NATIVE_USE_LEGACY_SPU2 "Use existing hl_spu2 (ARMSX2 SPU2) behind hl::audio" ON)
 option(HL_NATIVE_USE_LEGACY_VU1 "Use existing hl_nominum_vu1 behind hl::vu1" ON)
 option(HL_NATIVE_BUILD_TESTS "Build and register the unit/golden tests (desktop)" ON)
@@ -59,7 +59,6 @@ if(ANDROID)
     target_link_libraries(hl_native_seams PUBLIC dl log)
 endif()
 
-# Tests run on the desktop (ctest). On Android they are off: -DHL_NATIVE_BUILD_TESTS=OFF.
 if(HL_NATIVE_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
     foreach(t test_stage2 test_stage3_ui2d test_stage4_vu1 test_stage5_afs test_gs_classify test_spu_adpcm test_spu_mixer test_gs_draw_state test_gs_texture)

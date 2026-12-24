@@ -1,5 +1,3 @@
-# vu1cmp.py <a_vu1.cap> <b_vu1.cap>: the VU1 starts of each side (HLB_VU1CAP), in order: start pc, and which of the
-# 16 KB data, VF and VI differ
 import struct, sys, hashlib
 def load(fn):
     d = open(fn, 'rb').read(); p = 0; frames = [[]]

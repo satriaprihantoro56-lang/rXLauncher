@@ -11,7 +11,7 @@ namespace hlgs
             h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
             return h;
         }
-    } // namespace
+    }
 
     size_t PipelineKeyHash::operator()(const PipelineKey &k) const noexcept
     {
@@ -93,7 +93,6 @@ namespace hlgs
         t.minv = static_cast<uint16_t>(bits(clamp, 24, 10));
         t.maxv = static_cast<uint16_t>(bits(clamp, 34, 10));
 
-        // TEX1.MMAG (bit 5): 1 = linear, 0 = nearest
         t.bilinear = bits(tex1, 5, 1) != 0;
         return t;
     }
@@ -161,4 +160,4 @@ namespace hlgs
         k.dstHasAlpha = p.frame.hasAlpha();
         return p;
     }
-} // namespace hlgs
+}

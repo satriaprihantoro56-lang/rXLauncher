@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 namespace {
-constexpr std::uint32_t magic = 0x354E4C48; // "HLN5"
+constexpr std::uint32_t magic = 0x354E4C48;
 constexpr std::uint8_t version = std::uint8_t(HL_NET_VERSION);
 enum Type : std::uint8_t {hello = 1, hello_ack = 2, ping = 3, pong = 4, bye = 5};
 constexpr std::size_t packet_size = 20;
@@ -49,8 +49,6 @@ bool Link::open(std::uint16_t wanted) {
     socket_ = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (socket_ < 0) return false;
     ::fcntl(socket_, F_SETFL, ::fcntl(socket_, F_GETFL, 0) | O_NONBLOCK);
-    // (2026-11-14: on a home Wi-Fi the packets of a LAN match went missing for whole seconds; marked as voice (DSCP EF), the
-    // phone's Wi-Fi and the router put them in their first queue (WMM voice), as games and calls do)
     const int tos = 0xB8, priority = 6;
     ::setsockopt(socket_, IPPROTO_IP, IP_TOS, &tos, sizeof tos);
     ::setsockopt(socket_, SOL_SOCKET, SO_PRIORITY, &priority, sizeof priority);
@@ -69,8 +67,6 @@ bool Link::open(std::uint16_t wanted) {
     socklen_t length = sizeof any;
     ::getsockname(socket_, reinterpret_cast<sockaddr*>(&any), &length);
     port_ = ntohs(any.sin_port);
-    // this phone's addresses on its networks (not the loopback), each with the socket's port: Wi-Fi and cable first; the carrier's
-    // translation address (192.0.0.x) and link-local ones are of no use to anybody else and are left out
     local_.clear();
     ifaddrs* list = nullptr;
     if (::getifaddrs(&list) == 0) {
@@ -79,7 +75,7 @@ bool Link::open(std::uint16_t wanted) {
             if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || !(a->ifa_flags & IFF_UP) || (a->ifa_flags & IFF_LOOPBACK)) continue;
             const auto* in = reinterpret_cast<sockaddr_in*>(a->ifa_addr);
             const std::uint32_t ip = ntohl(in->sin_addr.s_addr);
-            if ((ip >> 24) == 0 || (ip >> 16) == 0xA9FE || (ip >> 8) == 0xC00000) continue;   // 0.x, 169.254.x.x, 192.0.0.x
+            if ((ip >> 24) == 0 || (ip >> 16) == 0xA9FE || (ip >> 8) == 0xC00000) continue;
             char text[INET_ADDRSTRLEN];
             if (!::inet_ntop(AF_INET, &in->sin_addr, text, sizeof text)) continue;
             const std::string name = a->ifa_name ? a->ifa_name : "";
@@ -203,10 +199,9 @@ int Link::silentMs() const {return state_ == Up ? static_cast<int>(now() - heard
 
 void Link::sayBye() {
     if (state_ != Up) return;
-    for (int i = 0; i < 3; ++i) send(bye, ++number_, 0, remote_);   // (three, in case one is lost)
+    for (int i = 0; i < 3; ++i) send(bye, ++number_, 0, remote_);
 }
 
-// One packet that came, from the socket or from the relay.
 void Link::take(const std::uint8_t* p, std::size_t got, const Candidate& source, std::uint32_t t) {
     if (state_ != Linking && state_ != Up) return;
     if (got < packet_size || get32(p) != magic || p[4] != version || get32(p + 8) != session_) {
@@ -216,7 +211,6 @@ void Link::take(const std::uint8_t* p, std::size_t got, const Candidate& source,
             note("online: the other game speaks network version " + std::to_string(p[4]) + ", this one " + std::to_string(version));
         return;
     }
-    // Once UP, bind strictly to the authenticated peer endpoint (blocks off-path UDP injection/spoofing).
     if (state_ == Up && (source.relayed != remote_.relayed || source.ip != remote_.ip || source.port != remote_.port)) {
         ++foreign_;
         lastForeign_ = source;
@@ -237,7 +231,7 @@ void Link::take(const std::uint8_t* p, std::size_t got, const Candidate& source,
         break;
     case ping:
         send(pong, get32(p + 12), echo, source);
-        upVia();                                         // (the other side is already up and has heard us)
+        upVia();
         break;
     case pong: {
         upVia();
@@ -250,7 +244,7 @@ void Link::take(const std::uint8_t* p, std::size_t got, const Candidate& source,
         break;
     default:
         if (p[5] >= first_message_type && got <= packet_size + max_payload) {
-            upVia();                                     // (the other side is already talking: it has heard us)
+            upVia();
             if (inbox_.size() < 256) inbox_.push_back({p[5], std::vector<std::uint8_t>(p + packet_size, p + got)});
         }
         break;
@@ -281,14 +275,13 @@ void Link::poll() {
         }
         if (t - lastHello_ >= hello_every) {
             lastHello_ = t;
-            for (const auto& c : candidates_) send(hello, ++number_, t, c); // (to every address: the one that works answers)
+            for (const auto& c : candidates_) send(hello, ++number_, t, c);
             if (relayDue) send(hello, ++number_, t, Candidate{0, 0, true});
         }
     } else if (state_ == Up && t - lastPing_ >= (remote_.relayed ? 2000u : ping_every)) {
         lastPing_ = t;
         send(ping, ++number_, t, remote_);
     }
-    // what came: at most a few dozen packets a call, from the socket, then from the relay
     for (int n = 0; n < 64; ++n) {
         std::uint8_t buffer[1600];
         sockaddr_in from{};

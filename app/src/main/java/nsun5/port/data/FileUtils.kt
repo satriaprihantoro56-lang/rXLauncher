@@ -30,7 +30,6 @@ fun ContentResolver.size(uri: Uri): Long {
     return -1L
 }
 
-/** A name that is safe as a single folder or file name. */
 fun safeName(name: String): String =
     name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trimStart('.').ifBlank { "item" }.take(80)
 
@@ -39,7 +38,6 @@ fun File.sizeDeep(): Long = if (isFile) length() else walkTopDown().filter { it.
 fun File.countFiles(predicate: (File) -> Boolean = { true }): Int =
     walkTopDown().count { it.isFile && predicate(it) }
 
-/** A folder name that does not exist yet in [parent]: "Name", "Name (2)", ... */
 fun uniqueChild(parent: File, wanted: String): File {
     var f = File(parent, wanted)
     var n = 2
@@ -47,11 +45,6 @@ fun uniqueChild(parent: File, wanted: String): File {
     return f
 }
 
-/**
- * Unpacks a zip into [dest]. Entries that would land outside [dest] ("zip slip") are refused. [onEntry] sees
- * every file written, relative to [dest]; [onBytes] the number of compressed-stream bytes read so far is not
- * available from ZipInputStream, so progress is reported in uncompressed bytes written.
- */
 suspend fun unzip(
     input: InputStream,
     dest: File,
@@ -86,7 +79,7 @@ suspend fun unzip(
                 }
             }
             files++
-            onEntry(name) // (the entry's own path in the zip, '/'-separated: its last part is the file's name)
+            onEntry(name)
         }
     }
     return files

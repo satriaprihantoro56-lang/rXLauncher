@@ -12,7 +12,7 @@ index 25e9b36..9ca0025 100644
          const uint32_t wordsPerBlock = std::max<uint32_t>(blockControl & 0xFFFFu, 1u);
          const uint32_t blockCount = std::max<uint32_t>(blockControl >> 16u, 1u);
          const uint64_t transferWords = static_cast<uint64_t>(wordsPerBlock) * blockCount;
-+        // Hidden Leaf: in AutoDMA (the core's ADMAS bit, streamed PCM such as CRI ADX) the SPU2 takes the buffer as
++        // NSUN5: in AutoDMA (the core's ADMAS bit, streamed PCM such as CRI ADX) the SPU2 takes the buffer as
 +        // it plays it, one word (a stereo sample) per 48 kHz tick. Finishing at bus speed made libsd's interrupt and
 +        // the ADX server run ~170 times too often, keeping the IOP busy all the time
 +        const uint32_t admasAddress = 0x1F9001B0u + (secondCore ? 0x400u : 0u);

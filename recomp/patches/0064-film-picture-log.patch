@@ -1,4 +1,4 @@
-Hidden Leaf: HL_SND_ONSET=1 logs the vsync of a film's first picture and of every 25th ([mpeg-pic]), against the SPU2's
+NSUN5: HL_SND_ONSET=1 logs the vsync of a film's first picture and of every 25th ([mpeg-pic]), against the SPU2's
 [snd-on]/[snd-off] (recomp/android/spu2/hl_spu2.cpp): the films' sound against their pictures.
 
 --- a/ps2xRuntime/src/lib/Kernel/Stubs/MPEG.cpp
@@ -7,7 +7,7 @@ Hidden Leaf: HL_SND_ONSET=1 logs the vsync of a film's first picture and of ever
          if (haveFrame)
          {
              writeDecodedFrameToGuest(rdram, imageAddr, frame);
-+            // Hidden Leaf (HL_SND_ONSET=1, the films' sound against their pictures): the vsync of a film's first picture and
++            // NSUN5 (HL_SND_ONSET=1, the films' sound against their pictures): the vsync of a film's first picture and
 +            // of every 25th, with the SPU2's [snd-on]/[snd-off] lines
 +            static const bool s_onset = std::getenv("HL_SND_ONSET") != nullptr;
 +            if (s_onset)

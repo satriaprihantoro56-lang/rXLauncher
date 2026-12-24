@@ -18,7 +18,7 @@
 namespace hlgs::present
 {
     inline std::mutex lock;
-    inline void *window = nullptr; // ANativeWindow*
+    inline void *window = nullptr;
     inline int lastW = 0;
     inline int lastH = 0;
     inline int lastFailLog = 0;
@@ -72,13 +72,8 @@ namespace hlgs::present
 
 #if defined(__ANDROID__)
         auto *win = static_cast<ANativeWindow *>(window);
-        // Present the full framebuffer as rendered by the GS backend (no destructive 512x512 crop
-        // and no per-frame CPU pixel scan). Aspect ratio scaling is handled by GameActivity's SurfaceView.
         const int srcW = w;
         const int presW = (activeW > 0 && activeW <= w) ? activeW : w;
-        // Only reconfigure buffer geometry when resolution actually changes.
-        // Calling ANativeWindow_setBuffersGeometry every frame resets SurfaceFlinger
-        // buffers and causes severe frame drops & flicker on low-end Android devices.
         if (presW != lastW || h != lastH)
         {
             const int fmtRes = ANativeWindow_setBuffersGeometry(win, presW, h, WINDOW_FORMAT_RGBX_8888);
@@ -115,7 +110,6 @@ namespace hlgs::present
 
         if (b.stride == presW && copyW == presW && presW == srcW)
         {
-            // Fast contiguous single-copy path (PotatoRecomp-style zero-overhead blit)
             std::memcpy(dst, rgba, rowBytes * static_cast<size_t>(rows));
         }
         else
@@ -138,4 +132,4 @@ namespace hlgs::present
         }
 #endif
     }
-} // namespace hlgs::present
+}

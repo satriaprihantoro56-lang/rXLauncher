@@ -3,7 +3,7 @@ index 189e0ba..6fe6cab 100644
 --- a/ps2xRuntime/src/lib/ps2_memory.cpp
 +++ b/ps2xRuntime/src/lib/ps2_memory.cpp
 @@ -25,6 +25,7 @@
- // Hidden Leaf bench (lab): hl_bench's HLB_GIFCAP writes the GIF packets of a few vsyncs in the HL_GSCAP format
+ // NSUN5 bench (lab): hl_bench's HLB_GIFCAP writes the GIF packets of a few vsyncs in the HL_GSCAP format
  std::mutex g_hlGifCapMutex;
  std::FILE *g_hlGifCap = nullptr;
 +std::FILE *g_hlVuCap = nullptr; // HLB_VU1CAP: each VU1 start (pc, the 16 KB of data, VF, VI), the PCSX2 bench's format

@@ -11,7 +11,7 @@ index e0fe2ef..db5303a 100644
  
              const bool zeroExtend = (imm & 0x4000u) != 0u;
  
-+            // Hidden Leaf: what V2 and V3 put in Z and W, as the hardware does (PCSX2's Vif_UnpackSSE.cpp, "tested on ps2").
++            // NSUN5: what V2 and V3 put in Z and W, as the hardware does (PCSX2's Vif_UnpackSSE.cpp, "tested on ps2").
 +            // V2 writes X Y X Y, except V2-32 with its data at an odd word of the packet's quadword, which gets W 0. V3
 +            // reads a fourth component (the next one in the stream) into W, and keeps it only for some vectors, by the
 +            // vector's index and where the data starts in the quadword (`aligned`: words to the quadword's end, 1..4).
@@ -82,7 +82,7 @@ index e0fe2ef..db5303a 100644
                      {
                          handledFormat = false;
                      }
-+                    // Hidden Leaf: Z and W of V2 and V3 (see v3KeepsW above)
++                    // NSUN5: Z and W of V2 and V3 (see v3KeepsW above)
 +                    if (handledFormat && decoded && vl != 3u)
 +                    {
 +                        if (components == 2)

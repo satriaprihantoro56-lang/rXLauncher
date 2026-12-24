@@ -7,10 +7,6 @@ import android.os.Handler
 import android.os.Looper
 import nsun5.port.engine.GameActivity
 
-/**
- * Trampoline activity in the launcher process used when restarting the :game
- * process into an online match.
- */
 class OnlineRestartActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -178,7 +178,6 @@
     <string name="about">Tentang</string>
     <string name="about_text">Naruto Shippuden: Ultimate Ninja 5 (PlayStation 2) dikompilasi ulang menjadi kode native untuk Android dengan PS2Recomp. Proyek penggemar, tidak berafiliasi dengan pengembang, penerbit, atau pemegang hak game, dan tidak berisi data game: salinan milik Anda sendiri diperlukan.</string>
     <string name="game_folder">Folder game</string>
-    <!-- on-screen controller -->
     <string name="nav_controls">Kontrol</string>
     <string name="controls_subtitle">Controller di layar: kapan tampil, tampilannya, tata letak, dan makro</string>
     <string name="touch_skin">Simbol tombol controller</string>
@@ -211,7 +210,6 @@
     <string name="macro_repeat_text">Diputar lagi selama tombol ditahan (turbo)</string>
     <string name="macro_step_n">Langkah %1$d</string>
     <string name="macro_add_step">Tambah langkah</string>
-    <!-- GPU drivers and bug reports -->
     <string name="gpu_driver">Driver GPU (Adreno)</string>
     <string name="gpu_driver_text">Untuk GPU Snapdragon (Adreno): driver Vulkan lain, seperti Turnip atau driver Qualcomm yang lebih baru, dari berkas .zip AdrenoTools. Dapat membuat game berjalan atau berjalan lebih baik di perangkat yang driver bawaannya gagal. Jika game tidak mau jalan dengannya, pilih Driver sistem lagi.</string>
     <string name="gpu_driver_system">Driver sistem</string>
@@ -224,7 +222,6 @@
     <string name="log_share">Kirim log</string>
     <string name="log_saved">Tersimpan di Download: %1$s</string>
     <string name="log_failed">Log tidak dapat disimpan: %1$s</string>
-    <!-- Downloads and updates -->
     <string name="tex_dl_card">Unduh</string>
     <string name="tex_dl_card_text">Unduh paket tekstur dari internet dan pasang dari sini. Paket dari daftar, atau tautan langsung ke berkas .zip.</string>
     <string name="tex_dl_button">Unduh paket</string>
@@ -413,7 +410,7 @@
     <string name="err_permission">Android tidak mengizinkan aplikasi mempertahankan akses ke berkas ini. Pilih lagi dari aplikasi berkas (bukan dari galeri atau notifikasi unduhan).</string>
     <string name="err_not_ps2">Image ini tidak memiliki program boot PlayStation 2 (SYSTEM.CNF). Apakah ini ISO yang benar?</string>
     <string name="err_is_mod">Ini adalah %1$s, sebuah mod. Impor ISO Eropa yang asli di sini sebagai dasar, lalu tambahkan image ini di halaman Mod.</string>
-    <string name="err_not_un5">Ini game atau rilis lain (%1$s). NSUN5 memerlukan Naruto Shippuden: Ultimate Ninja 5, rilis Eropa (SLES-55605).</string>
+    <string name="err_not_nsun5">Ini game atau rilis lain (%1$s). NSUN5 memerlukan Naruto Shippuden: Ultimate Ninja 5, rilis Eropa (SLES-55605).</string>
     <string name="err_base_modified">ISO Eropa ini telah dimodifikasi (program atau overlay-nya berbeda dari aslinya). Gunakan dump yang bersih sebagai dasar; mod ditambahkan setelahnya di halaman Mod.</string>
     <string name="err_base_not_redump">Program pada ISO Eropa ini sudah benar, tetapi image secara keseluruhan bukan dump yang asli: berkas lain di dalamnya rusak atau ditambal (patch DVD-ke-CD, unduhan yang buruk).\nSHA-256 image ini: %1$s\nYang diharapkan (Redump): %2$s\nDump ulang disc-nya, atau gunakan image yang cocok dengan Redump.</string>
     <string name="err_missing_file">Sebuah berkas game hilang dari image: %1$s</string>
@@ -492,12 +489,6 @@
     <string name="mash_multiplier_text">Pada langkah yang meminta menekan berulang kali.</string>
     <string name="tc_menu_touch">Sentuh langsung di menu</string>
     <string name="tc_menu_touch_text">Ketuk item menu dan seret untuk menggulir secara native, sebagai ganti menampilkan pad virtual di menu.</string>
-    <string name="un5_gfx_title">Opsi Grafis</string>
-    <string name="un5_gfx_video">Resolusi &amp; Aspek</string>
-    <string name="un5_gfx_filters">Filter &amp; Frame Rate</string>
-    <string name="un5_gfx_engine">Mesin &amp; Performa</string>
-    <string name="un5_gfx_help">Ketuk atau D-pad: pilih  ·  ✕: OK  ·  △ / Kembali: balik</string>
-    <string name="un5_gfx_open">Buka Menu Grafis UN5 dalam game</string>
     <string name="online_err_input_mode">Room ini dibatasi untuk jenis kontrol lain (Sentuh vs Controller).</string>
     <string name="online_input_mode">Matchmaking kontrol</string>
     <string name="online_input_any">Apa saja</string>

@@ -13,7 +13,7 @@
                  }
              }
  
-+            // Hidden Leaf: HL_SIFDMA_LOG=1 logs each IOP-to-EE copy (who on the IOP writes where in EE RAM)
++            // NSUN5: HL_SIFDMA_LOG=1 logs each IOP-to-EE copy (who on the IOP writes where in EE RAM)
 +            static const bool s_dmaLog = std::getenv("HL_SIFDMA_LOG") != nullptr;
              for (uint32_t i = 0u; i < pendingCount; ++i)
              {

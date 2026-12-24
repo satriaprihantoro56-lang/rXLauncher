@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Hidden Leaf: the primitives of an hl_gif.bin (HL_GIF_LOG=N@S on the PC, or a .gif of HL_VIF_DUMP), for the 2D widescreen
+NSUN5: the primitives of an hl_gif.bin (HL_GIF_LOG=N@S on the PC, or a .gif of HL_VIF_DUMP), for the 2D widescreen
 of the menus: one line per primitive with its type, context, frame buffer (FBP, FBW), scissor, texture (TBP0) and the
 window x/y span of its vertices.
 

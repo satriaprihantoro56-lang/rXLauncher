@@ -56,7 +56,7 @@ bool MatchSession::begin(const SessionFile& file, Env env) {
     file_ = file;
     env_ = std::move(env);
     if (!link_.open(file.port)) {log("online: the match could not open its socket"); return false;}
-    link_.setGiveUpMs(env_.meetTimeoutMs);          // (the other side's engine starts a few seconds either way)
+    link_.setGiveUpMs(env_.meetTimeoutMs);
     if (file.relay && env_.channel.send) link_.setChannel(env_.channel);
     link_.start(file.code, file.addresses, file.token);
     if (!file.host) {ctl_.begin(false, SessionControl::Config{}); ctlBegun_ = true;}
@@ -72,21 +72,20 @@ void MatchSession::pump() {
     for (const auto& n : link_.takeNotes()) log(n);
     Link::Message m;
     while (link_.popMessage(m)) {
-        if (m.type == Lockstep::messageType) {lock_.receive(m.payload.data(), m.payload.size()); ctl_.peerIsRunning();}   // (a packet of the lockstep means the other side is past the meeting)
+        if (m.type == Lockstep::messageType) {lock_.receive(m.payload.data(), m.payload.size()); ctl_.peerIsRunning();}
         else ctl_.onMessage(m.type, m.payload.data(), m.payload.size());
     }
     const std::uint32_t t = now();
     if (!ctlBegun_ && file_.host && link_.state() == Link::Up) {
-        // the host offers the match's settings once it knows the line's round trip (a few pings), or after a moment without one
         if (!upSince_) upSince_ = t;
         if (link_.roundTripMs() >= 0 || t - upSince_ > 1500 || file_.delayFrames) {
             std::mt19937 rng(std::random_device{}() ^ t);
             cfg_.delay = std::uint8_t(file_.delayFrames ? file_.delayFrames * 2 : Lockstep::delayFor(link_.roundTripMs()));
-            cfg_.hostIsP1 = true;                            // the room's creator is player 1 and drives the menus
+            cfg_.hostIsP1 = true;
             cfg_.seed = rng();
             ctl_.begin(true, cfg_);
             ctlBegun_ = true;
-            ctl_.setArrived(0);                              // (the game is at its first vsync: begin starts the conversation afresh)
+            ctl_.setArrived(0);
             log("online: the host offers delay " + std::to_string(cfg_.delay) + " fields (" + (file_.delayFrames ? "chosen" : "automatic") + "), round trip " +
                 std::to_string(link_.roundTripMs()) + " ms" + (link_.viaRelay() ? ", through the room's relay" : ", direct"));
         }
@@ -150,10 +149,8 @@ std::uint64_t MatchSession::digestOf(const std::uint8_t* ram, std::size_t size, 
 }
 
 int MatchSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std::uint8_t p2[6]) {
-    if (!active_ || phase_ == Phase::Ended) return 0;      // (a match that is over: the game goes on with the phone's own pad)
+    if (!active_ || phase_ == Phase::Ended) return 0;
     if (leaveRequested_.load(std::memory_order_acquire)) {end("the player left", false); return 0;}
-    // (2026-11-14: a match died after 15 s of silence near the character select; the line only says something when the game comes
-    // here, so a game busy elsewhere for long is mute: say how long it was away)
     if (phase_ == Phase::Running) {
         const std::uint32_t t0 = now();
         if (lastField_ && t0 - lastField_ > 1000)
@@ -166,9 +163,9 @@ int MatchSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
     if (phase_ == Phase::Meeting) {
         if (ctlBegun_) ctl_.setArrived(0);
         const std::uint32_t since = now();
-        while (!ctl_.met()) {                    // the game's time stands still here: the engine that started first waits for the other
+        while (!ctl_.met()) {
             pump();
-            if (ctlBegun_) ctl_.setArrived(0);   // (the guest's conversation began at once; the host's once the line is up)
+            if (ctlBegun_) ctl_.setArrived(0);
             if (const char* bad = lineBad()) {end(bad, link_.peerLeft()); return 0;}
             if (leaveRequested_.load(std::memory_order_acquire)) {end("the player left", false); return 0;}
             if (now() - since > env_.meetTimeoutMs) {end("the other game did not start in time", false); return 0;}
@@ -184,20 +181,16 @@ int MatchSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
             (link_.viaRelay() ? "through the room's relay" : "direct") + (ctl_.fieldsDiffer() ? "; the two arrived at DIFFERENT fields" : ""));
         if (env_.onMet) env_.onMet();
     }
-    // The way in, the same on both phones: no waiting for the other (the link still pings and is heard, in pump)
     if (field_ < env_.localUntil && env_.localPads) {
         env_.localPads(field_, p1, p2);
         ++field_;
         if (field_ == env_.localUntil) log("online: the way in is over at field " + std::to_string(field_) + "; the lockstep begins");
         return 1;
     }
-    // Running: this field's pad goes out; the game goes on when the other side's for this field is here.
     const std::uint32_t lf = lockField();
     Lockstep::Sample mine;
     std::memcpy(mine.data(), local, 6);
     lock_.pushLocal(lf, mine);
-    // Over reliable WebSocket relay, batch 2 fields per packet (25 Hz, matching UN5's 25 Hz logic) unless we are about to wait,
-    // cutting Cloudflare Durable Object message volume in half without adding latency.
     const bool needNow = !lock_.ready(lf);
     if (!link_.viaRelay() || needNow || (lf & 1u) == 0u) sendInputs();
     if (needNow) {
@@ -216,7 +209,7 @@ int MatchSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
             pump();
             if (const char* bad = lineBad()) {end(bad, link_.peerLeft()); return 0;}
             if (leaveRequested_.load(std::memory_order_acquire)) {end("the player left", false); return 0;}
-            if (now() - lastSend_ >= resendEvery) sendInputs(); // TCP relay: 250 ms keepalive; UDP: 8 ms resend
+            if (now() - lastSend_ >= resendEvery) sendInputs();
             waited();
             sleep(1);
         }
@@ -229,7 +222,6 @@ int MatchSession::padField(const std::uint8_t local[6], std::uint8_t p1[6], std:
         log("online: the two games differ at field " + std::to_string(lock_.desyncField()) + " (the check values of the memory are not the same)");
         if (env_.strictDesync) {end("the two games are no longer the same", false); return 0;}
     }
-    // (every later difference too, at most one line each 2 s: which fields still differ tells a counter of the boot from a match gone apart)
     if (lock_.mismatches() > mismatchesSaid_ && now() - mismatchSaidAt_ >= 2000) {
         log("online: the check values differ at field " + std::to_string(lock_.lastMismatch()) + " (" + std::to_string(lock_.mismatches()) +
             " of " + std::to_string(lock_.compared()) + " compared so far)");

@@ -1,4 +1,4 @@
-Hidden Leaf: film frames converted from YUV 4:2:0 straight into the guest's image (NEON on aarch64), the same bytes as
+NSUN5: film frames converted from YUV 4:2:0 straight into the guest's image (NEON on aarch64), the same bytes as
 swscale's C converter; HL_MPEG_SWS=1 keeps the old way; HL_PERF logs the cost per frame (docs/ipu.md, proposals 1 and 3).
 
 --- a/ps2xRuntime/src/lib/Kernel/Stubs/MPEG.cpp
@@ -16,7 +16,7 @@ swscale's C converter; HL_MPEG_SWS=1 keeps the old way; HL_PERF logs the cost pe
              int repeatPict = 0;
              int64_t pts90k = -1;
              std::vector<uint8_t> rgba;
-+            // Hidden Leaf: the 4:2:0 planes (Y w*h, then U and V (w/2)*(h/2)), converted at sceMpegGetPicture straight into the
++            // NSUN5: the 4:2:0 planes (Y w*h, then U and V (w/2)*(h/2)), converted at sceMpegGetPicture straight into the
 +            // guest's image (hl_yuv2rgba.h, the same bytes as swscale's C converter); rgba stays empty. HL_MPEG_SWS=1: the old way.
 +            std::vector<uint8_t> yuv;
          };
@@ -125,7 +125,7 @@ swscale's C converter; HL_MPEG_SWS=1 keeps the old way; HL_PERF logs the cost pe
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/Kernel/Stubs/hl_yuv2rgba.h
 @@ -0,0 +1,190 @@
-+// Hidden Leaf (patch 0062): YUV 4:2:0 (limited range, BT.601) to RGBA, the same bytes as libswscale's unscaled C converter
++// NSUN5 (patch 0062): YUV 4:2:0 (limited range, BT.601) to RGBA, the same bytes as libswscale's unscaled C converter
 +// (yuv2rgb_c_32 with the default colorspace details), without its tables: each channel is Yt[838 + j], j = Y + d(U, V), and
 +// the table entry i is clip8(((i - 512) * cy - (384 << 16) - oy + 0x8000) >> 16), so Yt[838 + j] = clip8(((j + 326) * cy
 +// - (384 << 16) - oy + 0x8000) >> 16). The NEON path does the same integer steps.

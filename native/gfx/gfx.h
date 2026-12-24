@@ -43,7 +43,6 @@ namespace hl::gfx
     public:
         virtual ~Renderer() = default;
 
-        // Opens the backend library and resolves its entry points (before init, so the host can wire callbacks early).
         virtual bool load(const char *libDir) = 0;
         virtual bool init(const InitParams &params) = 0;
         virtual int run() = 0;
@@ -65,4 +64,4 @@ namespace hl::gfx
     };
 
     std::unique_ptr<Renderer> makeLegacyGsxRenderer();
-} // namespace hl::gfx
+}

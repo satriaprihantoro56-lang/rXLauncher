@@ -52,7 +52,7 @@ class DeckUi(private val act: MainActivity) {
 
     private var root: FrameLayout? = null
     private var contentBox: LinearLayout? = null
-    private var activeTab = 0 // 0=Kontrol, 1=Grafis, 2=Online, 3=Texture
+    private var activeTab = 0
     private val tabViews = ArrayList<TextView>()
 
     fun isOpen(): Boolean = root != null
@@ -83,7 +83,6 @@ class DeckUi(private val act: MainActivity) {
             setPadding(pad, act.dp(14), pad, pad)
         }
 
-        // Header
         val header = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -125,7 +124,6 @@ class DeckUi(private val act: MainActivity) {
         }, LinearLayout.LayoutParams(act.dp(34), act.dp(34)).apply { leftMargin = act.dp(8) })
         card.addView(header)
 
-        // 4 Tabs: Kontrol, Grafis, Online, Texture
         val tabBar = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             background = act.liquid(18, 2, Lq.T_ROW)
@@ -177,7 +175,7 @@ class DeckUi(private val act: MainActivity) {
             }
         )
         overlay.setOnClickListener { close() }
-        card.setOnClickListener { /* consume */ }
+        card.setOnClickListener {  }
 
         (act.window.decorView as FrameLayout).addView(overlay, FrameLayout.LayoutParams(-1, -1))
         root = overlay
@@ -217,7 +215,6 @@ class DeckUi(private val act: MainActivity) {
         touchStore.save(next)
     }
 
-    // ─── Tab 1: Kontrol & Gamepad ────────────────────────────────────
     private fun renderControls(box: LinearLayout) {
         val tc = touchStore.load()
         val pm = padStore.load()
@@ -350,7 +347,6 @@ class DeckUi(private val act: MainActivity) {
         })
     }
 
-    // ─── Tab 2: Grafis, Driver GPU & Audio ───────────────────────────
     private fun renderGraphics(box: LinearLayout) {
         box.addView(sectionHeader(act.t("Grafis", "Graphics")))
 
@@ -368,7 +364,6 @@ class DeckUi(private val act: MainActivity) {
             return "$p% · ${w}×${h} · $tex"
         }
 
-        // 1. Resolusi (20% - 200%, auto HD texture >= 100%, smooth < 100%)
         box.addView(sliderRow(
             act.t("Resolusi", "Resolution"),
             resLabel(curRes),
@@ -384,7 +379,6 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.FILTER, if (p >= 100) 1 else 0)
         })
 
-        // 2. Rasio Aspek (Full, 4:3, 16:9, Wide)
         val aspectVals = listOf(0, 1333, 1778, 2389)
         val aspIdx = aspectVals.indexOfFirst { it == es.get(EngineSettings.ASPECT, 0) }.let { if (it >= 0) it else 0 }
         box.addView(choiceRow(
@@ -395,7 +389,6 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.ASPECT, aspectVals[idx])
         })
 
-        // 3. Frame (30, 60, 90, 120)
         val fpsVals = listOf(30, 60, 90, 120)
         val fpsIdx = fpsVals.indexOfFirst { it == es.get(EngineSettings.FPS_MODE, 60) }.let { if (it >= 0) it else 1 }
         box.addView(choiceRow(
@@ -406,7 +399,6 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.FPS_MODE, fpsVals[idx])
         })
 
-        // 4. Partikel Efek (Full, Off)
         val fxOff = es.get(EngineSettings.FX_OFF, 0)
         val fxIsOff = (fxOff and (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW)) != 0
         box.addView(choiceRow(
@@ -417,7 +409,6 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.FX_OFF, if (idx == 0) 0 else (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW))
         })
 
-        // 5. VSync (On, Off)
         val vsyncOn = es.get(EngineSettings.VSYNC, 0) == 1
         box.addView(choiceRow(
             "VSync",
@@ -427,7 +418,6 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.VSYNC, if (idx == 0) 1 else 0)
         })
 
-        // 6. Perf Overlay (Off, FPS, Full)
         val meterVal = es.get(EngineSettings.METER, 0)
         val meterIdx = when {
             meterVal <= 0 -> 0
@@ -443,7 +433,6 @@ class DeckUi(private val act: MainActivity) {
             es.set(EngineSettings.METER, meterTargets[idx])
         })
 
-        // 7. Renderer (Auto, Vulkan, GLES)
         box.addView(choiceRow(
             act.t("Renderer  Restart", "Renderer  Restart"),
             listOf("Auto", "Vulkan", "GLES"),
@@ -453,7 +442,6 @@ class DeckUi(private val act: MainActivity) {
             runCatching { Renderer.apply(es, paths) }
         })
 
-        // GPU Drivers (Turnip / custom Adreno drivers)
         box.addView(sectionHeader(act.t("Driver GPU Kustom", "Custom GPU Drivers")))
 
         val selectedDrv = runCatching { gpuDrivers.selected() }.getOrNull()
@@ -481,7 +469,6 @@ class DeckUi(private val act: MainActivity) {
             }
         }
 
-        // Audio & Extra
         box.addView(sectionHeader(act.t("Audio & Ekstra", "Audio & Extras")))
 
         val musicVol = es.get(EngineSettings.MUSIC, 100).coerceIn(0, 200)
@@ -572,7 +559,6 @@ class DeckUi(private val act: MainActivity) {
         })
     }
 
-    // ─── Tab 3: Online ───────────────────────────────────────────────
     private fun renderOnline(box: LinearLayout) {
         val onlineMods = runCatching { Online.modsOn(paths) }.getOrDefault(false)
         box.addView(infoCard(
@@ -670,7 +656,6 @@ class DeckUi(private val act: MainActivity) {
         })
     }
 
-    // ─── Tab 4: Texture & Mods ───────────────────────────────────────
     private fun renderTextures(box: LinearLayout) {
         box.addView(switchRow(
             act.t("Aktifkan Texture Pack", "Enable Texture Packs"),
@@ -871,7 +856,6 @@ class DeckUi(private val act: MainActivity) {
         }
     }
 
-    // ─── Reusable Liquid Glass Row Builders ──────────────────────────
     private fun sectionHeader(title: String): TextView = TextView(act).apply {
         text = title
         setTextColor(act.accent())

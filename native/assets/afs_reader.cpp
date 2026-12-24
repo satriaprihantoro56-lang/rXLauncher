@@ -23,7 +23,7 @@ namespace hl::assets
             });
             return s;
         }
-    } // namespace
+    }
 
     bool AfsReader::open(const DiscReader &disc, const ArchiveEntry &isoEntry)
     {
@@ -63,7 +63,6 @@ namespace hl::assets
             m_entries.push_back(AfsEntry{i, off, sz, {}});
         }
 
-        // Optional trailing filename directory pointer sits right after the entry table.
         if (8ull + tableBytes + 8ull <= isoEntry.size)
         {
             uint8_t dirPtr[8];
@@ -125,4 +124,4 @@ namespace hl::assets
             return -1;
         return disc.readFile(isoEntry, static_cast<uint64_t>(e.offset) + offset, dst, clamped);
     }
-} // namespace hl::assets
+}

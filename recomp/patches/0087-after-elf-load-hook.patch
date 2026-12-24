@@ -2,9 +2,9 @@
 +++ b/ps2xRuntime/include/ps2_runtime.h
 @@ -580,5 +580,7 @@
  extern PS2OverlayResolver g_ps2OverlayResolver;
- // Hidden Leaf: called at each vblank, on the EE's thread (the host's per-game code; may block to pause the game)
+ // NSUN5: called at each vblank, on the EE's thread (the host's per-game code; may block to pause the game)
  extern void (*g_hlVsyncHook)(PS2Runtime *runtime, uint64_t tick);
-+// Hidden Leaf: called at the end of loadELF (the EE interpreter, recomp/runtime/hl_interp.cpp)
++// NSUN5: called at the end of loadELF (the EE interpreter, recomp/runtime/hl_interp.cpp)
 +extern void (*g_hlAfterElfLoad)(PS2Runtime *runtime, const std::string &elfPath);
  
  #endif // PS2_RUNTIME_H
@@ -14,7 +14,7 @@
                                        elfCrc32Valid);
  
      RUNTIME_LOG("ELF file loaded successfully. Entry point: 0x" << std::hex << m_cpuContext.pc << std::dec);
-+    // Hidden Leaf: the EE interpreter (recomp/runtime/hl_interp.cpp) looks at the loaded program here
++    // NSUN5: the EE interpreter (recomp/runtime/hl_interp.cpp) looks at the loaded program here
 +    if (g_hlAfterElfLoad != nullptr)
 +    {
 +        g_hlAfterElfLoad(this, elfPath);

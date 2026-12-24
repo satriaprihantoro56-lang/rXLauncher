@@ -1,12 +1,12 @@
-# Hidden Leaf Online: o servidor das salas
+# NSUN5 Online: o servidor das salas
 
 Um Cloudflare Worker (`worker.js`) com um banco D1 (`schema.sql`) e um Durable Object de relay. Ele dá a cada sala um
 código de 6 dígitos, conta a cada jogador os endereços do outro e, quando os dois celulares não conseguem se falar
-direto, repassa os pacotes da partida pela própria sala (o relay, `HiddenLeafRelay`). A partida em si vai de celular
+direto, repassa os pacotes da partida pela própria sala (o relay, `Nsun5Relay`). A partida em si vai de celular
 para celular por UDP (`recomp/android/host/online/`); o servidor só entra no caminho quando precisa.
 
-Feito a partir do servidor do Tag Team Online do Dragon Rage (`port/tagnet-worker` lá), com salas de dois jogadores,
-o jogo `un5` e a versão de rede do Hidden Leaf.
+Feito a partir do servidor do Tag Team Online do NSUN5 (`port/tagnet-worker` lá), com salas de dois jogadores,
+o jogo `un5` e a versão de rede do NSUN5.
 
 ## O que você vai precisar
 
@@ -23,7 +23,7 @@ O `wrangler` é a ferramenta de linha de comando da Cloudflare. Não precisa ins
 
 1. Abra <https://dash.cloudflare.com/sign-up>, cadastre e-mail e senha e confirme o e-mail.
 2. No painel, abra **Workers & Pages** uma vez. A Cloudflare pede para escolher um subdomínio
-   `<algo>.workers.dev`: escolha um nome (por exemplo `hiddenleaf`). O endereço do servidor vai terminar nele.
+   `<algo>.workers.dev`: escolha um nome (por exemplo `nsun5`). O endereço do servidor vai terminar nele.
 
 ### 2. Entrar com o wrangler
 
@@ -38,7 +38,7 @@ Abre o navegador; clique em **Allow**. Para conferir: `npx wrangler whoami`.
 ### 3. Criar o banco D1
 
 ```
-npx wrangler d1 create hiddenleaf-online
+npx wrangler d1 create nsun5-online
 ```
 
 A saída mostra um `database_id` (um código longo). Copie o arquivo de configuração e cole esse código nele:
@@ -53,7 +53,7 @@ do git (`.gitignore`), porque é da sua conta.
 ### 4. Criar as tabelas
 
 ```
-npx wrangler d1 execute hiddenleaf-online --remote --file schema.sql
+npx wrangler d1 execute nsun5-online --remote --file schema.sql
 ```
 
 ### 5. Publicar
@@ -62,11 +62,11 @@ npx wrangler d1 execute hiddenleaf-online --remote --file schema.sql
 npx wrangler deploy
 ```
 
-No fim aparece o endereço, algo como `https://hiddenleaf-online.<seu-subdominio>.workers.dev`. Para conferir se está
+No fim aparece o endereço, algo como `https://nsun5-online.<seu-subdominio>.workers.dev`. Para conferir se está
 no ar:
 
 ```
-curl -s -X POST https://hiddenleaf-online.<seu-subdominio>.workers.dev/v1/hello -d '{"v":1,"game":"un5"}'
+curl -s -X POST https://nsun5-online.<seu-subdominio>.workers.dev/v1/hello -d '{"v":1,"game":"un5"}'
 ```
 
 A resposta tem `"ok":true` e o `colo` (o centro da Cloudflare que atendeu, por exemplo `GRU` em São Paulo).
@@ -77,7 +77,7 @@ No launcher: **Online > Servidor**, cole o endereço do passo 5 (com `https://`,
 **Testar conexão**. O teste mostra o tempo de resposta e a região. Os dois jogadores precisam usar o mesmo servidor.
 
 Para deixar esse endereço como padrão de todos, troque `DEFAULT_SERVER` em
-`android/app/src/main/java/com/dfdx047/hiddenleaf/data/Online.kt` e gere o app de novo.
+`android/app/src/main/java/com/dfdx047/nsun5/data/Online.kt` e gere o app de novo.
 
 ### 7. Opcional: chave TURN
 
@@ -106,7 +106,7 @@ versões diferentes nunca caem na mesma sala.
 
 ## Limites do plano gratuito
 
-Segundo o que o Dragon Rage anotou ao usar o mesmo tipo de servidor (confira na Cloudflare, os limites mudam):
+Segundo o que o NSUN5 anotou ao usar o mesmo tipo de servidor (confira na Cloudflare, os limites mudam):
 
 - O plano gratuito de Workers aceita **100.000 pedidos por dia**. Quem cria uma sala pergunta a cada 2 s enquanto
   espera: 10 minutos de espera são 300 pedidos. Quem entra faz poucos pedidos.

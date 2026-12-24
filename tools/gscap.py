@@ -28,12 +28,10 @@ R_FRAME1, R_FRAME2, R_ZBUF1, R_ZBUF2 = 0x4c, 0x4d, 0x4e, 0x4f
 R_BITBLT, R_TRXPOS, R_TRXREG, R_TRXDIR = 0x50, 0x51, 0x52, 0x53
 PRIMS = ['POINT', 'LINE', 'LSTRIP', 'TRI', 'TSTRIP', 'TFAN', 'SPRITE', '?']
 
-
 class St:
     def __init__(self):
         self.reg = {}
         self.prim = 0
-
 
 def frame_stats(pkts):
     st = St()
@@ -113,7 +111,6 @@ def frame_stats(pkts):
                 by_path[path] += nv
     return draws, seq, by_path, bytes_path, upload, uploads, tags
 
-
 for n, (v, pkts) in enumerate(vs):
     draws, seq, by_path, bytes_path, upload, uploads, tags = frame_stats(pkts)
     total = sum(e[0] for e in draws.values())
@@ -128,7 +125,6 @@ for n, (v, pkts) in enumerate(vs):
     for k, e in draws.items():
         fb[k[0]] += e[0]
     print('   per framebuffer:', {hex(a): b for a, b in fb.most_common(8)})
-    # timeline: runs by target texture
     t = []
     last = None
     for k, nv in seq:

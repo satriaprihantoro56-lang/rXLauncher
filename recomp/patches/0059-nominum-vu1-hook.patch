@@ -23,7 +23,7 @@ index f690f96..e0fe2ef 100644
      if (vifDump.on)
          hl_vifdump::vif1Begin(data, sizeBytes);
  
-+    // Hidden Leaf: NOMINUM_VU1=1, Nominum's VIF1 and VU1 instead of the code below (runtime/hl_nominum_vu1.h)
++    // NSUN5: NOMINUM_VU1=1, Nominum's VIF1 and VU1 instead of the code below (runtime/hl_nominum_vu1.h)
 +    if (hl_nvu1::g_transfer != nullptr)
 +    {
 +        static_assert(sizeof(VIFRegisters) == 23u * 4u, "Nominum's VIF1 takes the 23 words");
@@ -58,7 +58,7 @@ index 0000000..41c408f
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/hl_nominum_vu1.h
 @@ -0,0 +1,29 @@
-+// Hidden Leaf: NOMINUM_VU1=1, the VIF1 and the VU1 of Nominum Render (its core/vif1 with the recompiled VU1 blocks) in place
++// NSUN5: NOMINUM_VU1=1, the VIF1 and the VU1 of Nominum Render (its core/vif1 with the recompiled VU1 blocks) in place
 +// of this runtime's processVIF1Data and VU1Interpreter, on the same thread (the VuWorker on Android), in the same order.
 +// The runtime keeps its own copies of what the game sees (vif1_regs, the VU1 memories, what a DIRECT left owed, the PATH3
 +// mask): they go into Nominum's VIF1 before each transfer and come back after it. The host sets g_transfer (Android:

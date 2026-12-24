@@ -16,7 +16,7 @@ index ca1f00b..e3db551 100644
                              break;
                      }
  
-+                    // Hidden Leaf: HL_DMA_LOG=1 prints each chain walk (channel, tags, bytes, where it stopped)
++                    // NSUN5: HL_DMA_LOG=1 prints each chain walk (channel, tags, bytes, where it stopped)
 +                    static const bool s_dmaLog = std::getenv("HL_DMA_LOG") != nullptr;
 +                    if (s_dmaLog)
 +                    {
@@ -32,7 +32,7 @@ index ca1f00b..e3db551 100644
      if (!data || sizeBytes < 16)
          return;
  
-+    // Hidden Leaf: HL_GIF_LOG=N prints the first N packets (path, size, PATH3 mask, first GIFtag)
++    // NSUN5: HL_GIF_LOG=N prints the first N packets (path, size, PATH3 mask, first GIFtag)
 +    static const uint64_t s_gifLogLimit = []
 +    {
 +        const char *value = std::getenv("HL_GIF_LOG");
@@ -84,7 +84,7 @@ index 615af23..9f37aac 100644
          }
      }
  
-+    // Hidden Leaf: HL_FRAME_DUMP=N writes the presented frame every N vsyncs to hl_frames/ (PPM), with the source
++    // NSUN5: HL_FRAME_DUMP=N writes the presented frame every N vsyncs to hl_frames/ (PPM), with the source
 +    static const uint64_t s_frameDumpEvery = []
 +    {
 +        const char *value = std::getenv("HL_FRAME_DUMP");
@@ -175,7 +175,7 @@ index ab1233c..40543ec 100644
          uint8_t num = (cmd >> 16) & 0xFF;
          const bool irq = (cmd & 0x80000000u) != 0u;
  
-+        // Hidden Leaf: HL_VIF_LOG=N prints the first N VIF1 codes (offset in the transfer, code, opcode, num, imm)
++        // NSUN5: HL_VIF_LOG=N prints the first N VIF1 codes (offset in the transfer, code, opcode, num, imm)
 +        static const uint64_t s_vifLogLimit = []
 +        {
 +            const char *value = std::getenv("HL_VIF_LOG");

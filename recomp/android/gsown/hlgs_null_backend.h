@@ -1,6 +1,3 @@
-// hlgs: backend que não desenha: conta. `SurveyBackend` agrupa os vértices por estado de desenho no mesmo formato
-// `[survey]` de hl_survey.h, então tools/hl_fallback_report.py lê a saída; e é a medida da etapa A: tudo que o jogo
-// desenha (menu, HUD, campanha, luta), visto pelo front-end mandatório do backend próprio.
 #pragma once
 #include <cstdio>
 #include <vector>
@@ -14,8 +11,8 @@ namespace hlgs
     public:
         uint64_t draws = 0, prims = 0, verts = 0, uploadBytes = 0, uploadsDone = 0, downloads = 0, copies = 0, vsyncs = 0, texFlushes = 0;
         uint64_t perKind[4] = {};
-        std::FILE *out = nullptr;      // onde sai o [survey] (stderr se nulo)
-        uint32_t reportEvery = 250;    // vsyncs
+        std::FILE *out = nullptr;
+        uint32_t reportEvery = 250;
 
         void draw(const DrawCall &c) override
         {
@@ -44,4 +41,4 @@ namespace hlgs
     private:
         hl_survey::Survey m_survey;
     };
-} // namespace hlgs
+}

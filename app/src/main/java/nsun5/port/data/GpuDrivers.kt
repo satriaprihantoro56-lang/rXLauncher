@@ -7,14 +7,8 @@ import java.io.File
 import java.util.zip.ZipInputStream
 import org.json.JSONObject
 
-/** A Vulkan driver imported from a zip (the AdrenoTools package: meta.json and the driver's .so). */
 data class GpuDriver(val id: String, val name: String, val version: String, val library: String, val dir: File)
 
-/**
- * Custom GPU drivers for Adreno GPUs (Turnip, newer Qualcomm drivers), loaded by the engine's loader through
- * libadrenotools. They have to live in the app's private storage (a driver cannot be loaded from shared storage), in
- * files/drivers/<id>/; files/drivers/selected holds the chosen id (none: the system's driver).
- */
 class GpuDrivers(context: Context, private val resolver: ContentResolver) {
     private val root = File(context.filesDir, "drivers")
     private val selectedFile = File(root, "selected")
@@ -36,10 +30,10 @@ class GpuDrivers(context: Context, private val resolver: ContentResolver) {
         d.dir.deleteRecursively()
     }
 
-    /** Unpacks a driver zip; returns the driver, or null if the zip has no .so in it. */
+    
     fun import(uri: Uri): GpuDriver? = importFrom { resolver.openInputStream(uri) }
 
-    /** The same for a zip (or .adpkg, a zip by another name) already in a file: a downloaded one. */
+    
     fun importFile(file: File): GpuDriver? = importFrom { file.inputStream() }
 
     private fun importFrom(open: () -> java.io.InputStream?): GpuDriver? {

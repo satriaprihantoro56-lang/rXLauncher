@@ -49,7 +49,6 @@ namespace hlgs
             }
             const float fx = u * static_cast<float>(w);
             const float fy = v * static_cast<float>(h);
-            // Fast 1-tap nearest sampling for CPU SoftBackend (4x fewer memory reads + no bilerp overhead).
             (void)ti.bilinear;
             {
                 const int32_t ix = wrapCoord(static_cast<int32_t>(fx), w, ti.wms, ti.minu, ti.maxu);
@@ -122,7 +121,7 @@ namespace hlgs
             }
             return 1.0f;
         }
-    } // namespace
+    }
 
     SoftBackend::SoftBackend(int32_t defaultW, int32_t defaultH, size_t texCacheBytes)
         : m_defaultW(defaultW), m_defaultH(defaultH), m_tex(texCacheBytes)
@@ -268,9 +267,6 @@ namespace hlgs
     int32_t SoftBackend::displayActiveWidth(const SoftBuffer *fb) const
     {
         if (!fb) return 0;
-        // SLES-55605 renders some screens (e.g. language select) at 512px width inside a 640px buffer.
-        // Present 512px when all non-black drawn pixels stay within x <= 519; expand to full width (640px)
-        // automatically on screens that draw past 512px so nothing is ever clipped.
         if (fb->w > 512 && fb->maxDrawnX > 0 && fb->maxDrawnX <= 520)
             return 512;
         return fb->w;
@@ -302,9 +298,6 @@ namespace hlgs
             return;
         }
 
-        // SLES-55605 (PAL) sets FRAME.FBW=8 (512px) while drawing across 0..639.
-        // Never allocate a framebuffer narrower than m_defaultW (640), or clampScissor
-        // clips the right 128px (e.g. "Free Battle" / "Press START button to save").
         const int32_t fbW = std::max(m_defaultW, static_cast<int32_t>(p.frame.fbw));
         const int32_t fbH = m_defaultH;
         SoftBuffer &fb = getOrCreateBuffer(p.frame.fbp, fbW, fbH);
@@ -333,7 +326,6 @@ namespace hlgs
         expandVertices(call, p, m_verts);
         if (call.kind == DrawKind::Sprite)
         {
-            // expandVertices emits [v0, v1, v2, v1, v3, v2] per axis-aligned GS sprite.
             for (size_t i = 0; i + 5u < m_verts.size(); i += 6u)
             {
                 m_stats.triangles += 2u;
@@ -368,7 +360,6 @@ namespace hlgs
     {
         const size_t idx = static_cast<size_t>(y) * fb.w + x;
         const bool alphaTestOn = p.drawState.alphaTest.enable;
-        // Early-Z reject BEFORE texture sampling & fog when alpha test is off.
         if (!alphaTestOn)
         {
             if (!testDepth(zval, zb.z[idx], p.drawState.depth.test))
@@ -510,7 +501,6 @@ namespace hlgs
         const bool zAlways = p.drawState.depth.test == hl::gfx::CompareOp::Always;
         const bool zWrite = p.drawState.depth.write;
 
-        // Fast path 1: opaque untextured solid rectangle (clears / UI boxes)
         if (!p.key.tme && noFog && noAlphaTest && noBlend && zAlways && allMask && !p.fba)
         {
             const uint8_t cr = clampU8(v3.r);
@@ -544,7 +534,6 @@ namespace hlgs
         const bool simpleWrap = (p.tex.wms == WrapMode::Repeat || p.tex.wms == WrapMode::Clamp) &&
                                 (p.tex.wmt == WrapMode::Repeat || p.tex.wmt == WrapMode::Clamp);
 
-        // Fast path 2: FST textured Decal/Modulate sprite (covers most menus, HUD, splash, 2D layers)
         if (p.key.tme && srcRgba && p.key.fst && noFog && noAlphaTest && noBlend && zAlways && allMask &&
             !p.fba && isPow2 && simpleWrap &&
             (p.key.tfx == TexFunc::Decal || p.key.tfx == TexFunc::Modulate))
@@ -613,7 +602,6 @@ namespace hlgs
             return;
         }
 
-        // General sprite fallback (handles blend, alpha test, fog, Highlight, STQ)
         if ((maxX + 1) > fb.maxDrawnX)
             fb.maxDrawnX = maxX + 1;
         const float du = (u1 - u0) / spanX;
@@ -654,7 +642,6 @@ namespace hlgs
         if ((maxX + 1) > fb.maxDrawnX)
             fb.maxDrawnX = maxX + 1;
 
-        // Incremental half-space edge stepping (avoids 8 muls + 6 subs per pixel in inner loop).
         const float startX = static_cast<float>(minX) + 0.5f;
         const float startY = static_cast<float>(minY) + 0.5f;
         const float dx0 = (v1.y - v2.y) * invArea;
@@ -753,4 +740,4 @@ namespace hlgs
         const uint32_t zval = static_cast<uint32_t>(std::clamp<double>(v.z, 0.0, 4294967295.0));
         shadePixel(x, y, zval, v.r, v.g, v.b, v.a, v.s * invQ, v.t * invQ, v.fog, p, fb, zb, tex, rtTex);
     }
-} // namespace hlgs
+}

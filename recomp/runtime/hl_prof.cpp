@@ -1,8 +1,3 @@
-// Hidden Leaf: a sampling profiler inside the runtime (HL_PROF=1), for the PC (where gdb cannot attach: ptrace_scope 1, no
-// perf) and for the devices. A CPU-time timer (ITIMER_PROF, HL_PROF_US microseconds, default 1000) interrupts whichever
-// thread is running; the handler keeps the interrupted instruction address and the thread id. hlProfDump() (at exit, and
-// by the bench before its _Exit) writes hl_prof.txt: "module offset tid count" per sampled address, for
-// tools/hlprof.py (addr2line on the module) to turn into functions. HL_PROF_EVERY=<s> also writes it while running.
 #if defined(__linux__) || defined(__ANDROID__)
 #include <atomic>
 #include <csignal>
@@ -31,9 +26,9 @@ namespace hl_prof_detail
 
 namespace hl_prof_detail
 {
-    constexpr uint32_t kMax = 1u << 22; // samples kept (4M: over an hour at 1 kHz)
+    constexpr uint32_t kMax = 1u << 22;
     uintptr_t *g_pc = nullptr;
-    uintptr_t *g_lr = nullptr; // (the link register on arm64: the caller of a leaf function, for hlprof.py --callers)
+    uintptr_t *g_lr = nullptr;
     int32_t *g_tid = nullptr;
     std::atomic<uint32_t> g_count{0};
     std::atomic<bool> g_dumped{false};
@@ -80,7 +75,6 @@ namespace hl_prof_detail
             t.it_value = t.it_interval;
             setitimer(ITIMER_PROF, &t, nullptr);
             std::atexit(&hlProfDump);
-            // HL_PROF_EVERY=<seconds>: also written while running (the devices: the app is killed, atexit never runs)
             if (const char *every = std::getenv("HL_PROF_EVERY"))
             {
                 const int seconds = std::atoi(every);
@@ -103,7 +97,6 @@ namespace hl_prof_detail
     } profInstall;
 }
 
-// The Android host sets the variables of hl_env.txt after the libraries are loaded: it calls this then.
 void hlProfStart() { hl_prof_detail::start(); }
 
 void hlProfDump()
@@ -144,7 +137,6 @@ void hl_prof_detail::write(bool final)
     }
     std::fclose(f);
 #if defined(__aarch64__)
-    // <path>.lr: "pcmodule pcoffset lrmodule lroffset tid count", who called the sampled function
     {
         const auto where = [](uintptr_t a, const char *&module, uintptr_t &offset) {
             Dl_info info{};

@@ -30,4 +30,4 @@ namespace hl::io
 
     std::unique_ptr<FileSystem> makePosixFileSystem();
     std::unique_ptr<MemoryCard> makeDirMemoryCard();
-} // namespace hl::io
+}

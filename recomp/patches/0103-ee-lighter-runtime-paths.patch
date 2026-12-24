@@ -1,7 +1,7 @@
 --- a/ps2xRuntime/include/runtime/hl_vu_worker.h
 +++ b/ps2xRuntime/include/runtime/hl_vu_worker.h
 @@ -2,12 +2,31 @@
- // Hidden Leaf (Android): the VIF1 and GIF channels on their own thread (src/lib/hl_vu_worker.cpp).
+ // NSUN5 (Android): the VIF1 and GIF channels on their own thread (src/lib/hl_vu_worker.cpp).
  #include <cstdint>
  #include <functional>
 +#include <new>
@@ -115,7 +115,7 @@
 +    hl_vuworker::Bytes m_chainSpare;
      std::mutex m_completedDmacMutex;
      std::vector<uint32_t> m_completedDmacCauses;
-+    std::atomic<bool> m_completedDmacAny{false}; // (Hidden Leaf: m_completedDmacCauses not empty, read without the lock)
++    std::atomic<bool> m_completedDmacAny{false}; // (NSUN5: m_completedDmacCauses not empty, read without the lock)
  
      struct CodeRegion
      {
@@ -135,7 +135,7 @@
          // Allocate main RAM
 -        m_rdram = new uint8_t[ramSize];
 -        std::memset(m_rdram, 0, ramSize);
-+        // Hidden Leaf: 64 bytes past the end, so the generated code's aligned accesses need no test for the wrap at 32 MB
++        // NSUN5: 64 bytes past the end, so the generated code's aligned accesses need no test for the wrap at 32 MB
 +        // (ps2_runtime_macros.h, Ps2FastRead/Write); an unaligned one across the end lands there instead of wrapping
 +        m_rdram = new uint8_t[ramSize + 64u];
 +        std::memset(m_rdram, 0, ramSize + 64u);
@@ -152,7 +152,7 @@
 -                    std::vector<uint8_t> chainBuf = std::move(m_chainSpare); // (kept: a new one per chain was mmap and page faults)
 +                    hl_vuworker::Bytes chainBuf = std::move(m_chainSpare); // (kept: a new one per chain was mmap and page faults)
  #endif
-                     // Hidden Leaf: filled with memcpy past a count of its own, its size kept between chains (no zeroing; the
+                     // NSUN5: filled with memcpy past a count of its own, its size kept between chains (no zeroing; the
                      // byte-wise vector insert of a 2-4 MB fight chain was a third of the game thread on the Mi A3, 2026-11-12)
 @@ -1756,11 +1759,11 @@
  #if defined(PS2X_HEADLESS_HOST)
@@ -163,8 +163,8 @@
      {
          if (!p.chainData.empty())
              return std::move(p.chainData);
--        std::vector<uint8_t> copy = hl_vuworker::takeBuffer(); // (Hidden Leaf: the worker's spare, not a new one each)
-+        hl_vuworker::Bytes copy = hl_vuworker::takeBuffer(); // (Hidden Leaf: the worker's spare, not a new one each)
+-        std::vector<uint8_t> copy = hl_vuworker::takeBuffer(); // (NSUN5: the worker's spare, not a new one each)
++        hl_vuworker::Bytes copy = hl_vuworker::takeBuffer(); // (NSUN5: the worker's spare, not a new one each)
          copy.clear();
          if (p.qwc == 0u)
              return copy;
@@ -213,7 +213,7 @@
  
  std::vector<uint32_t> PS2Memory::consumeCompletedDmacCauses()
  {
-+    // Hidden Leaf: Store32 asks after every write; nearly always there is nothing, and the lock was 2% of the game thread
++    // NSUN5: Store32 asks after every write; nearly always there is nothing, and the lock was 2% of the game thread
 +    if (!m_completedDmacAny.load(std::memory_order_acquire))
 +        return {};
      std::lock_guard<std::mutex> lock(m_completedDmacMutex);
@@ -230,7 +230,7 @@
  }
  
 -inline bool ps2_vany_exp255(__m128 r)
-+// Hidden Leaf: a lane of a compare's result is set. On arm64 one UMAXV: the NEON shim's _mm_movemask_epi8 is ten
++// NSUN5: a lane of a compare's result is set. On arm64 one UMAXV: the NEON shim's _mm_movemask_epi8 is ten
 +// instructions, and the VU0 macro ADD/MUL ran it once or twice each (13000 of them in the game's code, 2026-11-12)
 +inline bool ps2_vany(__m128i m)
 +{
@@ -268,7 +268,7 @@
  // Fast path: Direct RDRAM access (masked).
  // Slow path: Full runtime->Load/Store
  
-+// Hidden Leaf: always, since the guest RAM has 64 bytes past its 32 MB (PS2Memory::initialize). An aligned access never
++// NSUN5: always, since the guest RAM has 64 bytes past its 32 MB (PS2Memory::initialize). An aligned access never
 +// crosses the end; an unaligned one across it (no game does that) lands in those bytes instead of wrapping to address 0.
 +// The test was a compare and a branch on every load and store of the generated code (2026-11-12).
  static inline bool Ps2FastRangeIsContiguous(uint32_t offset, uint32_t bytes)
@@ -308,7 +308,7 @@
  void EeScheduler::processPendingEvents()
  {
      assertExecutor();
-+    // Hidden Leaf: nothing to do (no timer interrupt; no event, since a posted one sets m_checkpointPending under the lock
++    // NSUN5: nothing to do (no timer interrupt; no event, since a posted one sets m_checkpointPending under the lock
 +    // and only the end of this function clears it, under the lock, with m_events empty; no deadline reached): the same as
 +    // the way below, without its three locks (1-2% of the game thread on the RG Cube, 2026-11-12)
 +    if (m_pendingEeTimerInterrupts == 0u && !m_checkpointPending.load(std::memory_order_acquire))
@@ -329,7 +329,7 @@
      constexpr uint32_t EXCEPTION_VECTOR_TLB_REFILL = 0x80000000u;
      constexpr uint32_t EXCEPTION_VECTOR_BOOT = 0xBFC00200u;
  
-+    // Hidden Leaf: one ring for the whole program, not one per thread: thread_local in a library loaded with dlopen goes
++    // NSUN5: one ring for the whole program, not one per thread: thread_local in a library loaded with dlopen goes
 +    // through the dynamic TLS resolver on every guest call (0.5% of the game thread by itself on the RG Cube, 2026-11-12).
 +    // Nearly all of it comes from the EE's thread; a write from another one at the same time can only lose an entry.
      struct DispatchHistory

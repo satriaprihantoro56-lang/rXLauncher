@@ -5,7 +5,7 @@
  
      // TLB handling
 -    uint32_t translateAddress(uint32_t virtualAddress);
-+    // Hidden Leaf: below 0x20000000 (RAM, the I/O registers, the DMA tags' addresses) an address is its own physical one
++    // NSUN5: below 0x20000000 (RAM, the I/O registers, the DMA tags' addresses) an address is its own physical one
 +    // (not the scratchpad, not the uncached mirror, not KSEG): answered in line; the rest goes out of line as before. The
 +    // call to it, and to isScratchpad inside it, was 4% of the EE's thread in the Ougi on the Mi A3.
 +    uint32_t translateAddress(uint32_t virtualAddress)
@@ -21,7 +21,7 @@
      void markVU0CodeModified() { m_vu0CodeGeneration.fetch_add(1, std::memory_order_relaxed); }
      void markVU1CodeModified() { m_vu1CodeGeneration.fetch_add(1, std::memory_order_relaxed); }
 -    bool isScratchpad(uint32_t address) const;
-+    bool isScratchpad(uint32_t address) const { return ps2IsScratchpadAddress(address); } // (Hidden Leaf: in line)
++    bool isScratchpad(uint32_t address) const { return ps2IsScratchpadAddress(address); } // (NSUN5: in line)
      uint8_t *mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t &offset, uint32_t &limit);
      const uint8_t *mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t &offset, uint32_t &limit) const;
      struct EeTimer

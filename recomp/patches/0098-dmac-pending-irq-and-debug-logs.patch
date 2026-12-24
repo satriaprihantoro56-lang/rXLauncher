@@ -6,7 +6,7 @@
          {
 +            const bool wasOff = (mask & (1u << cause)) == 0u;
              mask |= 1u << cause;
-+            // Hidden Leaf: a DMAC channel that ended while its cause was disabled interrupts when it is enabled, as on the
++            // NSUN5: a DMAC channel that ended while its cause was disabled interrupts when it is enabled, as on the
 +            // PS2 (the channel's bit stays set in D_STAT until the game clears it). UN5 starts its VIF1 packet chain and
 +            // only then calls EnableDmac(1); when the end was dispatched in between, the handler never ran and the frame
 +            // loop waited for it forever (Neji's Ougi, 2026-11-12).
@@ -43,7 +43,7 @@
      int m_dmacTailOrder = 1000;
      uint32_t m_enabledIntcMask = 0xFFFFFFFFu;
      uint32_t m_enabledDmacMask = 0xFFFFFFFFu;
-+    uint32_t m_pendingDmacMask = 0u; // (Hidden Leaf: DMAC ends that came while their cause was disabled)
++    uint32_t m_pendingDmacMask = 0u; // (NSUN5: DMAC ends that came while their cause was disabled)
      int m_currentThreadId = 0;
      bool m_rescheduleRequested = false;
      bool m_timeSliceExpired = false;
@@ -53,7 +53,7 @@
  
              uint32_t count = 0;
              constexpr uint32_t kTimeout = 0x1000000;
-+            // Hidden Leaf: which channel stays busy when the wait gives up (Neji's Ougi on the GS path, 2026-11-12)
++            // NSUN5: which channel stays busy when the wait gives up (Neji's Ougi on the GS path, 2026-11-12)
 +            struct TimeoutLog
 +            {
 +                ~TimeoutLog()
@@ -108,7 +108,7 @@
  
  uint32_t PS2Memory::readIORegister(uint32_t address)
  {
-+    // Hidden Leaf: HL_IOREAD_LOG=1, the I/O registers read most, every 4M reads (a guest loop that polls one: Neji's Ougi
++    // NSUN5: HL_IOREAD_LOG=1, the I/O registers read most, every 4M reads (a guest loop that polls one: Neji's Ougi
 +    // on 2026-11-12, EE at 90 ms a vsync)
 +    {
 +        static const bool s_ioLog = std::getenv("HL_IOREAD_LOG") != nullptr;

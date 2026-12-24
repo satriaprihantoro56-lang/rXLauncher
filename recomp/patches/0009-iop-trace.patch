@@ -17,7 +17,7 @@ index 54679f4..92bb668 100644
              if (checkInterrupt(cpu))
                  return true;
  
-+            // Hidden Leaf: HL_IOP_TRACE=pc[,pc...] (hex) prints the registers each time the IOP gets to one of them
++            // NSUN5: HL_IOP_TRACE=pc[,pc...] (hex) prints the registers each time the IOP gets to one of them
 +            static const std::vector<uint32_t> s_tracePcs = []
 +            {
 +                std::vector<uint32_t> pcs;

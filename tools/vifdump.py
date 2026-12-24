@@ -15,7 +15,6 @@ VIF_NAMES = {0x00: 'NOP', 0x01: 'STCYCL', 0x02: 'OFFSET', 0x03: 'BASE', 0x04: 'I
              0x10: 'FLUSHE', 0x11: 'FLUSH', 0x13: 'FLUSHA', 0x14: 'MSCAL', 0x15: 'MSCALF', 0x17: 'MSCNT', 0x20: 'STMASK', 0x30: 'STROW',
              0x31: 'STCOL', 0x4A: 'MPG', 0x50: 'DIRECT', 0x51: 'DIRECTHL'}
 
-
 def open_bytes(base, ext):
     for p in (base + ext, base + ext + '.zst'):
         if os.path.exists(p):
@@ -23,7 +22,6 @@ def open_bytes(base, ext):
                 return subprocess.run(['zstd', '-dc', p], check=True, capture_output=True).stdout
             return open(p, 'rb').read()
     raise SystemExit(f'no {base}{ext}[.zst]')
-
 
 def records(buf):
     magic, ver, hsize, scene, dev, tick, frames, _ = HDR.unpack_from(buf, 0)
@@ -40,7 +38,6 @@ def records(buf):
     head['trailing'] = len(buf) - pos
     return head, out
 
-
 def vif_codes(data, stats, mpgs):
     """Walks one VIF1 transfer's codes (enough to count them and find MPG uploads; DIRECT owed from an earlier transfer is not followed)."""
     pos, n = 0, len(data)
@@ -53,7 +50,6 @@ def vif_codes(data, stats, mpgs):
             nn = num or 256
             bits = (32 >> vl) * (vn + 1)
             stats['UNPACK'] += 1
-            # (the length with CYCLE's WL < CL is the count of written vectors; num counts them, so this is the usual case)
             pos += ((bits * nn + 31) // 32) * 4
             continue
         name = VIF_NAMES.get(op, f'0x{op:02x}')
@@ -68,7 +64,6 @@ def vif_codes(data, stats, mpgs):
             pos += size
         elif op in (0x50, 0x51):
             pos += (imm or 65536) * 16
-
 
 def info(base):
     vb, gb = open_bytes(base, '.vif'), open_bytes(base, '.gif')
@@ -128,7 +123,6 @@ def info(base):
           f'; {priv} privileged writes; {gvs} vsyncs')
     print('   ' + ('ok' if ok else 'PROBLEMS'))
     return ok
-
 
 if __name__ == '__main__':
     if len(sys.argv) < 3 or sys.argv[1] != 'info':

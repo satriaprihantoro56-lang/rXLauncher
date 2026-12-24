@@ -9,10 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/**
- * Phase 8 online features: Ranked by points (Elo/RP + Ninja tiers), Global Top 100 Leaderboard (cached 60s),
- * Custom Lobbies (2–8 players, King-of-the-Hill queue), and Spectator mode.
- */
 object OnlineAdvanced {
 
     data class CharMastery(val xp: Int, val lvl: Int, val matches: Int)
@@ -81,7 +77,7 @@ object OnlineAdvanced {
         val members: List<LobbyMember>,
     )
 
-    /** Stable local cryptographic identity for Ranked (cannot be spoofed without [secret]). */
+    
     fun identity(context: Context): Pair<String, String> {
         val p = context.getSharedPreferences("online_ranked", Context.MODE_PRIVATE)
         var id = p.getString("player_id", null)
@@ -111,7 +107,7 @@ object OnlineAdvanced {
         context.getSharedPreferences("online_ranked", Context.MODE_PRIVATE).edit().putBoolean("profile_public", isPublic).apply()
     }
 
-    /** Encodes custom_avatar.png into a compact 96x96 JPEG base64 thumbnail (<= 20KB) for public profile sharing. */
+    
     fun encodeCustomAvatarBase64(context: Context): String {
         val f = customAvatarFile(context)
         if (!f.exists() || f.length() < 512L) return ""
@@ -135,7 +131,7 @@ object OnlineAdvanced {
         }.getOrNull()
     }
 
-    /** Maps UN5 internal character ID (fighter+0x68) to a stable slug; unknown/mod IDs map to "char_<id>". */
+    
     fun charKeyForGameId(gameCharId: Int): String = when (gameCharId) {
         1 -> "naruto"
         2 -> "sasuke"
@@ -157,7 +153,7 @@ object OnlineAdvanced {
         return parseMasteryJson(runCatching { JSONObject(raw) }.getOrNull())
     }
 
-    /** Records a fight played with [charKey] locally (per-character XP & level) and marks [charKey] as the active character. */
+    
     fun recordLocalCharFight(context: Context, charKey: String, xpGain: Int = 60): CharMastery {
         val p = context.getSharedPreferences("online_ranked", Context.MODE_PRIVATE)
         val map = localMastery(context).toMutableMap()
@@ -314,7 +310,7 @@ object OnlineAdvanced {
         }
     }
 
-    /** Curated public anime/fan-art portrait URLs for Naruto characters (cached locally in <root>/portraits/bank_<id>.png). */
+    
     val CHARACTER_ART_URLS: Map<String, String> = mapOf(
         "naruto" to "https://cdn.myanimelist.net/images/characters/2/284121.jpg",
         "sasuke" to "https://cdn.myanimelist.net/images/characters/9/131317.jpg",
@@ -344,7 +340,7 @@ object OnlineAdvanced {
     fun hasCustomAvatar(context: Context): Boolean =
         customAvatarFile(context).let { it.exists() && it.length() > 512L }
 
-    /** Imports any user-chosen gallery image, center-crops to square, scales to 192x192 PNG, and saves as custom_avatar.png. */
+    
     fun saveCustomAvatarFromUri(context: Context, uri: android.net.Uri): Boolean = runCatching {
         val raw = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return false
         val side = minOf(raw.width, raw.height)
@@ -365,7 +361,7 @@ object OnlineAdvanced {
         runCatching { customAvatarFile(context).delete() }
     }
 
-    /** Downloads and caches a character's portrait from the art bank into <root>/portraits/bank_<id>.png. */
+    
     suspend fun fetchCharacterArt(context: Context, charId: String): java.io.File? = withContext(Dispatchers.IO) {
         val key = charId.lowercase()
         val url = CHARACTER_ART_URLS[key] ?: return@withContext null

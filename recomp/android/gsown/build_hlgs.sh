@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Build script terpadu untuk libhlgs.so (Android arm64-v8a).
-# Pemakaian:
-#   # Mode Rumble Racing (default, memakai DiligentCore Vulkan dari build/rr-engine):
-#   ANDROID_NDK_HOME=/path/to/ndk bash recomp/android/gsown/build_hlgs.sh
-#   # Mode standalone Vulkan (tanpa rr-engine):
-#   MODE=standalone ANDROID_NDK_HOME=/path/to/ndk bash recomp/android/gsown/build_hlgs.sh
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

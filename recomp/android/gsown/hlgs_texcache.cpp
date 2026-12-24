@@ -34,7 +34,7 @@ namespace hlgs
             v |= (static_cast<uint64_t>(t.rrh) & 0xFFFull) << 32;
             return v;
         }
-    } // namespace
+    }
 
     TextureCache::TextureCache(size_t maxBytes) : m_maxBytes(maxBytes) {}
 
@@ -52,7 +52,6 @@ namespace hlgs
 
     void TextureCache::endUpload()
     {
-        // Upload yang belum lengkap ditolak oleh getOrDecode.
     }
 
     void TextureCache::localToLocal(const Transfer &t)
@@ -63,12 +62,10 @@ namespace hlgs
 
     void TextureCache::flush()
     {
-        // TEXFLUSH only empties the GS's page buffer. Cache entries are keyed by content, so nothing goes stale here.
     }
 
     void TextureCache::markRenderTarget(uint32_t fbp)
     {
-        // Satu halaman FRAME (FBP) = 32 blok TEX0 (TBP).
         m_rtPages.insert(fbp * 32u);
     }
 
@@ -79,7 +76,6 @@ namespace hlgs
 
     uint64_t TextureCache::makeKey(uint64_t tex0, const hl::gfx::Texa &texa)
     {
-        // Abaikan bit TFx (35..36) dan TCC (34) agar tekstur yang sama dengan fungsi blend berbeda berbagi entri cache.
         constexpr uint64_t kIgnoreMask = (0x7ull << 34);
         uint64_t h = tex0 & ~kIgnoreMask;
         h ^= (static_cast<uint64_t>(texa.ta0) | (static_cast<uint64_t>(texa.ta1) << 8) |
@@ -104,8 +100,6 @@ namespace hlgs
 
     const CachedTexture *TextureCache::getOrDecode(uint64_t tex0, const hl::gfx::Texa &texa, hl::gfx::TexResult *status)
     {
-        // Kunci = TEX0 + TEXA + isi upload (tekstur dan CLUT): isi sama tidak di-decode ulang, palet yang
-        // bergantian dalam satu frame mendapat entri sendiri-sendiri.
         uint64_t key = makeKey(tex0, texa);
         const uint32_t psm = (tex0 >> 20) & 63u;
         const int cls = hl::gfx::UploadTracker::psmClass(psm);
@@ -170,4 +164,4 @@ namespace hlgs
         auto checkIt = m_entries.find(key);
         return checkIt != m_entries.end() ? &checkIt->second.tex : nullptr;
     }
-} // namespace hlgs
+}

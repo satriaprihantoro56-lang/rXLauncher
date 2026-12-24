@@ -6,7 +6,7 @@ diff --git a/ps2xRuntime/include/runtime/ee_scheduler.h b/ps2xRuntime/include/ru
      void requestStop();
      void postEvent(EeEvent event);
 -    [[nodiscard]] bool checkpointDue(uint32_t cycles = kGeneratedCheckpointCycles) noexcept;
-+    // Hidden Leaf: the common case here, in line (it runs at every guest call and every backward branch): the cycles
++    // NSUN5: the common case here, in line (it runs at every guest call and every backward branch): the cycles
 +    // counted, and false when nothing is due. When something may be due, checkpointDueSlow() decides as before, in the
 +    // same order (stop, DI/EI mask, pending event, deadline, time slice). A checkpoint that is not pending, before the
 +    // deadline and inside the slice answered false in the old order too, masked or not, with nothing changed.
@@ -26,11 +26,11 @@ diff --git a/ps2xRuntime/include/runtime/ee_scheduler.h b/ps2xRuntime/include/ru
 +        }
 +        return checkpointDueSlow();
 +    }
-     // Hidden Leaf: false on a host thread other than the one running the EE (once it started)
-     // Hidden Leaf: true from the moment a checkpoint is due until the dispatcher starts the next native run, while the
+     // NSUN5: false on a host thread other than the one running the EE (once it started)
+     // NSUN5: true from the moment a checkpoint is due until the dispatcher starts the next native run, while the
      // generated code unwinds to it. dispatchGuestBranch then answers false whatever the pc says (see there).
 @@ -286,7 +305,17 @@
-     // Hidden Leaf: a dispatch checkpoint (the call from sourcePc to targetPc suspended), in the current thread's ring
+     // NSUN5: a dispatch checkpoint (the call from sourcePc to targetPc suspended), in the current thread's ring
      void hlNoteCheckpoint(uint32_t sourcePc, uint32_t targetPc) noexcept;
      [[nodiscard]] bool onExecutorThread() const noexcept { return m_executorThread == std::thread::id{} || m_executorThread == std::this_thread::get_id(); }
 -    void accountCycles(uint32_t cycles) noexcept;
@@ -52,7 +52,7 @@ diff --git a/ps2xRuntime/include/runtime/ee_scheduler.h b/ps2xRuntime/include/ru
      template <typename F>
      void guarded(F &&body);
      bool m_hlSuspending = false;
-+    // Hidden Leaf: the EE cycles not yet taken to the timers and the IOP, and how many go in one trip (HL_IOP_BATCH,
++    // NSUN5: the EE cycles not yet taken to the timers and the IOP, and how many go in one trip (HL_IOP_BATCH,
 +    // read at reset; 4096 by default, see accountCycles)
 +    uint64_t m_hlCyclesToAdvance = 0u;
 +    uint64_t m_hlIopBatch = 4096u;
@@ -101,7 +101,7 @@ diff --git a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp b/ps2xRuntime/src/lib/Ke
  
 -void EeScheduler::accountCycles(uint32_t cycles) noexcept
 +// (the timers and the IOP in small batches, and the calls were most of the cost)
-+// Hidden Leaf: 4096 EE cycles (12 us of the PS2) per trip to the IOP, not 1024: each trip costs the IOP's slice
++// NSUN5: 4096 EE cycles (12 us of the PS2) per trip to the IOP, not 1024: each trip costs the IOP's slice
 +// setup, the SPU2's catch-up and the meter's switches. The game's state stays PCSX2's in the bench's fights; on the Mi
 +// A3 the fights run 1-3 fps faster. 8192 changed how the route's fight went: not used. HL_IOP_BATCH=<cycles> sets it.
 +void EeScheduler::advanceBatchedCycles() noexcept
@@ -110,7 +110,7 @@ diff --git a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp b/ps2xRuntime/src/lib/Ke
 -    m_eeCycle += elapsed;
 -    // (the timers and the IOP in small batches, and the calls were most of the cost)
 -    static uint64_t s_cyclesToAdvance = 0u; // (only the game thread comes here)
--    // Hidden Leaf: 4096 EE cycles (12 us of the PS2) per trip to the IOP, not 1024: each trip costs the IOP's slice
+-    // NSUN5: 4096 EE cycles (12 us of the PS2) per trip to the IOP, not 1024: each trip costs the IOP's slice
 -    // setup, the SPU2's catch-up and the meter's switches. The game's state stays PCSX2's in the bench's fights; on the Mi
 -    // A3 the fights run 1-3 fps faster. 8192 changed how the route's fight went: not used. HL_IOP_BATCH=<cycles> sets it.
 -    static const uint64_t s_batch = []
@@ -144,7 +144,7 @@ diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runti
      }
  
 -    if (!hasFunction(targetPc))
-+    // Hidden Leaf: one lookup (the table, then the overlays) instead of hasFunction() and then lookupFunction(), which
++    // NSUN5: one lookup (the table, then the overlays) instead of hasFunction() and then lookupFunction(), which
 +    // looked the same address up twice on every guest call
 +    RecompiledFunction targetFn = nullptr;
 +    {

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The on-screen controller and the launcher's Controls page (touch/, ui/screens/ControlsScreen.kt, ControlsGuide.kt) -->
 <resources>
     <string name="tc_subtitle">The on-screen controller: what each button does, its look, Pro Touch and macros</string>
     <string name="tc_scenes_text">The on-screen controller uses the fight layout on every screen. Below, what each button does.</string>
@@ -36,7 +35,7 @@
     <string name="tc_g_sp_down_t">Special 2 (↓ ↓ ○)</string>
     <string name="tc_g_sp_down">The same, with ↓, ↓, ○.</string>
     <string name="tc_g_awaken_t">Awakening (R3)</string>
-    <string name="tc_g_awaken">Hidden by default: R3 has not been seen doing anything in UN5\'s fights yet. To try it, show it in the layout editor.</string>
+    <string name="tc_g_awaken">Hidden by default: R3 has not been seen doing anything in NSUN5\'s fights yet. To try it, show it in the layout editor.</string>
     <string name="tc_g_start_t">START</string>
     <string name="tc_g_start">Pauses the fight (the game\'s pause menu).</string>
     <string name="tc_g_menu_t">NSUN5 menu</string>

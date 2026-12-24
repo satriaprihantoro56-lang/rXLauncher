@@ -78,8 +78,6 @@ namespace hl::gfx
 
         Upload &u = *m_current;
         const uint32_t bpp = bitsPerPixel(m_stripPsm);
-        // Only composite genuine multi-tile/strip direct-color uploads (e.g. FMV 16x16 macroblocks or 128x256 strips into dbw >= 256).
-        // NEVER widen or composite CLUT uploads (<= 4px tall, or small <= 16px uploads with dbw < 256 such as 16x16 CT32 palettes).
         const bool isTileOffset = (m_stripDsax != 0u || m_stripDsay != 0u);
         const bool isClutSized = !isTileOffset &&
                                  ((m_stripH <= 4u) ||
@@ -112,8 +110,6 @@ namespace hl::gfx
             const uint32_t reqW = std::max(m_stripDsax + m_stripW, (m_stripDbw > 0u ? m_stripDbw : m_stripW));
             const uint32_t reqH = m_stripDsay + m_stripH;
             const bool sameCanvas = u.complete && u.psm == m_stripPsm && u.w > 0u && u.h > 0u;
-            // Pre-grow FMV canvas height in 256px chunks (min 512 when tiling vertically) to avoid
-            // reallocating and memcpying the whole buffer on every 16x16 macroblock strip.
             const uint32_t paddedReqH = (isTileOffset && m_stripH <= 32u && reqH > 16u)
                 ? std::max<uint32_t>(512u, ((reqH + 255u) / 256u) * 256u)
                 : reqH;
@@ -158,7 +154,7 @@ namespace hl::gfx
                     }
                 }
                 u.bitbltbuf = m_stripBb;
-                u.trxpos = 0; // Canvas is now normalized to origin (0,0)
+                u.trxpos = 0;
                 u.trxreg = static_cast<uint64_t>(newW) | (static_cast<uint64_t>(newH) << 32);
                 u.w = newW;
                 u.h = newH;
@@ -170,7 +166,6 @@ namespace hl::gfx
         }
         else
         {
-            // Fast path: full texture upload replacing previous slot contents directly.
             u.bitbltbuf = m_stripBb;
             u.trxpos = m_stripTrxpos;
             u.trxreg = m_stripTrxreg;
@@ -183,8 +178,6 @@ namespace hl::gfx
             u.complete = true;
         }
 
-        // Fast hash: incremental for small 16x16 tiled FMV strips so we never re-hash the entire
-        // canvas dozens of times per frame (major CPU reduction during FMV audio playback).
         if (u.tiled && isTileOffset && m_stripW <= 32u && m_stripH <= 32u && m_stripBytes.size() <= 4096u)
         {
             uint64_t h = u.hash ^ (static_cast<uint64_t>(m_stripDsax) << 16) ^ (static_cast<uint64_t>(m_stripDsay) << 32) ^ u.trxreg;
@@ -242,7 +235,6 @@ namespace hl::gfx
 
     namespace
     {
-        // alpha of a 16 bit or 24 bit pixel (TEXA): AEM makes a black pixel transparent
         inline uint8_t alphaFor(bool bit, uint32_t rgb, const Texa &t)
         {
             if (t.aem && rgb == 0)
@@ -266,7 +258,7 @@ namespace hl::gfx
                     if ((n + 1u) * bpp > totalBytes) break;
                     if (psm == kPsmCt32)
                     {
-                        std::memcpy(rowOut, from + n * 4u, 4); // R, G, B, A as the GS holds them
+                        std::memcpy(rowOut, from + n * 4u, 4);
                     }
                     else if (psm == kPsmCt24)
                     {
@@ -288,7 +280,6 @@ namespace hl::gfx
             }
         }
 
-        // Decode a 16-bit CT16/CT16S CLUT entry into RGBA8888 (GS alpha 0x80 = 1.0).
         inline uint32_t unpackClut16(const uint8_t *bytes, uint32_t idx, const Texa &texa)
         {
             const uint16_t v = static_cast<uint16_t>(bytes[idx * 2u] | (bytes[idx * 2u + 1u] << 8));
@@ -300,7 +291,6 @@ namespace hl::gfx
                    (static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(a) << 24);
         }
 
-        // The indexed formats, as hl_native.cpp's decode(): the 8 bit CLUT's own order of blocks swaps bits 3 and 4 of the index.
         void decodeIndexed(const Upload &tex, const Upload &clut, uint32_t psm, uint32_t cpsm, uint32_t csa, const Texa &texa, int w, int h, uint8_t *out)
         {
             const bool is16 = (cpsm == kPsmCt16 || cpsm == kPsmCt16S);
@@ -367,7 +357,7 @@ namespace hl::gfx
                 }
             }
         }
-    } // namespace
+    }
 
     TexResult resolveTexture(const UploadTracker &uploads, uint64_t tex0, const Texa &texa, Texture &out)
     {
@@ -379,7 +369,7 @@ namespace hl::gfx
         const int w = 1 << tw, h = 1 << th;
         const Upload *tex = uploads.find(cls, tbp);
         if (!tex && (psm == kPsmT8H || psm == kPsmT4HH || psm == kPsmT4HL))
-            tex = uploads.find(0, tbp); // upper byte/nibbles stored inside CT32 alpha
+            tex = uploads.find(0, tbp);
         if (!tex)
             return TexResult::NotUploaded;
         if (!tex->complete || tex->w == 0u || tex->h == 0u || tex->bytes.empty())
@@ -395,7 +385,7 @@ namespace hl::gfx
         }
         const bool clut16 = (cpsm == kPsmCt16 || cpsm == kPsmCt16S);
         if (csm != 0u || (cpsm != kPsmCt32 && !clut16))
-            return TexResult::NoClut; // CSM2 layout is not read here
+            return TexResult::NoClut;
         const Upload *clut = uploads.find(clut16 ? 7 : 0, cbp);
         if (!clut)
             return TexResult::NoClut;
@@ -420,4 +410,4 @@ namespace hl::gfx
         }
         return "?";
     }
-} // namespace hl::gfx
+}

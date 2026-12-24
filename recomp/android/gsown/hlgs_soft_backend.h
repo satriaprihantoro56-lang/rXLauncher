@@ -1,7 +1,3 @@
-// hlgs_soft_backend: backend rasterizer software referensi (CPU) untuk verifikasi B1 di PC tanpa GPU/NDK.
-// Menjalankan jalur data identik dengan backend Vulkan: hlgs_state -> hlgs_texcache -> hlgs_vertex -> rasterizer.
-// Mendukung render target per FBP, Z-buffer per ZBP, alpha test (KEEP/FB_ONLY/ZB_ONLY/RGB_ONLY), blending,
-// color mask, tekstur (nearest/bilinear, clamp/repeat, TFX), fog, localToLocal, download/ReadFIFO2, dan export PPM.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -18,8 +14,8 @@ namespace hlgs
     {
         uint32_t fbp = 0;
         int32_t w = 640, h = 448;
-        int32_t maxDrawnX = 0; // max X+1 drawn with non-black content (avoids 128px right black bar on 512px screens)
-        std::vector<uint8_t> rgba; // w * h * 4, alpha dalam skala GS (0x80 = 1.0)
+        int32_t maxDrawnX = 0;
+        std::vector<uint8_t> rgba;
     };
 
     struct SoftDepth
@@ -92,4 +88,4 @@ namespace hlgs
         bool m_dlActive = false;
         SoftStats m_stats;
     };
-} // namespace hlgs
+}

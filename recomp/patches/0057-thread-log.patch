@@ -7,7 +7,7 @@
 +#include <cstdio>
 +#include <cstdlib>
 +
-+// Hidden Leaf: HL_THREAD_LOG=1 logs thread creation, start, exit, terminate, delete, and failed wakeups
++// NSUN5: HL_THREAD_LOG=1 logs thread creation, start, exit, terminate, delete, and failed wakeups
 +#define HL_TLOG(...) do { static const bool s_on = std::getenv("HL_THREAD_LOG") != nullptr; if (s_on) std::fprintf(stderr, __VA_ARGS__); } while (0)
  
  namespace ps2_syscalls

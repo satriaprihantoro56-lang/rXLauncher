@@ -31,7 +31,7 @@ namespace hlgs
             g.fog = static_cast<float>(v.fog) / 255.0f;
             return g;
         }
-    } // namespace
+    }
 
     void expandVertices(const DrawCall &call, const DrawParams &params, std::vector<GpuVertex> &out)
     {
@@ -46,7 +46,6 @@ namespace hlgs
             {
                 const GpuVertex a = toGpu(call.verts[i], params);
                 const GpuVertex b = toGpu(call.verts[i + 1u], params);
-                // Sprite GS bersifat flat-shaded: warna, Z, dan fog selalu mengikuti vertex ke-2 (provoking vertex).
                 GpuVertex v0{a.x, a.y, b.z, b.r, b.g, b.b, b.a, a.s, a.t, a.q, b.fog};
                 GpuVertex v1{b.x, a.y, b.z, b.r, b.g, b.b, b.a, b.s, a.t, b.q, b.fog};
                 GpuVertex v2{a.x, b.y, b.z, b.r, b.g, b.b, b.a, a.s, b.t, a.q, b.fog};
@@ -65,7 +64,6 @@ namespace hlgs
         for (uint32_t i = 0; i < call.vertexCount; ++i)
             out.push_back(toGpu(call.verts[i], params));
 
-        // Flat shading (IIP = 0): warna setiap primitif mengikuti vertex terakhir (provoking vertex GS).
         if (!call.attr.iip)
         {
             const uint32_t step = (call.kind == DrawKind::Triangle) ? 3u : (call.kind == DrawKind::Line ? 2u : 1u);
@@ -92,10 +90,9 @@ namespace hlgs
             return false;
         out.x0 = std::max<int32_t>(0, sc.x0);
         out.y0 = std::max<int32_t>(0, sc.y0);
-        // SLES-55605 sets a 0..511 scissor but lays its picture out 640 wide: don't cut it there.
         const int32_t right = (sc.x0 == 0 && sc.x1 == 511) ? 639 : sc.x1;
         out.x1 = std::min<int32_t>(w - 1, right);
         out.y1 = std::min<int32_t>(h - 1, sc.y1);
         return !out.empty();
     }
-} // namespace hlgs
+}

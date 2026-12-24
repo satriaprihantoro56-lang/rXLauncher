@@ -2,7 +2,6 @@ import numpy as np, sys
 st=open(sys.argv[1],'rb').read()   # pg2.cap.state
 off=int(sys.argv[3]) if len(sys.argv)>3 else 425
 P=np.frombuffer(st[off:off+4<<20],dtype='<u4'); R=np.fromfile(sys.argv[2],dtype='<u4')
-# block = 256 bytes = 64 words; page = 32 blocks (8 KB)
 B=64
 print('page(tbp)  low24-diff  high8-diff  P-high-nonzero  R-high-nonzero')
 for pg in range(512):

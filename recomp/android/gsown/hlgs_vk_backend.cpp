@@ -65,11 +65,11 @@ namespace hlgs
     namespace
     {
         constexpr uint32_t kMaxFramesInFlight = 2u;
-        constexpr VkDeviceSize kInitialVbBytes = 4u * 1024u * 1024u;      // 4 MB per frame slot
-        constexpr VkDeviceSize kInitialStagingBytes = 8u * 1024u * 1024u; // 8 MB texture staging
+        constexpr VkDeviceSize kInitialVbBytes = 4u * 1024u * 1024u;
+        constexpr VkDeviceSize kInitialStagingBytes = 8u * 1024u * 1024u;
         constexpr uint32_t kMaxGpuTextures = 512u;
         constexpr uint32_t kMaxOffscreenRTs = 8u;
-        constexpr uint32_t kMaxDescriptorSets = 4u * kMaxGpuTextures + 2u * kMaxOffscreenRTs + 4u; // clamp+repeat textures + offscreen RTs + white
+        constexpr uint32_t kMaxDescriptorSets = 4u * kMaxGpuTextures + 2u * kMaxOffscreenRTs + 4u;
 
         VkBlendFactor toVkBlendFactor(hl::gfx::BlendFactor f)
         {
@@ -152,7 +152,7 @@ namespace hlgs
             int32_t scissorY0 = 0;
             int32_t scissorX1 = 640;
             int32_t scissorY1 = 512;
-            uint32_t texUploadIdx = UINT32_MAX; // index into pendingUploads if new/updated
+            uint32_t texUploadIdx = UINT32_MAX;
             uint32_t fbp = 0;
             uint32_t tbp = UINT32_MAX;
             uint8_t texPsm = 0;
@@ -208,7 +208,7 @@ namespace hlgs
             void *mapped = nullptr;
             VkDeviceSize capacity = 0;
         };
-    } // namespace
+    }
 
     struct VkBackend::Impl
     {
@@ -535,7 +535,6 @@ namespace hlgs
         VkDeviceMemory depthMemory = VK_NULL_HANDLE;
         VkImageView depthView = VK_NULL_HANDLE;
 
-        // Real-time internal resolution scaling (20%..200%) via offscreen RT + linear blit to native swapchain
         VkImage scaledColorImage = VK_NULL_HANDLE;
         VkDeviceMemory scaledColorMemory = VK_NULL_HANDLE;
         VkImageView scaledColorView = VK_NULL_HANDLE;
@@ -561,7 +560,6 @@ namespace hlgs
         std::array<VkSemaphore, kMaxFramesInFlight> renderFinished{};
         std::array<VkFence, kMaxFramesInFlight> inFlight{};
         std::array<HostBuffer, kMaxFramesInFlight> vbs{};
-        // One per frame in flight: the CPU must not overwrite pixels the GPU is still copying
         std::array<HostBuffer, kMaxFramesInFlight> staging{};
         uint32_t frameSlot = 0;
 
@@ -570,7 +568,6 @@ namespace hlgs
         bool pipelineCacheDirty = false;
         uint64_t lastCacheSave = 0;
 
-        // Frame statistics, printed every 300 frames
         double statFenceMs = 0.0, statAcquireMs = 0.0;
         uint64_t statDraws = 0, statUploads = 0, statUploadBytes = 0, statNewPipes = 0, statFrames = 0;
 
@@ -602,7 +599,6 @@ namespace hlgs
         VkImageView offscreenDepthView = VK_NULL_HANDLE;
         std::unordered_map<uint32_t, OffscreenRT> offscreenRTs;
 
-        // Per-frame CPU batch queues (TBDR-friendly: all uploads before one render pass)
         std::vector<GpuVertex> pendingVerts;
         std::vector<PendingDraw> pendingDraws;
         std::vector<uint8_t> pendingTexBytes;
@@ -612,14 +608,14 @@ namespace hlgs
         int32_t logicalH = 448;
         int32_t maxDrawnX = 0;
         int32_t maxDrawnY = 0;
-        float aspectRatio = 0.0f; // 0 = full screen / ultrawide
-        std::atomic<bool> wideCam{false}; // true when game applies 3D widescreen camera scaling
-        std::atomic<float> hudScale{1.0f}; // (4/3)/effAspect horizontal squeeze for 2D UI on ultrawide
-        std::atomic<int> activeFilter{0}; // 0=bilinear, 1=sharp, 2=FXAA, 3=CAS
-        std::atomic<int> resPct{100}; // 20..200% internal resolution scale
-        std::atomic<int> targetFps{60}; // 0=unlock, or 30, 60, 90, 120, 240
-        std::atomic<bool> vsyncEnabled{false}; // true=FIFO, false=IMMEDIATE/MAILBOX
-        std::atomic<uint32_t> fxOffMask{0}; // bit 0=shadow, bit 1=particles, bit 3=glow
+        float aspectRatio = 0.0f;
+        std::atomic<bool> wideCam{false};
+        std::atomic<float> hudScale{1.0f};
+        std::atomic<int> activeFilter{0};
+        std::atomic<int> resPct{100};
+        std::atomic<int> targetFps{60};
+        std::atomic<bool> vsyncEnabled{false};
+        std::atomic<uint32_t> fxOffMask{0};
         std::chrono::steady_clock::time_point lastPresentTime{};
         std::chrono::steady_clock::time_point fpsWindowStart{};
         uint32_t fpsWindowFrames = 0;
@@ -1083,7 +1079,7 @@ namespace hlgs
                 auto oldest = gpuTextures.end();
                 for (auto it = gpuTextures.begin(); it != gpuTextures.end(); ++it)
                 {
-                    if (it->second.lastUsedFrame + kMaxFramesInFlight <= frameCounter) // (not in a frame the GPU still runs)
+                    if (it->second.lastUsedFrame + kMaxFramesInFlight <= frameCounter)
                     {
                         if (oldest == gpuTextures.end() || it->second.lastUsedFrame < oldest->second.lastUsedFrame)
                             oldest = it;
@@ -1206,7 +1202,7 @@ namespace hlgs
                 return false;
             if (!ensureHostBuffer(staging[frameSlot], 4, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
                 return false;
-            const uint8_t px[4] = {255, 255, 255, 128}; // GS white (alpha 0x80 = 1.0)
+            const uint8_t px[4] = {255, 255, 255, 128};
             std::memcpy(staging[frameSlot].mapped, px, 4);
 
             VkCommandBuffer cmd = cmdBufs[0];
@@ -1285,7 +1281,6 @@ namespace hlgs
             {
                 VkPhysicalDeviceProperties cp{};
                 vk.vkGetPhysicalDeviceProperties(cand, &cp);
-                // Strictly reject CPU / SwiftShader software devices.
                 if (cp.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU)
                 {
                     HLGS_VK_LOGW("skipping CPU software Vulkan device: %s", cp.deviceName);
@@ -1344,8 +1339,6 @@ namespace hlgs
             qci.queueCount = 1;
             qci.pQueuePriorities = &prio;
 
-            // Mobile-safe: explicitly keep desktop-only Vulkan features disabled (VK_FALSE)
-            // so Mali-G57 / Adreno never fail device creation or drop to software rendering.
             VkPhysicalDeviceFeatures enabledFeatures{};
             const char *devExts[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
             VkDeviceCreateInfo dci{};
@@ -1601,7 +1594,6 @@ namespace hlgs
             const double s = static_cast<double>(std::clamp(pct, 20, 200)) / 100.0;
             uint32_t w = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.width) * s));
             uint32_t h = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.height) * s));
-            // Uniform clamp preserves exact swapchain aspect ratio even at 200%.
             if (w > 4096u || h > 4096u)
             {
                 const double k = std::min(4096.0 / static_cast<double>(w), 4096.0 / static_cast<double>(h));
@@ -1623,7 +1615,6 @@ namespace hlgs
                                    scaledHasDepth == wantDepth);
             destroyScaledResources(rpCompat);
 
-            // Color attachment (TRANSFER_SRC for linear blit to swapchain)
             VkImageCreateInfo ici{};
             ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
             ici.imageType = VK_IMAGE_TYPE_2D;
@@ -1673,7 +1664,6 @@ namespace hlgs
                 return false;
             }
 
-            // Matching depth attachment
             if (wantDepth)
             {
                 VkImageCreateInfo dici{};
@@ -1726,7 +1716,6 @@ namespace hlgs
                 }
             }
 
-            // RenderPass compatible with main pipelines (same formats/samples, TRANSFER_SRC finalLayout)
             if (scaledRenderPass == VK_NULL_HANDLE)
             {
                 std::vector<VkAttachmentDescription> atts;
@@ -1933,14 +1922,11 @@ namespace hlgs
                     compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
             }
 
-            // Use IDENTITY preTransform so SurfaceFlinger handles display rotation cleanly.
-            // Using caps.currentTransform without rotating vertices draws landscape games sideways (90 deg).
             VkSurfaceTransformFlagBitsKHR preTransform =
                 (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
                     ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
                     : caps.currentTransform;
 
-            // Honor realtime VSync toggle: ON = strict FIFO, OFF = prefer IMMEDIATE -> MAILBOX -> FIFO.
             VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
             if (!vsyncEnabled.load(std::memory_order_relaxed) && vk.vkGetPhysicalDeviceSurfacePresentModesKHR)
             {
@@ -2114,7 +2100,6 @@ namespace hlgs
         {
             if (pendingDraws.empty() && presentedFrames > 0)
             {
-                // Avoid clearing to black and flashing an empty frame between game ticks.
                 clearPendingFrame();
                 return;
             }
@@ -2146,7 +2131,6 @@ namespace hlgs
                 return;
             }
 
-            // Ensure vertex buffer capacity and upload all vertices for this frame
             if (!pendingVerts.empty())
             {
                 const VkDeviceSize vbBytes = static_cast<VkDeviceSize>(pendingVerts.size()) * sizeof(GpuVertex);
@@ -2154,7 +2138,6 @@ namespace hlgs
                     std::memcpy(vbs[slot].mapped, pendingVerts.data(), static_cast<size_t>(vbBytes));
             }
 
-            // Ensure staging buffer capacity for any pending texture uploads
             size_t totalTexUploadBytes = pendingTexBytes.size();
             bool canUploadTextures = false;
             if (totalTexUploadBytes > 0 && ensureHostBuffer(staging[slot], totalTexUploadBytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT))
@@ -2176,9 +2159,6 @@ namespace hlgs
                 return;
             }
 
-            // Count draws per FBP to identify the main scene framebuffer without ever discarding fbp=0.
-            // On NSUN5 (SLES-55605), DISPFB is often static page 112 while the scene renders to fbp=0
-            // (pages 0..111) and auxiliary passes render to 384/448/480.
             uint32_t fbpKeys[8] = {};
             uint32_t fbpCounts[8] = {};
             uint32_t fbpUnique = 0;
@@ -2219,25 +2199,16 @@ namespace hlgs
             auto isAuxFbp = [](uint32_t fbp) -> bool {
                 return fbp == 384u || fbp == 448u || fbp == 480u || fbp == 488u;
             };
-            // Always anchor mainFbp to fbp=0 whenever it has scene draws so auxiliary
-            // offscreen buffers (384/448/480/488) can never hijack the visible screen
-            // during heavy shadow/bloom or Battle Start / Ultimate Jutsu spikes.
             if (fbp0Draws >= 4 || (fbp0Draws >= 1 && isAuxFbp(mainFbp)))
             {
                 mainFbp = 0;
                 mainFbpDraws = fbp0Draws;
             }
-            // Always filter out auxiliary offscreen FBPs once mainFbp has real draws (>= 4),
-            // without a 50% share gate (which previously let 256x256 fbp=448/480 clear quads
-            // leak onto the top-left of the swapchain during Ultimate Jutsu spikes).
-            // FMV frames (draw=[112:1,0:1]) stay untouched because mainFbpDraws < 4.
             const bool filterOffscreen = (fbpUnique > 1) && (mainFbpDraws >= 4 || isAuxFbp(mainFbp));
             auto isTargetFbp = [&](uint32_t fbp) -> bool {
                 return fbp == mainFbp;
             };
 
-            // Phase 1: Batch texture uploads BEFORE opening the RenderPass (TBDR-friendly on Mali-G57)
-            // Mark this frame's textures first, so making room for new ones never throws out one about to be drawn
             uint64_t prevMarkTexKey = 0;
             for (const auto &d : pendingDraws)
             {
@@ -2274,7 +2245,6 @@ namespace hlgs
                 }
             }
 
-            // Phase 1.5: Render auxiliary FBPs (384/448/480/488) into sampleable offscreen VkImages
             if (filterOffscreen && !pendingVerts.empty() && vbs[slot].buf != VK_NULL_HANDLE)
             {
                 uint32_t auxFbps[kMaxOffscreenRTs] = {};
@@ -2402,7 +2372,6 @@ namespace hlgs
                 }
             }
 
-            // Phase 2: Render into internal scaled RT (20%..200%) or directly into swapchain at 100%
             const int curResPct = resPct.load(std::memory_order_relaxed);
             const bool useScaled = (curResPct != 100) && ensureScaledTarget(curResPct);
             const VkExtent2D targetExtent = useScaled ? scaledExtent : swapExtent;
@@ -2421,11 +2390,9 @@ namespace hlgs
             rpbi.pClearValues = clears;
             vk.vkCmdBeginRenderPass(cmd, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 
-            // Compute target viewport inside targetExtent (always proportional to native swapchain aspect):
             const float sw = static_cast<float>(targetExtent.width);
             const float sh = static_cast<float>(targetExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
-            // Fill full screen when aspect_milli is wide/full (no forced 4:3 black bars on menus).
             float effAspect = aspectRatio;
             if (effAspect > 0.1f && sh > 1.0f)
             {
@@ -2502,7 +2469,6 @@ namespace hlgs
                         continue;
                     }
 
-                    // Compute scissor first so zero-area/off-viewport draws skip texture, pipeline, and bind work on CPU.
                     const int32_t x0 = std::clamp(static_cast<int32_t>(vpX + d.scissorX0 * sx), vpMinX, vpMaxX);
                     const int32_t y0 = std::clamp(static_cast<int32_t>(vpY + d.scissorY0 * sy), vpMinY, vpMaxY);
                     const int32_t x1 = std::clamp(static_cast<int32_t>(vpX + (d.scissorX1 + 1) * sx), x0, vpMaxX);
@@ -2529,8 +2495,6 @@ namespace hlgs
                                                      d.vertexCount, d.isBlackModulate ? 1 : 0, d.key.blendEnable ? 1 : 0,
                                                      d.scissorX0, d.scissorY0, d.scissorX1, d.scissorY1);
                                     }
-                                    // Skip PSMCT24 black-modulate overlays sampling an offscreen RT (no alpha channel on PS2;
-                                    // our offscreen RT carries rendered alpha=1.0 instead of TEXA, stamping a dark box).
                                     if (d.texPsm == 1u && d.isBlackModulate && oit->first != 0u)
                                     {
                                         continue;
@@ -2564,8 +2528,6 @@ namespace hlgs
                                 continue;
                             }
                             lastGpuTex->lastUsedFrame = frameCounter;
-                            // Narrow tall direct-color FMV column strips (64x512, PSMCT32) sample across
-                            // vertical column boundaries; clamping eliminates 1px bilinear wrap seams every 64 px.
                             const bool isFmvColumnStrip = (d.texPsm == 0u && lastGpuTex->w == 64 && lastGpuTex->h >= 256);
                             const bool wantRepeat = (d.texRepeatU || d.texRepeatV) && !isFmvColumnStrip;
                             if (wantRepeat)
@@ -2651,13 +2613,6 @@ namespace hlgs
                         runVertexCount = d.vertexCount;
                     };
 
-                    // Exact hardware PS2 GS AFAIL semantics using the existing embedded SPIR-V (no shader recompile needed):
-                    // Keep (0): discard both color & Z on alpha-test fail (1 pass).
-                    // FbOnly (1): write color always (no Z write), then write Z only where alpha passes.
-                    // ZbOnly (2): write color only where alpha passes (no Z write), then write Z always.
-                    // RgbOnly (3): write RGB always (no A/Z write), then write A+Z only where alpha passes.
-                    // Always use exact hardware PS2 GS 2-pass AFAIL semantics across all draw counts
-                    // so high-draw scenes (Linked Cut-in, Ultimate Jutsu, battle) never drop color or Z updates.
                     if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && pendingDraws.size() <= 300)
                     {
                         ++statAfailTwoPass;
@@ -2667,10 +2622,6 @@ namespace hlgs
                         pcNoAt.flags &= ~(1u << 4);
                         if (d.key.alphaFail == hl::gfx::AlphaFail::FbOnly)
                         {
-                            // For 3D depth-tested meshes (Mode Select Naruto, Orochimaru Hallway, etc.):
-                            // Pass 1 writes color + Z where alpha passes so front triangles occlude back
-                            // triangles inside the same draw call; Pass 2 fills soft/edge pixels (alpha fail)
-                            // with depthWrite=false while already-written front Z rejects hidden back faces.
                             if (d.key.depthWrite && d.key.depthOp != hl::gfx::CompareOp::Always)
                             {
                                 if (hasRgba)
@@ -2707,7 +2658,6 @@ namespace hlgs
                         }
                         else if (d.key.alphaFail == hl::gfx::AlphaFail::ZbOnly)
                         {
-                            // Color-on-pass FIRST so Pass 2's unconditional Z write cannot reject Pass 1 under ZTST=GREATER.
                             if (hasRgba)
                             {
                                 PipelineKey k1 = d.key;
@@ -2722,7 +2672,7 @@ namespace hlgs
                                 emitPass(k2, pcNoAt);
                             }
                         }
-                        else // RgbOnly
+                        else
                         {
                             if (hasRgb)
                             {
@@ -2872,7 +2822,6 @@ namespace hlgs
                 }
             }
 
-            // Honor in-game FPS limit (30 / 60 / 90 / 120 = paced)
             const int fpsLimit = targetFps.load(std::memory_order_relaxed);
             if (fpsLimit > 0)
             {
@@ -3079,7 +3028,6 @@ namespace hlgs
                 statTexMissRt = statTexMissBadFmt = statTexMissNotUp = statTexMissIncomp = statTexMissNoClut = 0;
                 seenDrawFbpCount = 0;
             }
-            // (the game ends with _exit: persist newly compiled pipelines every 120 frames so stutter never repeats)
             if (pipelineCacheDirty && (frameCounter - lastCacheSave >= 120 || statNewPipes >= 8))
                 savePipelineCache();
 
@@ -3254,7 +3202,6 @@ namespace hlgs
             return pipe;
         }
 
-        // The driver's compiled shaders, kept between runs: without them every new blend/depth state stutters once per start
         void createPipelineCache(const std::string &path)
         {
             if (!vk.vkCreatePipelineCache)
@@ -3271,7 +3218,7 @@ namespace hlgs
                 }
             VkPipelineCacheCreateInfo ci{};
             ci.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-            ci.initialDataSize = data.size(); // (the driver checks the header and ignores another driver's data)
+            ci.initialDataSize = data.size();
             ci.pInitialData = data.empty() ? nullptr : data.data();
             if (vk.vkCreatePipelineCache(device, &ci, nullptr, &pipelineCache) != VK_SUCCESS)
                 pipelineCache = VK_NULL_HANDLE;
@@ -3505,7 +3452,6 @@ namespace hlgs
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) { ++m_impl->statEarlyEmptyVerts; return; }
 
-        // Realtime graphics effect toggles (fxOffMask: bit 0=shadow, bit 1=particles, bit 3=glow)
         const uint32_t fxOff = m_impl->fxOffMask.load(std::memory_order_relaxed);
         if (fxOff != 0u && p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
             p.key.blendEnable && !p.key.depthWrite)
@@ -3539,7 +3485,6 @@ namespace hlgs
             }
         }
 
-        // Normalize 24-bit/16-bit GS Z values up to 32-bit range so gs_tfx.vert's /4294967295.0 keeps full depth precision.
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
         if (zScale != 1.0f)
         {
@@ -3592,10 +3537,6 @@ namespace hlgs
                 d.key.depthWrite = true;
         }
 
-        // Ultrawide 2D UI aspect correction (native):
-        // Keep viewport full screen edge-to-edge (no black bars), keep full-screen backgrounds & full-width
-        // untextured bars spanning 0..512, and squeeze 2D menu/HUD elements horizontally around center (x=256)
-        // by hudScale = (4/3)/effAspect so logos, portraits, mascot, and text keep true 4:3 proportions.
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
         if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
         {
@@ -3627,9 +3568,6 @@ namespace hlgs
         else if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
                  (m_verts.size() == 4u || m_verts.size() == 6u))
         {
-            // In 3D widescreen (e.g. Master Mode "NOW LOADING..."), a 4:3 full-height background quad gets
-            // camera-scaled to x = [256*(1-hs) .. 256*(1+hs)], leaving black pillarboxes behind 3D gears.
-            // Widen exact axis-aligned 4:3 full-height background quads edge-to-edge (0..512).
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
             for (const auto &vv : m_verts)
@@ -3882,4 +3820,4 @@ namespace hlgs
     void VkBackend::vsync(uint8_t, const PrivRegs &) {}
     void VkBackend::flush() {}
 #endif
-} // namespace hlgs
+}

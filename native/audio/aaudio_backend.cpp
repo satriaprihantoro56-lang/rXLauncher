@@ -16,9 +16,7 @@ namespace hl::audio
 {
     namespace
     {
-        // Lock-free SPSC ring buffer for 48 kHz interleaved stereo float. The producer is the IOP thread (pushFrames), the
-        // consumer AAudio's data callback. Power-of-two frame count so wrapping uses a cheap bitmask.
-        constexpr size_t kRingFrames = 32768; // ~682 ms @ 48 kHz
+        constexpr size_t kRingFrames = 32768;
         constexpr size_t kRingMask = kRingFrames - 1;
 
         class AAudioOutput final : public StreamOutput
@@ -86,7 +84,6 @@ namespace hl::audio
 
             void clear() override
             {
-                // Request consumer-side drain to keep m_read single-writer (SPSC-safe with AAudio callback).
 #if defined(HL_SEAM_AAUDIO) && defined(__ANDROID__)
                 m_clearPending.store(true, std::memory_order_release);
 #else
@@ -117,7 +114,7 @@ namespace hl::audio
                 const size_t avail = w - r;
                 const double ratio = static_cast<double>(m_ratio.load(std::memory_order_relaxed));
                 if (ratio == 1.0 && m_phase == 0.0)
-                {   // (the common case: frames as they came)
+                {
                     const size_t toRead = std::min(frameCount, avail);
                     for (size_t i = 0; i < toRead; ++i)
                     {
@@ -140,15 +137,13 @@ namespace hl::audio
                     m_read.store(r + toRead, std::memory_order_release);
                     return;
                 }
-                // Playing a little faster or slower: linear interpolation between the neighbouring frames, `ratio` source frames
-                // per frame out (the SDL path's SDL_SetAudioStreamFrequencyRatio).
                 double ph = m_phase;
                 size_t produced = 0;
                 for (; produced < frameCount; ++produced)
                 {
                     const size_t idx = static_cast<size_t>(ph);
                     if (idx + 1 >= avail)
-                        break; // (ran dry: silence for the rest)
+                        break;
                     const float frac = static_cast<float>(ph - static_cast<double>(idx));
                     const size_t a = ((r + idx) & kRingMask) * kChannels;
                     const size_t b = ((r + idx + 1) & kRingMask) * kChannels;
@@ -186,14 +181,12 @@ namespace hl::audio
             }
 
 #if defined(HL_SEAM_AAUDIO) && defined(__ANDROID__)
-            // m_streamMtx held. The device's own rate and a normal buffer are asked for: the ring already holds the slack the
-            // game's bursts need, so the stream stays in low-latency mode but is not asked for a tiny buffer.
             void openStreamLocked()
             {
                 AAudioStreamBuilder *builder = nullptr;
                 if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK || builder == nullptr)
                 {
-                    __android_log_print(ANDROID_LOG_ERROR, "un5", "[aaudio] no stream builder");
+                    __android_log_print(ANDROID_LOG_ERROR, "nsun5", "[aaudio] no stream builder");
                     return;
                 }
                 AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
@@ -211,7 +204,7 @@ namespace hl::audio
                 AAudioStreamBuilder_delete(builder);
                 if (result != AAUDIO_OK || m_stream == nullptr)
                 {
-                    __android_log_print(ANDROID_LOG_ERROR, "un5", "[aaudio] openStream: %s", AAudio_convertResultToText(result));
+                    __android_log_print(ANDROID_LOG_ERROR, "nsun5", "[aaudio] openStream: %s", AAudio_convertResultToText(result));
                     m_stream = nullptr;
                     return;
                 }
@@ -227,9 +220,6 @@ namespace hl::audio
                 return AAUDIO_CALLBACK_RESULT_CONTINUE;
             }
 
-            // The device went away (headphones out, Bluetooth gone, the audio server restarted): a new stream on the default
-            // device. AAudio runs this on a thread of its own, and closing the stream from the callback itself is not allowed
-            // on every Android version, so another thread does the reopening.
             static void errorCallback(AAudioStream *, void *userData, aaudio_result_t error)
             {
                 auto *self = static_cast<AAudioOutput *>(userData);
@@ -262,12 +252,12 @@ namespace hl::audio
             std::atomic<bool> m_paused{false};
             std::atomic<bool> m_clearPending{false};
             std::atomic<float> m_ratio{1.0f};
-            double m_phase = 0.0; // (the consumer's: the fraction of a frame already passed)
+            double m_phase = 0.0;
         };
-    } // namespace
+    }
 
     std::unique_ptr<StreamOutput> makeAAudioOutput()
     {
         return std::make_unique<AAudioOutput>();
     }
-} // namespace hl::audio
+}

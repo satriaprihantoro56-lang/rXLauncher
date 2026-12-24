@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Hidden Leaf: the game's own heap in two RAM dumps (32 MB, e.g. HLB_RAM=1 of the PCSX2 bench and of the PC recomp), block
+NSUN5: the game's own heap in two RAM dumps (32 MB, e.g. HLB_RAM=1 of the PCSX2 bench and of the PC recomp), block
 by block. The pool starts at the ELF's end + 0x10 (0x928910 for the European ELF); each block's header is +0 the block
 before it, +4 the one after, +8 the size, +0xC a tag.
 

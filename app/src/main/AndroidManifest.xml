@@ -62,7 +62,6 @@
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
 
-        <!-- Native NSUN5 Game Engine Activity (runs in its own :game process) -->
         <activity
             android:name="nsun5.port.engine.GameActivity"
             android:process=":game"

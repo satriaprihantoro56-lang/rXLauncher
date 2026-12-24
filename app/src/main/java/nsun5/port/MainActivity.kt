@@ -86,7 +86,6 @@ class MainActivity : Activity() {
     private var playBtnText: TextView? = null
     private var clockText: TextView? = null
 
-    // Tutorial targets
     private var gameTileRef: View? = null
     private var musicBtnRef: View? = null
     private var orientBtnRef: View? = null
@@ -246,7 +245,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // ─── Main Screen UI (rX-Labs style, locked to 1 game: Naruto Shippuden) ─
     private fun buildUi() {
         val port = isPort()
         val root = FrameLayout(this).apply {
@@ -254,7 +252,6 @@ class MainActivity : Activity() {
         }
         rootFrame = root
 
-        // Subtle dimmed hero art peeking softly on the right side (matching rXL layout)
         val heroBg = ImageView(this).apply {
             setImageResource(R.drawable.game_cover_naruto)
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -267,7 +264,6 @@ class MainActivity : Activity() {
         }
         root.addView(heroBg, heroLp)
 
-        // Smooth dark vignette scrim left -> right and top -> bottom
         root.addView(View(this).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
@@ -289,7 +285,6 @@ class MainActivity : Activity() {
             )
         }, FrameLayout.LayoutParams(-1, -1))
 
-        // Subtle rXL ambient wave lines & floating dust particles
         root.addView(RxlBackdropView(this), FrameLayout.LayoutParams(-1, -1))
 
         val container = LinearLayout(this).apply {
@@ -299,13 +294,11 @@ class MainActivity : Activity() {
             setPadding(px, py, px, py)
         }
 
-        // ── Top Bar ──
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // Left: single Games pill (NO Library tab)
         val gamesPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -329,7 +322,6 @@ class MainActivity : Activity() {
 
         topBar.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
 
-        // Right cluster: Music icon | Orientation icon | NSUN5 pill (with APK icon) | Clock
         val musicBtn = circleIconButton("music") {
             Sfx.click()
             openMusic()
@@ -345,7 +337,6 @@ class MainActivity : Activity() {
             leftMargin = dp(8)
         })
 
-        // Settings pill styled like rXL pill, using APK launcher icon + "NSUN5" text
         val settingsPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -392,7 +383,6 @@ class MainActivity : Activity() {
         }
         container.addView(topBar)
 
-        // ── Game Strip (Locked to 1 Game: Naruto Shippuden | Import ISO | Import Mod — matching rXL photo 2) ──
         val stripRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -401,7 +391,6 @@ class MainActivity : Activity() {
 
         val tileSize = dp(if (port) 136 else 148)
         val gameTileWrap = FrameLayout(this).apply {
-            // Bright active white rounded ring (matching rXL focused tile in photo 2)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(24).toFloat()
@@ -445,11 +434,7 @@ class MainActivity : Activity() {
         val hasModsNow = runCatching { modMgr.listMods().isNotEmpty() || texPacks.list().isNotEmpty() }.getOrDefault(false)
         val modsManagerTile = stripActionTile("folder", t("Mods Manager", "Mods Manager")) {
             Sfx.click()
-            if (!isIsoInstalled()) {
-                toast(t("Import ISO terlebih dahulu untuk membuka Mods Manager.", "Import ISO first to open Mods Manager."))
-            } else {
-                deck.open(3)
-            }
+            showModsManagerModal()
         }
         modsManagerBtnRef = modsManagerTile
         modsManagerTile.visibility = if (hasModsNow) View.VISIBLE else View.GONE
@@ -468,16 +453,13 @@ class MainActivity : Activity() {
 
         container.addView(stripRow)
 
-        // Spacer pushing hero info & Runtime card to bottom (like rXL photo 2)
         container.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // ── Bottom Row: Hero Info + Actions (left) | RUNTIME card (right, ABI only, non-clickable) ──
         val bottomRow = LinearLayout(this).apply {
             orientation = if (port) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = if (port) Gravity.START else Gravity.BOTTOM
         }
 
-        // Left: Badges (64-BIT, SLES-55605 — NO NORMAL/VIRTUAL tag) + Title + Subtitle + Actions
         val infoCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
@@ -510,7 +492,6 @@ class MainActivity : Activity() {
         statusText = st
         infoCol.addView(st)
 
-        // Actions: White Play/Main pill (opens Deck!) + Import ISO + Import Mod
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -547,24 +528,7 @@ class MainActivity : Activity() {
         playBtn = mainBtn
         actions.addView(mainBtn)
 
-        val settingsBtn = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = liquid(26, 0, Lq.T_CARD)
-            setPadding(dp(20), dp(13), dp(22), dp(13))
-            addView(TextView(this@MainActivity).apply {
-                text = t("Pengaturan", "Settings")
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                typeface = font(600)
-            })
-            setOnClickListener {
-                Sfx.click()
-                deck.open(1)
-            }
-            Fx.press(this, 0.95f)
-        }
-        actions.addView(settingsBtn, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
+
 
         infoCol.addView(actions)
 
@@ -574,7 +538,6 @@ class MainActivity : Activity() {
             bottomRow.addView(infoCol, LinearLayout.LayoutParams(0, -2, 1f))
         }
 
-        // Right: RUNTIME card (ABI only, NO PLUGIN row, NOT clickable)
         val runtimeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = liquid(20, 0, Lq.T_CARD)
@@ -721,7 +684,6 @@ class MainActivity : Activity() {
         modsManagerBtnRef?.visibility = if (hasAnyMods) View.VISIBLE else View.GONE
     }
 
-    // ─── Tutorial Overlay (NSUN5) ────────────────────────────────────
     private fun maybeStartTutorial(force: Boolean) {
         val host = rootFrame ?: return
         if (!force && pref.getBoolean("tut_done", false)) return
@@ -731,18 +693,18 @@ class MainActivity : Activity() {
                 it,
                 t("Naruto Shippuden", "Naruto Shippuden"),
                 t(
-                    "Ini game utama yang terkunci di launcher NSUN5. Ketuk kartu game atau tombol Main untuk membuka Game Deck.",
-                    "This is the built-in game locked in the NSUN5 launcher. Tap the tile or Play to open Game Deck."
+                    "Ini game utama yang terkunci di launcher NSUN5. Ketuk kartu game atau tombol Main untuk langsung bermain.",
+                    "This is the built-in game locked in the NSUN5 launcher. Tap the tile or Play to start immediately."
                 )
             ))
         }
         playBtn?.let {
             steps.add(TutorialOverlay.Step(
                 it,
-                t("Tombol Main (Buka Deck)", "Play Button (Open Deck)"),
+                t("Tombol Main", "Play Button"),
                 t(
-                    "Ketuk Main untuk membuka Game Deck (Kontrol, Grafis, Online, Texture). Jika ISO belum terpasang, kamu tidak bisa masuk.",
-                    "Tap Play to open Game Deck (Controls, Graphics, Online, Texture). You can't enter until an ISO is installed."
+                    "Ketuk Main untuk langsung mulai bermain. Pengaturan grafis dan mod tersedia lewat tombol Pengaturan.",
+                    "Tap Play to start playing immediately. Graphics and mods are inside the Settings button."
                 )
             ))
         }
@@ -814,7 +776,6 @@ class MainActivity : Activity() {
         )
     }
 
-    // ─── Game Launch (called from inside Deck) ───────────────────────
     fun launchNSUN5() {
         if (!isIsoInstalled()) {
             toast(t("Import ISO NSUN5 terlebih dahulu.", "Please import the NSUN5 ISO first."))
@@ -839,7 +800,6 @@ class MainActivity : Activity() {
         startActivity(Intent(this, GameActivity::class.java))
     }
 
-    // ─── ISO / Mods / Texture Importers ──────────────────────────────
     fun pickIso() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -880,29 +840,234 @@ class MainActivity : Activity() {
         startActivityForResult(intent, REQ_IMPORT_MOD_ISO)
     }
 
+    private fun showGlassModal(title: String, subtitle: String?, populate: (LinearLayout, () -> Unit) -> Unit) {
+        val root = rootFrame ?: return
+        val backdrop = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(145, 4, 6, 10))
+            isClickable = true
+            isFocusable = true
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.argb(238, 18, 20, 27))
+                setStroke(1, Color.argb(32, 255, 255, 255))
+            }
+            elevation = dp(16).toFloat()
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+        }
+        val closeModal: () -> Unit = {
+            backdrop.animate().alpha(0f).setDuration(140).withEndAction {
+                root.removeView(backdrop)
+            }.start()
+        }
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, 0, dp(12))
+        }
+        val tCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tCol.addView(TextView(this).apply {
+            text = title
+            setTextColor(Color.parseColor("#F5F7FA"))
+            textSize = 17f
+            typeface = font(700)
+        })
+        if (!subtitle.isNullOrBlank()) {
+            tCol.addView(TextView(this).apply {
+                text = subtitle
+                setTextColor(Color.argb(165, 226, 232, 240))
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        hdr.addView(tCol, LinearLayout.LayoutParams(0, -2, 1f))
+        hdr.addView(FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.argb(24, 255, 255, 255))
+            }
+            addView(ImageView(this@MainActivity).apply {
+                setImageDrawable(Ic("close"))
+                setColorFilter(Color.parseColor("#F5F7FA"))
+            }, FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
+            setOnClickListener { closeModal() }
+        }, LinearLayout.LayoutParams(dp(28), dp(28)))
+        card.addView(hdr)
+
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        populate(body, closeModal)
+        card.addView(body)
+
+        val cardW = dp(if (isPort()) 320 else 360)
+        backdrop.addView(card, FrameLayout.LayoutParams(cardW, -2, Gravity.CENTER))
+        backdrop.setOnClickListener { closeModal() }
+        card.setOnClickListener { }
+
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        backdrop.alpha = 0f
+        card.scaleX = 0.94f
+        card.scaleY = 0.94f
+        backdrop.animate().alpha(1f).setDuration(180).start()
+        card.animate().scaleX(1f).scaleY(1f).setDuration(220)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f)).start()
+    }
+
+    private fun glassModalRow(iconName: String, title: String, subtitle: String, accentHex: String, onClick: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            val ac = Color.parseColor(accentHex)
+            addView(FrameLayout(this@MainActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(9).toFloat()
+                    setColor(Color.argb(32, Color.red(ac), Color.green(ac), Color.blue(ac)))
+                }
+                addView(ImageView(this@MainActivity).apply {
+                    setImageDrawable(Ic(iconName))
+                    setColorFilter(ac)
+                }, FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER))
+            }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this@MainActivity).apply {
+                text = title
+                setTextColor(Color.parseColor("#F5F7FA"))
+                textSize = 13.5f
+                typeface = font(600)
+            })
+            col.addView(TextView(this@MainActivity).apply {
+                text = subtitle
+                setTextColor(Color.argb(160, 226, 232, 240))
+                textSize = 10.5f
+            })
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageView(this@MainActivity).apply {
+                setImageDrawable(Ic("chev"))
+                setColorFilter(Color.argb(115, 255, 255, 255))
+            }, LinearLayout.LayoutParams(dp(12), dp(12)))
+            setOnClickListener {
+                Sfx.click()
+                onClick()
+            }
+        }
+
     private fun showImportModsChooser() {
-        val items = arrayOf(
-            t("Import Texture Pack (.zip)", "Import Texture Pack (.zip)"),
-            t("Import Mod Disc (.iso)", "Import Mod Disc (.iso)"),
-            t("Kelola Mod & Texture di Game Deck", "Manage Mods & Textures in Game Deck")
-        )
-        AlertDialog.Builder(this)
-            .setTitle(t("Import Mod NSUN5", "Import NSUN5 Mods"))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> pickTexturePack()
-                    1 -> pickModIso()
-                    2 -> {
-                        if (!isIsoInstalled()) {
-                            toast(t("Import ISO terlebih dahulu untuk membuka Game Deck.", "Import ISO first to open Game Deck."))
-                        } else {
-                            deck.open(3)
-                        }
-                    }
+        showGlassModal(
+            t("Import Mod", "Import Mods"),
+            t("Pilih jenis file yang akan dipasang", "Choose a package type to install")
+        ) { body, closeModal ->
+            val grp = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.argb(150, 28, 32, 42))
+                    setStroke(1, Color.argb(24, 255, 255, 255))
                 }
             }
-            .setNegativeButton(t("Batal", "Cancel"), null)
-            .show()
+            grp.addView(glassModalRow(
+                "image",
+                t("Texture Pack (.zip)", "Texture Pack (.zip)"),
+                t("Ganti tekstur HD / UI karakter", "Replace HD textures & UI"),
+                "#60A5FA"
+            ) {
+                closeModal()
+                pickTexturePack()
+            })
+            grp.addView(View(this).apply { setBackgroundColor(Color.argb(20, 255, 255, 255)) },
+                LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(54); rightMargin = dp(12) })
+            grp.addView(glassModalRow(
+                "folder",
+                t("Mod Disc (.iso)", "Mod Disc (.iso)"),
+                t("Pasang mod ISO NSUN5 tambahan", "Install NSUN5 mod ISO"),
+                "#FF8A1E"
+            ) {
+                closeModal()
+                pickModIso()
+            })
+            body.addView(grp)
+
+            body.addView(TextView(this).apply {
+                text = t("Batal", "Cancel")
+                setTextColor(Color.parseColor("#F5F7FA"))
+                textSize = 12.5f
+                typeface = font(600)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(11).toFloat()
+                    setColor(Color.argb(24, 255, 255, 255))
+                }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener { closeModal() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
+    }
+
+    private fun showModsManagerModal() {
+        val mods = runCatching { modMgr.listMods() }.getOrDefault(emptyList())
+        val packs = runCatching { texPacks.list() }.getOrDefault(emptyList())
+        showGlassModal(
+            "Mods Manager",
+            t("${mods.size} mod · ${packs.size} texture pack", "${mods.size} mods · ${packs.size} texture packs")
+        ) { body, closeModal ->
+            val grp = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.argb(150, 28, 32, 42))
+                    setStroke(1, Color.argb(24, 255, 255, 255))
+                }
+            }
+            if (mods.isEmpty() && packs.isEmpty()) {
+                grp.addView(TextView(this).apply {
+                    text = t("Belum ada mod atau texture terpasang.", "No mods or texture packs installed.")
+                    setTextColor(Color.argb(165, 226, 232, 240))
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(16), dp(18), dp(16), dp(18))
+                })
+            } else {
+                var first = true
+                for (p in packs) {
+                    if (!first) grp.addView(View(this).apply { setBackgroundColor(Color.argb(20, 255, 255, 255)) },
+                        LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(54); rightMargin = dp(12) })
+                    first = false
+                    grp.addView(glassModalRow("image", p.name, t("${p.textures} tekstur", "${p.textures} textures"), "#60A5FA") {
+                        toast(p.name)
+                    })
+                }
+                for (m in mods) {
+                    if (!first) grp.addView(View(this).apply { setBackgroundColor(Color.argb(20, 255, 255, 255)) },
+                        LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(54); rightMargin = dp(12) })
+                    first = false
+                    grp.addView(glassModalRow("folder", m.name, t("Mod ISO", "Mod ISO"), "#FF8A1E") {
+                        toast(m.name)
+                    })
+                }
+            }
+            body.addView(grp)
+            body.addView(TextView(this).apply {
+                text = t("Tutup", "Close")
+                setTextColor(Color.parseColor("#F5F7FA"))
+                textSize = 12.5f
+                typeface = font(600)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(11).toFloat()
+                    setColor(Color.argb(24, 255, 255, 255))
+                }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener { closeModal() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1054,7 +1219,6 @@ class MainActivity : Activity() {
         progressOverlay = null
     }
 
-    // ─── Settings Modal (rX-Labs liquid glass style, NO login/permissions) ─
     private fun openSettings() {
         closeSettings()
         val overlay = FrameLayout(this).apply {
@@ -1069,7 +1233,6 @@ class MainActivity : Activity() {
             setPadding(p, dp(18), p, p)
         }
 
-        // Header with APK icon + title + close button
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1218,7 +1381,7 @@ class MainActivity : Activity() {
             Sfx.back()
             closeSettings()
         }
-        card.setOnClickListener { /* consume */ }
+        card.setOnClickListener {  }
 
         (window.decorView as FrameLayout).addView(overlay, FrameLayout.LayoutParams(-1, -1))
         settingsOverlay = overlay
@@ -1283,7 +1446,6 @@ class MainActivity : Activity() {
         settingsOverlay = null
     }
 
-    // Minimal ambient wave & dot backdrop matching rXL dark console vibe
     private class RxlBackdropView(ctx: Context) : View(ctx) {
         private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE

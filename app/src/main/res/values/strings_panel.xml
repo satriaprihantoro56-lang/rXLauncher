@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The game menu (engine/GamePanel.kt) -->
 <resources>
     <string name="gp_tab_graphics">Graphics</string>
     <string name="gp_tab_controls">Controls</string>

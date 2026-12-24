@@ -1,6 +1,3 @@
-// hlgs_texcache: cache tekstur di atas hl::gfx::UploadTracker + resolveTexture.
-// Menjaga tekstur RGBA hasil decode agar tidak di-decode ulang tiap draw, dengan batas memori LRU
-// dan pelacakan halaman render target (FBP) agar tekstur yang sebenarnya render target bisa dikenali backend.
 #pragma once
 #include <cstdint>
 #include <list>
@@ -17,7 +14,7 @@ namespace hlgs
         int w = 0, h = 0;
         uint64_t generation = 0;
         uint64_t byteSize = 0;
-        std::vector<uint8_t> rgba; // alpha tetap skala GS (0x80 = 1.0)
+        std::vector<uint8_t> rgba;
     };
 
     class TextureCache
@@ -29,13 +26,11 @@ namespace hlgs
         void upload(const uint8_t *data, uint32_t size);
         void endUpload();
         void localToLocal(const Transfer &t);
-        void flush(); // TEXFLUSH
+        void flush();
 
-        // Menandai FBP pernah dipakai sebagai render target (untuk mengenali RT-as-texture di backend GPU).
         void markRenderTarget(uint32_t fbp);
         bool isRenderTarget(uint32_t tbp) const;
 
-        // Mengambil tekstur yang cocok untuk TEX0 + TEXA. Mengembalikan nullptr jika gagal (mis. RT/format belum didukung).
         const CachedTexture *getOrDecode(uint64_t tex0, const hl::gfx::Texa &texa, hl::gfx::TexResult *status = nullptr);
 
         size_t entryCount() const { return m_entries.size(); }
@@ -61,6 +56,6 @@ namespace hlgs
         uint64_t m_uploadSeq = 1;
         std::list<uint64_t> m_lru;
         std::unordered_map<uint64_t, Entry> m_entries;
-        std::unordered_set<uint32_t> m_rtPages; // TBP-aligned: fbp * 32
+        std::unordered_set<uint32_t> m_rtPages;
     };
-} // namespace hlgs
+}

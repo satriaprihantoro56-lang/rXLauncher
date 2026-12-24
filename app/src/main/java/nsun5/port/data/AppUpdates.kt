@@ -10,24 +10,15 @@ const val REPO_URL = "https://github.com/$REPO"
 
 data class UpdateInfo(val version: String, val notes: String, val apkUrl: String, val size: Long, val nightly: Boolean)
 
-/** The update dialog's state. */
 sealed interface UpdateState {
     object Idle : UpdateState
     object Checking : UpdateState
     data class Available(val info: UpdateInfo) : UpdateState
     data class Downloading(val info: UpdateInfo, val done: Long, val total: Long) : UpdateState
-    /** Downloaded, but Android has not yet let this app install packages. */
+    
     data class NeedPermission(val info: UpdateInfo) : UpdateState
 }
 
-/**
- * Looks at the repository's GitHub releases. A test build (0.0.0-dev.N, version code N = the CI run) follows the
- * "android-nightly" pre-release, whose text carries the run number; a normal build follows the highest version among
- * the `vX.Y.Z[-beta.N]` (and the older `android-vX.Y.Z`) releases, pre-releases included while the app is in beta:
- * 0.1.0-beta < 0.1.0-beta.2 < 0.1.0.
- *
- * Automatically falls back to GitHub's Atom feed + expanded_assets HTML when the anonymous REST API hits HTTP 403.
- */
 object AppUpdates {
     private data class Candidate(val version: String, val tag: String, val body: String, val apkUrl: String, val size: Long, val nightly: Boolean)
 
@@ -77,7 +68,7 @@ object AppUpdates {
         val html = Net.getText("https://github.com/$REPO/releases/expanded_assets/$encodedTag")
         val href = Regex("""href="(/${Regex.escape(REPO)}/releases/download/[^"]+\.apk)"""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1) ?: return null
-        return Candidate(name, tag, "", "https://github.com$href", -1L, false)
+        return Candidate(name, tag, "", "https:
     }
 
     internal fun parseAtomTags(xml: String): List<String> {
@@ -92,7 +83,6 @@ object AppUpdates {
         val fileNames = when (lang.lowercase()) {
             else -> listOf("CHANGELOG.md")
         }
-        // Try the release's exact tag first, then `main` (covers releases whose tag was moved or updated afterwards).
         for (ref in listOf(tag, "main").distinct()) {
             val raw = "https://raw.githubusercontent.com/$REPO/$ref"
             for (name in fileNames) {
@@ -106,7 +96,7 @@ object AppUpdates {
         return fromBody.ifBlank { fallbackBody.trim().take(8000) }
     }
 
-    /** Reads the localized changelog bundled in APK assets (`assets/changelog/CHANGELOG*.md`). */
+    
     fun loadBundledNotes(context: Context, version: String, lang: String = java.util.Locale.getDefault().language): String {
         val fileNames = when (lang.lowercase()) {
             else -> listOf("changelog/CHANGELOG.md")
@@ -120,16 +110,13 @@ object AppUpdates {
         return ""
     }
 
-    /** "v0.1.0-beta" or "android-v0.2.0" -> "0.1.0-beta" / "0.2.0"; anything else (the nightly) -> null. */
+    
     internal fun versionOf(tag: String): String? {
         val v = tag.removePrefix("android-").removePrefix("v")
         return v.takeIf { parse(it) != null && v != tag }
     }
 
-    /**
-     * Extracts [version]'s section (or the newest `## ` section when [version] is null / not explicitly found)
-     * from a CHANGELOG file, without the heading line itself.
-     */
+    
     internal fun section(changelog: String, version: String? = null): String {
         val lines = changelog.replace("\r", "").lines()
         val from = if (!version.isNullOrBlank()) {
@@ -144,10 +131,7 @@ object AppUpdates {
         return lines.subList(from + 1, to).joinToString("\n").trim().take(8000)
     }
 
-    /**
-     * When falling back to a bilingual GitHub Release body (`## English` / `## Bahasa Indonesia`),
-     * returns only the user's language block instead of showing all three languages concatenated.
-     */
+    
     internal fun extractBodyForLanguage(body: String, lang: String): String {
         if (body.isBlank()) return ""
         val lines = body.replace("\r", "").lines()
@@ -162,7 +146,7 @@ object AppUpdates {
         return lines.subList(from + 1, to).joinToString("\n").trim().take(8000)
     }
 
-    /** Mirrors app/build.gradle.kts versionCode formula so releases always increase monotonically and install in place. */
+    
     internal fun expectedVersionCode(vName: String): Int {
         val vParts = vName.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
         val vSuffix = vName.substringAfter('-', "")
@@ -170,10 +154,7 @@ object AppUpdates {
         return maxOf(1, (vParts.getOrElse(0) { 0 } * 10000 + vParts.getOrElse(1) { 0 } * 100 + vParts.getOrElse(2) { 0 }) * 100 + vPre)
     }
 
-    /**
-     * Compares "1.2.3", "1.2.3-beta", "1.2.3-beta.2": numbers first; for the same numbers a release without a suffix
-     * is newer than one with it, and suffixes compare piece by piece (numbers as numbers, a longer one is newer).
-     */
+    
     internal fun compareVersions(a: String, b: String): Int {
         val c = compare(parse(a) ?: listOf(0), parse(b) ?: listOf(0))
         if (c != 0) return c
@@ -217,11 +198,6 @@ sealed interface CatalogState {
     data class Loaded(val packs: List<CatalogPack>) : CatalogState
 }
 
-/**
- * The list of texture packs the app offers to download: android/texture-packs.json in the repository, read from
- * `main`, so packs can be added or fixed without a new app version.
- * Format: {"packs":[{"name":"…","description":"…","url":"https://…/pack.zip","size":123456}]}
- */
 object TextureCatalog {
     const val URL = "https://raw.githubusercontent.com/$REPO/main/android/texture-packs.json"
 

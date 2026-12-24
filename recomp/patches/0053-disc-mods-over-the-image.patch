@@ -3,7 +3,7 @@ index b5ceb44..e15a464 100644
 --- a/ps2xRuntime/src/lib/hl_image.cpp
 +++ b/ps2xRuntime/src/lib/hl_image.cpp
 @@ -1,6 +1,10 @@
- // Hidden Leaf: the disc image, read in place. On Android the launcher hands it over open, as /proc/self/fd/<n>: opening that
+ // NSUN5: the disc image, read in place. On Android the launcher hands it over open, as /proc/self/fd/<n>: opening that
  // path again repeats the storage permission check, which an app without storage permission fails, so it is read through the
  // descriptor, with pread (no shared offset). Sectors are the disc's real ones; file names come from its ISO 9660 directory.
 +//
@@ -262,7 +262,7 @@ index e721af2..f934570 100644
 @@ -326,8 +326,7 @@ uint64_t PS2IopHostAdapter::openHostFile(std::string_view path)
      const std::filesystem::path hostPath{std::string(path)};
      if (hlImageIs(hostPath.string()))
-     {   // Hidden Leaf: the path of an image handed over open cannot be opened again
+     {   // NSUN5: the path of an image handed over open cannot be opened again
 -        const int fd = hlImageDup();
 -        std::FILE *image = fd >= 0 ? ::fdopen(fd, "rb") : nullptr;
 +        std::FILE *image = hlImageOpenFile(std::string(), nullptr); // (through the reader, for the mods)

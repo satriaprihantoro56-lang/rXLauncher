@@ -16,7 +16,7 @@ index 589d768..550d449 100644
      DESTINATION include
  )
 +
-+# Hidden Leaf: the VU does not fuse multiply-adds, whatever -march allows
++# NSUN5: the VU does not fuse multiply-adds, whatever -march allows
 +set_source_files_properties(src/lib/vu/ps2_vu1_core.cpp src/lib/vu/ps2_vu1_upper.cpp src/lib/vu/ps2_vu1_lower.cpp src/lib/vu/ps2_vu_fast.cpp
 +    PROPERTIES COMPILE_OPTIONS "-ffp-contract=off" SKIP_UNITY_BUILD_INCLUSION ON)
 diff --git a/ps2xRuntime/include/runtime/hl_perf.h b/ps2xRuntime/include/runtime/hl_perf.h
@@ -26,7 +26,7 @@ index 0000000..3a3c6f4
 +++ b/ps2xRuntime/include/runtime/hl_perf.h
 @@ -0,0 +1,44 @@
 +#pragma once
-+// Hidden Leaf: HL_PERF=1: where the time of a frame goes (src/lib/hl_perf.cpp). The game thread is always in exactly one
++// NSUN5: HL_PERF=1: where the time of a frame goes (src/lib/hl_perf.cpp). The game thread is always in exactly one
 +// category, so they add up to the frame. The GS is another thread: its CPU time, read from the kernel.
 +#include <cstdint>
 +
@@ -95,7 +95,7 @@ index 67c8184..7b2685d 100644
      std::array<uint64_t, 16> m_viLatestWrite{};
      std::array<uint64_t, 4> m_accLatestWrite{};
  
-+    // Hidden Leaf: the fast path (ps2_vu_fast.cpp)
++    // NSUN5: the fast path (ps2_vu_fast.cpp)
 +    struct FastImage;
 +    struct FastStallsExit;
 +    struct FastSimResult;
@@ -164,7 +164,7 @@ index 68c3d00..a1407ee 100644
                                       { return !m_events.empty() ||
                                                m_stopRequested.load(std::memory_order_acquire); });
 @@ -2023,7 +2034,15 @@ void EeScheduler::processDueDeadlines()
-                 // Hidden Leaf: a vblank that came late in host time (a slow stretch: loading, the first frames of a
+                 // NSUN5: a vblank that came late in host time (a slow stretch: loading, the first frames of a
                  // scene) does not bring the next ones sooner; with the lag kept, the game ran above 50 Hz until it
                  // caught up (~53 vsyncs/s for minutes after the boot)
 -                const auto nextHostDeadline = std::max(scheduled.hostDeadline + m_vblankPeriod,
@@ -202,7 +202,7 @@ index d7902f7..4b6a544 100644
 +++ b/ps2xRuntime/src/lib/gs/hl_gs_live.cpp
 @@ -1,3 +1,4 @@
 +#include "runtime/hl_perf.h"
- // Hidden Leaf: the live GS stream (see runtime/gs/hl_gs_live.h). The protocol is BT3-Recomp's ps2_gs_live.cpp (GPLv3), in turn
+ // NSUN5: the live GS stream (see runtime/gs/hl_gs_live.h). The protocol is BT3-Recomp's ps2_gs_live.cpp (GPLv3), in turn
  // from PS2Recomp's gs_dump_writer.cpp, reduced to what one process needs: the ring is plain memory.
  #include "runtime/gs/hl_gs_live.h"
 @@ -94,9 +95,16 @@ namespace
@@ -281,7 +281,7 @@ index 0000000..037cb73
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/hl_perf.cpp
 @@ -0,0 +1,247 @@
-+// Hidden Leaf: the per-frame numbers of HL_PERF=1 (see runtime/hl_perf.h). Every second a line in the log and on the overlay.
++// NSUN5: the per-frame numbers of HL_PERF=1 (see runtime/hl_perf.h). Every second a line in the log and on the overlay.
 +// HL_PERF_FROM=<vsync>: the fixed measure: from that vsync 10 s of warm-up, then 30 s measured, then a [perf] RESULT line.
 +#include "runtime/hl_perf.h"
 +
@@ -727,7 +727,7 @@ index 0000000..84a1aae
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/vu/ps2_vu_fast.cpp
 @@ -0,0 +1,1583 @@
-+// Hidden Leaf: the VU's fast path. The interpreter (ps2_vu1_core.cpp) models every pipeline cycle by cycle, at about 1 us per
++// NSUN5: the VU's fast path. The interpreter (ps2_vu1_core.cpp) models every pipeline cycle by cycle, at about 1 us per
 +// pair on the phones; a fight runs some 350 000 pairs per frame. Since a read of a register that is still being written
 +// stalls until it is ready, the registers behave sequentially; only the Q and P registers and the MAC flags can be seen
 +// "late", and those depend on the cycle count. So the code is translated, when first run, into a list of small operations:

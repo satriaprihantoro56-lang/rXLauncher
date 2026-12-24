@@ -26,7 +26,7 @@ namespace hl::gfx::ui2d
     struct SpriteKey
     {
         uint64_t textureKey = 0;
-        uint8_t blendMode = 0; // 0 = opaque, 1 = standard alpha, 2 = additive
+        uint8_t blendMode = 0;
         bool textured = true;
         ScissorRect scissor{};
 
@@ -45,7 +45,6 @@ namespace hl::gfx::ui2d
         uint32_t indexCount = 0;
     };
 
-    // Converts PS2 SPRITE (prim type 6) two-corner rectangles into indexed triangle lists for Vulkan/GLES.
     class SpriteBatch
     {
     public:
@@ -54,7 +53,6 @@ namespace hl::gfx::ui2d
                         float x0, float y0, float x1, float y1, float z,
                         float u0, float v0, float u1, float v1,
                         uint32_t rgba);
-        // Helper for PS2 12.4 fixed-point XYZ coordinates and FST (12.4) texels normalized by texture size.
         void pushPs2Sprite(const SpriteKey &key,
                            int32_t x0_fp4, int32_t y0_fp4, int32_t x1_fp4, int32_t y1_fp4, float z,
                            int32_t u0_fp4, int32_t v0_fp4, int32_t u1_fp4, int32_t v1_fp4,
@@ -70,4 +68,4 @@ namespace hl::gfx::ui2d
         std::vector<uint32_t> m_indices;
         std::vector<BatchCmd> m_commands;
     };
-} // namespace hl::gfx::ui2d
+}

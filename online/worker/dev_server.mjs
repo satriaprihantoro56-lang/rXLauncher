@@ -1,4 +1,4 @@
-// Local live dev server for testing Hidden Leaf Online (worker.js) in real time on Android devices over Wi-Fi.
+// Local live dev server for testing NSUN5 Online (worker.js) in real time on Android devices over Wi-Fi.
 // Includes built-in RFC 6455 WebSocket relay (/v1/ws) with live Spectator fan-out and late-join history replay.
 // Run: node online/worker/dev_server.mjs [port=8787]
 import http from "node:http";
@@ -25,7 +25,7 @@ const D1 = {
 
 const env = { DB: D1, ALLOWED_VERSIONS: "1" };
 
-// ---- In-memory WebSocket relay matching HiddenLeafRelay in worker.js
+// ---- In-memory WebSocket relay matching Nsun5Relay in worker.js
 const relays = new Map(); // code -> { h: Set<sock>, g: Set<sock>, s: Set<sock>, specHistory: Buffer[] }
 function getRelay(code) {
     let r = relays.get(code);
@@ -183,5 +183,5 @@ server.on("upgrade", (req, socket) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-    console.log(`Hidden Leaf Online live dev server listening on http://0.0.0.0:${PORT} (HTTP + WS Spectator Relay)`);
+    console.log(`NSUN5 Online live dev server listening on http://0.0.0.0:${PORT} (HTTP + WS Spectator Relay)`);
 });

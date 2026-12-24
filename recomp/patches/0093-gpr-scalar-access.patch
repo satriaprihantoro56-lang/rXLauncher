@@ -9,7 +9,7 @@ diff --git a/ps2xRuntime/include/ps2_runtime_macros.h b/ps2xRuntime/include/ps2_
 -#define GPR_S32(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0 : PS2_EXTRACT_EPI32_0(ctx_ptr->r[reg_idx]))
 -#define GPR_U64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0ULL : static_cast<uint64_t>(PS2_EXTRACT_EPI64_0(ctx_ptr->r[reg_idx])))
 -#define GPR_S64(ctx_ptr, reg_idx) ((reg_idx == 0) ? 0LL : PS2_EXTRACT_EPI64_0(ctx_ptr->r[reg_idx]))
-+// Hidden Leaf: the low 32 or 64 bits of a GPR read and written as plain integers in memory (the host is little-endian,
++// NSUN5: the low 32 or 64 bits of a GPR read and written as plain integers in memory (the host is little-endian,
 +// so they are the register's first bytes). Taking them out of the 128-bit vector cost a vector load and a move to an
 +// integer register on every read, and a load, an insert and a 128-bit store on every write (ARM64, sse2neon).
 +static inline uint32_t Ps2GprLoadU32(const R5900Context *ctx, int reg)

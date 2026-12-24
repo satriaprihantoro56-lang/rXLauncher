@@ -8,17 +8,17 @@
 
 #if defined(HL_SEAM_EMBED_GSOWN)
 extern "C" {
-    int Bt4Gsx_Run(const void *args);
-    void Bt4Gsx_SurfaceChanged(void *window, int width, int height);
-    void Bt4Gsx_SurfaceDestroyed(void);
-    void Bt4Gsx_Stop(void);
-    void Bt4Gsx_SetVideo(const void *video);
-    void Bt4Gsx_SetZeroFg(int multiplier);
-    int Bt4Gsx_PresentRate(void);
-    bool Bt4Gsx_NativeOn(void);
-    void Bt4Gsx_LiveFight(bool live);
-    void Bt4Gsx_WideCamera(bool wide);
-    void Bt4Gsx_GsDump(const char *base, int frames);
+    int Nsun5Gsx_Run(const void *args);
+    void Nsun5Gsx_SurfaceChanged(void *window, int width, int height);
+    void Nsun5Gsx_SurfaceDestroyed(void);
+    void Nsun5Gsx_Stop(void);
+    void Nsun5Gsx_SetVideo(const void *video);
+    void Nsun5Gsx_SetZeroFg(int multiplier);
+    int Nsun5Gsx_PresentRate(void);
+    bool Nsun5Gsx_NativeOn(void);
+    void Nsun5Gsx_LiveFight(bool live);
+    void Nsun5Gsx_WideCamera(bool wide);
+    void Nsun5Gsx_GsDump(const char *base, int frames);
 }
 #endif
 
@@ -68,24 +68,24 @@ namespace hl::gfx
             {
 #if defined(HL_SEAM_EMBED_GSOWN)
                 (void)libDir;
-                m_run = reinterpret_cast<int (*)(const GsxArgsAbi *)>(&Bt4Gsx_Run);
-                m_surfaceChanged = &Bt4Gsx_SurfaceChanged;
-                m_surfaceDestroyed = &Bt4Gsx_SurfaceDestroyed;
-                m_stop = &Bt4Gsx_Stop;
-                m_setVideo = reinterpret_cast<void (*)(const GsxVideoAbi *)>(&Bt4Gsx_SetVideo);
-                m_setZeroFg = &Bt4Gsx_SetZeroFg;
-                m_presentRate = &Bt4Gsx_PresentRate;
-                m_nativeOn = &Bt4Gsx_NativeOn;
-                m_liveFight = &Bt4Gsx_LiveFight;
-                m_wideCamera = &Bt4Gsx_WideCamera;
-                m_gsDump = &Bt4Gsx_GsDump;
+                m_run = reinterpret_cast<int (*)(const GsxArgsAbi *)>(&Nsun5Gsx_Run);
+                m_surfaceChanged = &Nsun5Gsx_SurfaceChanged;
+                m_surfaceDestroyed = &Nsun5Gsx_SurfaceDestroyed;
+                m_stop = &Nsun5Gsx_Stop;
+                m_setVideo = reinterpret_cast<void (*)(const GsxVideoAbi *)>(&Nsun5Gsx_SetVideo);
+                m_setZeroFg = &Nsun5Gsx_SetZeroFg;
+                m_presentRate = &Nsun5Gsx_PresentRate;
+                m_nativeOn = &Nsun5Gsx_NativeOn;
+                m_liveFight = &Nsun5Gsx_LiveFight;
+                m_wideCamera = &Nsun5Gsx_WideCamera;
+                m_gsDump = &Nsun5Gsx_GsDump;
                 return true;
 #elif defined(HL_SEAM_LEGACY_GSX) && (defined(__ANDROID__) || defined(__linux__))
                 if (m_handle != nullptr)
                     return true;
                 const char *dir = (libDir != nullptr && libDir[0] != '\0') ? libDir : ".";
                 char path[512];
-                const char *candidates[] = { "libnsun5port.so", "libnsun5.so", "libbt4gsx.so" };
+                const char *candidates[] = { "libnsun5port.so", "libnsun5.so" };
                 for (const char *name : candidates)
                 {
                     std::snprintf(path, sizeof(path), "%s/%s", dir, name);
@@ -98,17 +98,17 @@ namespace hl::gfx
                     std::fprintf(stderr, "[hl::gfx] dlopen renderer failed in %s: %s\n", dir, dlerror());
                     return false;
                 }
-                m_run = reinterpret_cast<int (*)(const GsxArgsAbi *)>(dlsym(m_handle, "Bt4Gsx_Run"));
-                m_surfaceChanged = reinterpret_cast<void (*)(void *, int, int)>(dlsym(m_handle, "Bt4Gsx_SurfaceChanged"));
-                m_surfaceDestroyed = reinterpret_cast<void (*)()>(dlsym(m_handle, "Bt4Gsx_SurfaceDestroyed"));
-                m_stop = reinterpret_cast<void (*)()>(dlsym(m_handle, "Bt4Gsx_Stop"));
-                m_setVideo = reinterpret_cast<void (*)(const GsxVideoAbi *)>(dlsym(m_handle, "Bt4Gsx_SetVideo"));
-                m_setZeroFg = reinterpret_cast<void (*)(int)>(dlsym(m_handle, "Bt4Gsx_SetZeroFg"));
-                m_presentRate = reinterpret_cast<int (*)()>(dlsym(m_handle, "Bt4Gsx_PresentRate"));
-                m_nativeOn = reinterpret_cast<bool (*)()>(dlsym(m_handle, "Bt4Gsx_NativeOn"));
-                m_liveFight = reinterpret_cast<void (*)(bool)>(dlsym(m_handle, "Bt4Gsx_LiveFight"));
-                m_wideCamera = reinterpret_cast<void (*)(bool)>(dlsym(m_handle, "Bt4Gsx_WideCamera"));
-                m_gsDump = reinterpret_cast<void (*)(const char *, int)>(dlsym(m_handle, "Bt4Gsx_GsDump"));
+                m_run = reinterpret_cast<int (*)(const GsxArgsAbi *)>(dlsym(m_handle, "Nsun5Gsx_Run"));
+                m_surfaceChanged = reinterpret_cast<void (*)(void *, int, int)>(dlsym(m_handle, "Nsun5Gsx_SurfaceChanged"));
+                m_surfaceDestroyed = reinterpret_cast<void (*)()>(dlsym(m_handle, "Nsun5Gsx_SurfaceDestroyed"));
+                m_stop = reinterpret_cast<void (*)()>(dlsym(m_handle, "Nsun5Gsx_Stop"));
+                m_setVideo = reinterpret_cast<void (*)(const GsxVideoAbi *)>(dlsym(m_handle, "Nsun5Gsx_SetVideo"));
+                m_setZeroFg = reinterpret_cast<void (*)(int)>(dlsym(m_handle, "Nsun5Gsx_SetZeroFg"));
+                m_presentRate = reinterpret_cast<int (*)()>(dlsym(m_handle, "Nsun5Gsx_PresentRate"));
+                m_nativeOn = reinterpret_cast<bool (*)()>(dlsym(m_handle, "Nsun5Gsx_NativeOn"));
+                m_liveFight = reinterpret_cast<void (*)(bool)>(dlsym(m_handle, "Nsun5Gsx_LiveFight"));
+                m_wideCamera = reinterpret_cast<void (*)(bool)>(dlsym(m_handle, "Nsun5Gsx_WideCamera"));
+                m_gsDump = reinterpret_cast<void (*)(const char *, int)>(dlsym(m_handle, "Nsun5Gsx_GsDump"));
                 return m_run != nullptr && m_surfaceChanged != nullptr && m_surfaceDestroyed != nullptr && m_stop != nullptr;
 #else
                 (void)libDir;
@@ -118,7 +118,6 @@ namespace hl::gfx
 
             bool init(const InitParams &params) override
             {
-                // The ABI struct only borrows the caller's strings: they must outlive run().
                 m_args = GsxArgsAbi{
                     params.ring, params.window, params.width, params.height, params.root, params.ini,
                     params.renderer, params.upscale, params.driverDir, params.driverLib, params.hookDir,
@@ -195,10 +194,10 @@ namespace hl::gfx
             void (*m_wideCamera)(bool) = nullptr;
             void (*m_gsDump)(const char *, int) = nullptr;
         };
-    } // namespace
+    }
 
     std::unique_ptr<Renderer> makeLegacyGsxRenderer()
     {
         return std::make_unique<LegacyGsxRenderer>();
     }
-} // namespace hl::gfx
+}

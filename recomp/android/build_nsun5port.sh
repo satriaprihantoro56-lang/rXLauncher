@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Unified build script: builds a SINGLE library libnsun5port.so (Android arm64-v8a)
-# containing both the NSUN5 PS2Recomp game engine AND the embedded hlgs renderer
-# (with Rumble Racing DiligentCore Vulkan backend via tools/rr_engine.sh).
-#
-# Required inputs (can be overridden by env vars):
-#   ANDROID_NDK_HOME  Android NDK path
-#   PS2R              Path to PS2Recomp with patches & generated runner code (default: build/PS2Recomp)
-#   FFMPEG            Path to prebuilt Android FFmpeg (include/, lib/*.a)
-#   ARMSX2            Path to ARMSX2 source (for pcsx2/SPU2)
-#   HL_NOMINUM_DIR    Path to Nominum Render source (core/vif1.cpp)
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -30,7 +20,6 @@ if [ "$V80" = "1" ]; then
     LIB_NAME="libnsun5port_v80.so"
 fi
 
-# Check required engine sources
 missing=0
 for check_path in \
     "$NDK/build/cmake/android.toolchain.cmake" \
@@ -48,11 +37,9 @@ if [ "$missing" = "1" ]; then
     exit 1
 fi
 
-# Prepare DiligentCore Vulkan renderer from tools/rr_engine.sh
 echo "=== Preparing rr-engine (DiligentCore Vulkan) ==="
 bash "$here/tools/rr_engine.sh"
 
-# Compile standalone Vulkan shaders (gs_tfx.vert/frag) to embedded SPIR-V header via NDK glslc
 GLSLC="$NDK/shader-tools/linux-x86_64/glslc"
 SPV_HDR="$here/recomp/android/gsown/hlgs_shaders_spv.h"
 if [ -x "$GLSLC" ]; then
@@ -91,7 +78,7 @@ cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DANDROID_ABI=arm64-v8a \
     -DANDROID_PLATFORM=android-29 \
     -DANDROID_STL=c++_static \
-    -DUN5_MARCH="$MARCH" \
+    -DNSUN5_MARCH="$MARCH" \
     -DHL_NO_SDL3=ON \
     -DHL_EMBED_GSOWN=ON \
     -DHL_GSOWN=ON \
@@ -107,8 +94,8 @@ cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DARMSX2="$ARMSX2" \
     -DHL_NOMINUM_DIR="$NOMINUM"
 
-echo "=== Building target un5 -> $LIB_NAME ==="
-cmake --build "$OUT" --target un5 -j"${JOBS:-$(nproc)}"
+echo "=== Building target nsun5 -> $LIB_NAME ==="
+cmake --build "$OUT" --target nsun5 -j"${JOBS:-$(nproc)}"
 
 JNI_DIR="$here/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$JNI_DIR"

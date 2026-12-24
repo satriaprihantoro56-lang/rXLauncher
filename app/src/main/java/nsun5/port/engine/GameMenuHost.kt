@@ -3,27 +3,24 @@ package nsun5.port.engine
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import nsun5.port.Liquid
-import nsun5.port.Lq
+import nsun5.port.Ic
 import nsun5.port.data.EngineSettings
 import nsun5.port.touch.PadMap
 import nsun5.port.touch.TouchMode
 import kotlin.math.roundToInt
 
-/**
- * Full-screen PS GameDeck × Liquid Glass iOS 27.3 in-game menu (auto-pauses game).
- * Complete settings inside one sleek GameHub-style sidebar shell:
- * Grafis (all 7 NSUN5 settings) · Kontrol · Umum · Sistem.
- */
 class GameMenuHost(
     context: Context,
     val state: GameMenuState,
@@ -31,101 +28,125 @@ class GameMenuHost(
 ) : FrameLayout(context) {
     private val density = context.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).roundToInt()
+    private fun dpf(v: Float): Float = v * density
 
-    private val onAccent = Color.parseColor("#0A0C12")
-    private val accentAmber = Color.parseColor("#F59E0B")
-    private val dangerRed = Color.parseColor("#EF4444")
-    private val glassRowBg = Color.argb(26, 255, 255, 255)
-    private val glassStroke = Color.argb(38, 255, 255, 255)
+    private val accentOrange = Color.parseColor("#FF8A1E")
+    private val accentBlue = Color.parseColor("#60A5FA")
+    private val dangerRed = Color.parseColor("#FF453A")
+    private val textPrimary = Color.parseColor("#F5F7FA")
+    private val textSecondary = Color.argb(165, 226, 232, 240)
+    private val surfaceShell = Color.argb(232, 16, 18, 24)
+    private val surfaceSidebar = Color.argb(190, 22, 25, 33)
+    private val surfaceGroup = Color.argb(168, 28, 32, 42)
+    private val borderSubtle = Color.argb(28, 255, 255, 255)
+    private val dividerColor = Color.argb(20, 255, 255, 255)
+    private val segTrackColor = Color.argb(24, 255, 255, 255)
+    private val segActiveColor = Color.argb(58, 255, 255, 255)
 
     private val shell: LinearLayout
     private val navCol: LinearLayout
     private val paneTitle: TextView
     private val paneSub: TextView
     private val content: LinearLayout
-    private var activeTab = 0 // 0=Grafis, 1=Kontrol, 2=Umum, 3=Sistem
+    private var activeTab = 0
 
-    private val tabs = listOf("Grafis", "Kontrol", "Umum", "Sistem")
+    private val tabs = listOf(
+        "Grafis" to "sliders",
+        "Kontrol" to "target",
+        "Umum" to "gear",
+        "Sistem" to "info",
+    )
 
     init {
-        setBackgroundColor(Color.argb(218, 6, 8, 14))
+        setBackgroundColor(Color.argb(206, 6, 8, 12))
         isClickable = true
         isFocusable = true
         visibility = GONE
 
-        // Full-screen Liquid Glass GameDeck shell
         shell = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = Liquid(dp(28).toFloat(), density, 0, Lq.T_SHEET)
-            val p = dp(16)
-            setPadding(p, p, p, p)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpf(24f)
+                setColor(surfaceShell)
+                setStroke(1, borderSubtle)
+            }
+            elevation = dpf(14f)
         }
 
-        // Left PS / GameHub Sidebar Rail
         val sidebar = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(22).toFloat()
-                setColor(Color.argb(22, 255, 255, 255))
-                setStroke(dp(1), Color.argb(28, 255, 255, 255))
+                cornerRadii = floatArrayOf(
+                    dpf(24f), dpf(24f), 0f, 0f,
+                    0f, 0f, dpf(24f), dpf(24f),
+                )
+                setColor(surfaceSidebar)
             }
-            setPadding(dp(12), dp(14), dp(12), dp(14))
+            setPadding(dp(12), dp(18), dp(12), dp(14))
         }
 
-        sidebar.addView(TextView(context).apply {
+        val brandRow = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, dp(8), dp(14))
+        }
+        brandRow.addView(TextView(context).apply {
             text = "NSUN5"
-            setTextColor(Color.WHITE)
-            textSize = 18f
+            setTextColor(textPrimary)
+            textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.04f
-            setPadding(dp(6), 0, dp(6), 0)
         })
-        sidebar.addView(TextView(context).apply {
-            text = "GAME DECK"
-            setTextColor(Color.parseColor("#60A5FA"))
+        brandRow.addView(TextView(context).apply {
+            text = if (state.online) "ONLINE" else "PAUSED"
+            setTextColor(if (state.online) Color.parseColor("#34D399") else accentOrange)
             textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.14f
-            setPadding(dp(6), dp(1), dp(6), dp(12))
+            setPadding(0, dp(2), 0, 0)
         })
+        sidebar.addView(brandRow)
 
         navCol = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         sidebar.addView(navCol, LinearLayout.LayoutParams(-1, 0, 1f))
 
         sidebar.addView(TextView(context).apply {
             text = "Lanjutkan"
-            setTextColor(onAccent)
+            setTextColor(Color.parseColor("#0B0D12"))
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            background = pillBg(Color.WHITE, 14)
+            background = pillBg(Color.parseColor("#F5F7FA"), 12)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setOnClickListener { actions.resume() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
-        val sideW = dp(164)
-        shell.addView(sidebar, LinearLayout.LayoutParams(sideW, -1).apply { rightMargin = dp(16) })
+        shell.addView(sidebar, LinearLayout.LayoutParams(dp(152), -1))
 
-        // Right Main Content Pane
+        shell.addView(View(context).apply {
+            setBackgroundColor(dividerColor)
+        }, LinearLayout.LayoutParams(1, -1))
+
         val rightPane = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), 0)
+            setPadding(dp(20), dp(18), dp(20), dp(14))
         }
 
         val topBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(12))
         }
         val titleStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         paneTitle = TextView(context).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(textPrimary)
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = -0.01f
         }
         paneSub = TextView(context).apply {
-            setTextColor(Color.argb(175, 210, 224, 245))
+            setTextColor(textSecondary)
             textSize = 11.5f
             setPadding(0, dp(2), 0, 0)
         }
@@ -133,29 +154,29 @@ class GameMenuHost(
         titleStack.addView(paneSub)
         topBar.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
 
-        topBar.addView(TextView(context).apply {
-            text = if (state.online) "ONLINE" else "PAUSED"
-            setTextColor(if (state.online) Color.parseColor("#34D399") else Color.parseColor("#60A5FA"))
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.08f
-            background = pillBg(Color.argb(34, 255, 255, 255), 10)
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-        })
+        topBar.addView(FrameLayout(context).apply {
+            background = pillBg(Color.argb(24, 255, 255, 255), 16)
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            addView(ImageView(context).apply {
+                setImageDrawable(Ic("close"))
+                setColorFilter(textPrimary)
+            }, LayoutParams(dp(14), dp(14), Gravity.CENTER))
+            setOnClickListener { actions.resume() }
+        }, LinearLayout.LayoutParams(dp(32), dp(32)))
         rightPane.addView(topBar)
 
         val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(content, FrameLayout.LayoutParams(-1, -2))
+        scroll.addView(content, LayoutParams(-1, -2))
         rightPane.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         shell.addView(rightPane, LinearLayout.LayoutParams(0, -1, 1f))
 
         addView(shell, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-            setMargins(dp(14), dp(14), dp(14), dp(14))
+            setMargins(dp(16), dp(14), dp(16), dp(14))
         })
-        setOnClickListener { /* keep full-screen paused until user taps Lanjutkan or Back */ }
-        shell.setOnClickListener { /* consume */ }
+        setOnClickListener { }
+        shell.setOnClickListener { }
     }
 
     fun installOwners(@Suppress("UNUSED_PARAMETER") vararg roots: View) {}
@@ -172,9 +193,9 @@ class GameMenuHost(
         alpha = 0f
         shell.scaleX = 0.96f
         shell.scaleY = 0.96f
-        shell.translationY = dp(12).toFloat()
-        animate().alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
-        shell.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(240)
+        shell.translationY = dpf(10f)
+        animate().alpha(1f).setDuration(190).setInterpolator(DecelerateInterpolator()).start()
+        shell.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(230)
             .setInterpolator(DecelerateInterpolator(1.3f)).start()
         requestFocus()
     }
@@ -210,28 +231,35 @@ class GameMenuHost(
 
     private fun renderNav() {
         navCol.removeAllViews()
-        tabs.forEachIndexed { idx, lbl ->
+        tabs.forEachIndexed { idx, (lbl, iconName) ->
             val sel = idx == activeTab
-            val item = TextView(context).apply {
-                text = lbl
-                setTextColor(if (sel) onAccent else Color.argb(215, 225, 232, 245))
-                textSize = 13f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                background = pillBg(if (sel) Color.WHITE else Color.TRANSPARENT, 14)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = if (sel) pillBg(segActiveColor, 11) else null
+                setPadding(dp(11), dp(9), dp(11), dp(9))
+                addView(ImageView(context).apply {
+                    setImageDrawable(Ic(iconName))
+                    setColorFilter(if (sel) accentOrange else textSecondary)
+                }, LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(10) })
+                addView(TextView(context).apply {
+                    text = lbl
+                    setTextColor(if (sel) textPrimary else textSecondary)
+                    textSize = 13f
+                    typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                })
                 setOnClickListener {
                     if (activeTab != idx) {
                         activeTab = idx
                         render()
                         content.alpha = 0f
-                        content.translationX = dp(12).toFloat()
-                        content.animate().alpha(1f).translationX(0f).setDuration(180)
+                        content.translationY = dpf(8f)
+                        content.animate().alpha(1f).translationY(0f).setDuration(170)
                             .setInterpolator(DecelerateInterpolator()).start()
                     }
                 }
             }
-            navCol.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+            navCol.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
         }
     }
 
@@ -263,12 +291,11 @@ class GameMenuHost(
         paneTitle.text = "Grafis"
         paneSub.text = "${sizeStr(pct)} ($pct% · $texLbl)  ·  ${state.rendererInUse}"
 
-        // 1. Resolusi (20% - 200%, auto HD texture >= 100%, smooth < 100%)
-        val resBox = LinearLayout(context).apply {
+        val group1 = insetGroup()
+
+        val resRow = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = cardRowBg()
-            setPadding(dp(16), dp(14), dp(16), dp(10))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
+            setPadding(dp(16), dp(13), dp(16), dp(12))
         }
         val rTop = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -276,39 +303,36 @@ class GameMenuHost(
         }
         rTop.addView(TextView(context).apply {
             text = "Resolusi"
-            setTextColor(Color.WHITE)
+            setTextColor(textPrimary)
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val texBadge = TextView(context).apply {
-            text = if (pct >= 100) "AUTO HD" else "SMOOTH"
-            setTextColor(if (pct >= 100) Color.parseColor("#60A5FA") else Color.argb(200, 220, 228, 240))
-            textSize = 9.5f
+            text = if (pct >= 100) "HD" else "Smooth"
+            setTextColor(if (pct >= 100) accentBlue else textSecondary)
+            textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            background = pillBg(if (pct >= 100) Color.argb(46, 59, 130, 246) else Color.argb(26, 255, 255, 255), 8)
-            setPadding(dp(8), dp(3), dp(8), dp(3))
+            background = pillBg(if (pct >= 100) Color.argb(40, 59, 130, 246) else Color.argb(22, 255, 255, 255), 7)
+            setPadding(dp(7), dp(2), dp(7), dp(2))
         }
         rTop.addView(texBadge, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) })
         val resVal = TextView(context).apply {
             text = "$pct% · ${sizeStr(pct)}"
-            setTextColor(Color.WHITE)
+            setTextColor(textPrimary)
             textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
         }
         rTop.addView(resVal)
-        resBox.addView(rTop)
-        val seek = SeekBar(context).apply {
-            max = (200 - 20) / 5
-            progress = ((pct - 20) / 5).coerceIn(0, max)
-            setPadding(dp(2), dp(8), dp(2), dp(4))
+        resRow.addView(rTop)
+
+        val seek = iosSeekBar(max = (200 - 20) / 5, progress = ((pct - 20) / 5).coerceIn(0, 36)).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
                     val p = (20 + prog * 5).coerceIn(20, 200)
                     resVal.text = "$p% · ${sizeStr(p)}"
                     val hd = p >= 100
-                    texBadge.text = if (hd) "AUTO HD" else "SMOOTH"
-                    texBadge.setTextColor(if (hd) Color.parseColor("#60A5FA") else Color.argb(200, 220, 228, 240))
-                    texBadge.background = pillBg(if (hd) Color.argb(46, 59, 130, 246) else Color.argb(26, 255, 255, 255), 8)
+                    texBadge.text = if (hd) "HD" else "Smooth"
+                    texBadge.setTextColor(if (hd) accentBlue else textSecondary)
+                    texBadge.background = pillBg(if (hd) Color.argb(40, 59, 130, 246) else Color.argb(22, 255, 255, 255), 7)
                     paneSub.text = "${sizeStr(p)} ($p% · ${if (hd) "HD" else "Smooth"})  ·  ${state.rendererInUse}"
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -318,39 +342,40 @@ class GameMenuHost(
                 }
             })
         }
-        resBox.addView(seek, LinearLayout.LayoutParams(-1, -2))
-        content.addView(resBox)
+        resRow.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        group1.addView(resRow)
 
-        // 2. Rasio Aspek (Full, 4:3, 16:9, Wide)
         val aspVals = listOf(0, 1333, 1778, 2389)
-        content.addView(choiceItem(
+        addDivider(group1)
+        group1.addView(segmentedRow(
             "Rasio Aspek",
             listOf("Full", "4:3", "16:9", "Wide"),
             aspVals.indexOf(state.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
             null
         ) { i -> setEng(EngineSettings.ASPECT, aspVals[i]) })
 
-        // 3. Frame (30, 60, 90, 120)
         val fpsVals = listOf(30, 60, 90, 120)
         val fpsIdx = fpsVals.indexOf(state.get(EngineSettings.FPS_MODE, 60)).let { if (it >= 0) it else 1 }
-        content.addView(choiceItem("Frame", listOf("30", "60", "90", "120"), fpsIdx, null) { i ->
+        addDivider(group1)
+        group1.addView(segmentedRow("Frame", listOf("30", "60", "90", "120"), fpsIdx, null) { i ->
             setEng(EngineSettings.FPS_MODE, fpsVals[i])
         })
+        content.addView(group1)
 
-        // 4. Partikel Efek (Full, Off)
+        val group2 = insetGroup()
         val fxOff = state.get(EngineSettings.FX_OFF, 0)
         val fxIsOff = (fxOff and (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW)) != 0
-        content.addView(choiceItem("Partikel Efek", listOf("Full", "Off"), if (fxIsOff) 1 else 0, null) { i ->
+        group2.addView(segmentedRow("Partikel Efek", listOf("Full", "Off"), if (fxIsOff) 1 else 0, null) { i ->
             setEng(EngineSettings.FX_OFF, if (i == 0) 0 else (EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW))
         })
 
-        // 5. VSync (On, Off)
+        addDivider(group2)
         val vsyncOn = state.get(EngineSettings.VSYNC, 0) == 1
-        content.addView(choiceItem("VSync", listOf("On", "Off"), if (vsyncOn) 0 else 1, null) { i ->
+        group2.addView(segmentedRow("VSync", listOf("On", "Off"), if (vsyncOn) 0 else 1, null) { i ->
             setEng(EngineSettings.VSYNC, if (i == 0) 1 else 0)
         })
 
-        // 6. Perf Overlay (Off, FPS, Full)
+        addDivider(group2)
         val mVal = state.get(EngineSettings.METER, 0)
         val mIdx = when {
             mVal <= 0 -> 0
@@ -358,56 +383,59 @@ class GameMenuHost(
             else -> 2
         }
         val mTargets = listOf(0, 1, 3)
-        content.addView(choiceItem("Perf Overlay", listOf("Off", "FPS", "Full"), mIdx, null) { i ->
+        group2.addView(segmentedRow("Perf Overlay", listOf("Off", "FPS", "Full"), mIdx, null) { i ->
             setEng(EngineSettings.METER, mTargets[i])
         })
 
-        // 7. Renderer (Auto, Vulkan, GLES) — Restart badge
-        content.addView(choiceItem(
+        addDivider(group2)
+        group2.addView(segmentedRow(
             "Renderer",
             listOf("Auto", "Vulkan", "GLES"),
             state.get(EngineSettings.RENDERER, 0).coerceIn(0, 2),
             "Restart"
         ) { i -> setEng(EngineSettings.RENDERER, i) })
+        content.addView(group2)
     }
 
     private fun renderControls() {
         paneTitle.text = "Kontrol"
-        paneSub.text = "Kontrol sentuh, ukuran tombol & gamepad"
+        paneSub.text = "Tata letak tombol sentuh & gamepad"
         val tc = state.touch
 
-        content.addView(actionItem("Edit Posisi Tombol", Color.WHITE, onAccent) {
-            actions.editLayout()
-        })
-
+        val group = insetGroup()
         val touchOn = tc.mode != TouchMode.OFF
-        content.addView(choiceItem("Kontrol Sentuh", listOf("On", "Off"), if (touchOn) 0 else 1, null) { i ->
+        group.addView(segmentedRow("Kontrol Sentuh", listOf("On", "Off"), if (touchOn) 0 else 1, null) { i ->
             val next = tc.copy(mode = if (i == 0) TouchMode.AUTO else TouchMode.OFF)
             state.touch = next
             actions.touch(next)
             render()
         })
 
-        // Opasitas tombol sentuh
+        addDivider(group)
         val opPct = tc.opacity.coerceIn(0, 100)
-        content.addView(sliderCard("Opasitas Tombol", "$opPct%", 0, 100, opPct, "%") { v ->
+        group.addView(sliderRow("Opasitas Tombol", "$opPct%", 0, 100, opPct, "%") { v ->
             val next = state.touch.copy(opacity = v.coerceIn(0, 100))
             state.touch = next
             actions.touch(next)
         })
 
-        // Skala tombol sentuh
+        addDivider(group)
         val scPct = (tc.scale * 100f).roundToInt().coerceIn(60, 150)
-        content.addView(sliderCard("Ukuran Tombol", "$scPct%", 60, 150, scPct, "%") { v ->
+        group.addView(sliderRow("Ukuran Tombol", "$scPct%", 60, 150, scPct, "%") { v ->
             val next = state.touch.copy(scale = v / 100f)
             state.touch = next
             actions.touch(next)
+        })
+        content.addView(group)
+
+        content.addView(actionButton("Edit Posisi Tombol", Color.parseColor("#F5F7FA"), Color.parseColor("#0B0D12")) {
+            actions.editLayout()
         })
 
         if (state.controllers.isNotEmpty()) {
             content.addView(infoCard("Gamepad Terhubung", state.controllers.joinToString("\n")))
         }
-        content.addView(actionItem("Reset Mapping Gamepad", Color.argb(38, 255, 255, 255), Color.WHITE) {
+        content.addView(actionButton("Reset Mapping Gamepad", Color.argb(30, 255, 255, 255), textPrimary) {
             val m = PadMap()
             state.padMap = m
             actions.padMap(m)
@@ -419,17 +447,20 @@ class GameMenuHost(
         paneTitle.text = "Umum"
         paneSub.text = "Orientasi layar & preferensi gameplay"
 
-        content.addView(choiceItem(
+        val group = insetGroup()
+        group.addView(segmentedRow(
             "Orientasi Layar",
             listOf("Lanskap", "Potret", "Auto"),
             state.get(EngineSettings.ORIENTATION, 0).coerceIn(0, 2),
             null
         ) { i -> setEng(EngineSettings.ORIENTATION, i) })
 
+        addDivider(group)
         val mash = state.get(EngineSettings.MASH_PERCENT, 100).coerceIn(100, 200)
-        content.addView(sliderCard("Bantuan Mash Tombol", "$mash%", 100, 200, mash, "%") { v ->
+        group.addView(sliderRow("Bantuan Mash Tombol", "$mash%", 100, 200, mash, "%") { v ->
             setEng(EngineSettings.MASH_PERCENT, v, rerender = false)
         })
+        content.addView(group)
 
         content.addView(infoCard(
             "Status Engine",
@@ -441,115 +472,115 @@ class GameMenuHost(
         paneTitle.text = "Sistem"
         paneSub.text = "Kontrol sesi permainan"
 
-        content.addView(actionItem("Lanjutkan Game", Color.WHITE, onAccent) {
+        content.addView(actionButton("Lanjutkan Game", Color.parseColor("#F5F7FA"), Color.parseColor("#0B0D12")) {
             actions.resume()
         })
         content.addView(infoCard(
             "Info",
             if (state.online)
-                "Mode online sedang berjalan. Game tetap aktif di latar belakang agar tidak putus dari lawan."
+                "Mode online sedang berjalan. Game tetap aktif agar tidak putus dari lawan."
             else
-                "Game otomatis dijeda saat menu ini terbuka. Semua pengaturan grafis langsung aktif tanpa restart kecuali Renderer."
+                "Game otomatis dijeda saat menu ini terbuka. Pengaturan grafis langsung aktif kecuali Renderer."
         ))
-        content.addView(actionItem("Keluar ke Lobby", dangerRed, Color.WHITE) {
+        content.addView(actionButton("Keluar ke Lobby", Color.argb(46, 255, 69, 58), dangerRed) {
             actions.quit()
         })
     }
 
-    private fun infoCard(title: String, body: String): View = LinearLayout(context).apply {
+    private fun insetGroup(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = cardRowBg()
-        setPadding(dp(16), dp(12), dp(16), dp(12))
-        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
-        addView(TextView(context).apply {
-            text = title
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        addView(TextView(context).apply {
-            text = body
-            setTextColor(Color.argb(185, 215, 224, 240))
-            textSize = 11.5f
-            setPadding(0, dp(4), 0, 0)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpf(16f)
+            setColor(surfaceGroup)
+            setStroke(1, borderSubtle)
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+    }
+
+    private fun addDivider(group: LinearLayout) {
+        group.addView(View(context).apply {
+            setBackgroundColor(dividerColor)
+        }, LinearLayout.LayoutParams(-1, 1).apply {
+            leftMargin = dp(16)
+            rightMargin = dp(16)
         })
     }
 
-    private fun actionItem(label: String, bg: Int, fg: Int, onClick: () -> Unit): View =
-        TextView(context).apply {
-            text = label
-            setTextColor(fg)
-            textSize = 13.5f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = pillBg(bg, 16)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
-            setOnClickListener { onClick() }
-        }
-
-    private fun choiceItem(
+    private fun segmentedRow(
         title: String,
         options: List<String>,
         selected: Int,
         tag: String?,
         onPick: (Int) -> Unit,
     ): View {
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = cardRowBg()
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
-        }
-        val hdr = LinearLayout(context).apply {
+        val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(8))
+            setPadding(dp(16), dp(11), dp(14), dp(11))
         }
-        hdr.addView(TextView(context).apply {
+
+        val left = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        left.addView(TextView(context).apply {
             text = title
-            setTextColor(Color.WHITE)
+            setTextColor(textPrimary)
             textSize = 13.5f
-            typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+            typeface = Typeface.DEFAULT
+        })
         if (!tag.isNullOrEmpty()) {
-            hdr.addView(LinearLayout(context).apply {
+            left.addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = pillBg(Color.argb(42, 245, 158, 11), 8)
-                setPadding(dp(7), dp(3), dp(8), dp(3))
-                addView(android.widget.ImageView(context).apply {
-                    setImageDrawable(nsun5.port.Ic("refresh"))
-                    setColorFilter(accentAmber)
-                }, LinearLayout.LayoutParams(dp(11), dp(11)).apply { rightMargin = dp(4) })
+                background = pillBg(Color.argb(34, 255, 138, 30), 7)
+                setPadding(dp(6), dp(2), dp(7), dp(2))
+                addView(ImageView(context).apply {
+                    setImageDrawable(Ic("refresh"))
+                    setColorFilter(accentOrange)
+                }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(3) })
                 addView(TextView(context).apply {
                     text = tag
-                    setTextColor(accentAmber)
+                    setTextColor(accentOrange)
                     textSize = 9.5f
                     typeface = Typeface.DEFAULT_BOLD
                 })
-            })
+            }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
         }
-        box.addView(hdr)
-        val bar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val segTrack = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = pillBg(segTrackColor, 10)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val optMinW = if (options.size >= 4) dp(48) else dp(58)
         options.forEachIndexed { i, lbl ->
             val sel = i == selected
-            bar.addView(TextView(context).apply {
+            segTrack.addView(TextView(context).apply {
                 text = lbl
-                setTextColor(if (sel) onAccent else Color.argb(220, 235, 242, 255))
+                setTextColor(if (sel) textPrimary else textSecondary)
                 textSize = 11.5f
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 gravity = Gravity.CENTER
-                background = pillBg(if (sel) Color.WHITE else Color.argb(22, 255, 255, 255), 11)
-                setPadding(dp(6), dp(8), dp(6), dp(8))
+                minWidth = optMinW
+                background = if (sel) GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dpf(8f)
+                    setColor(segActiveColor)
+                    setStroke(1, Color.argb(40, 255, 255, 255))
+                } else null
+                setPadding(dp(10), dp(6), dp(10), dp(6))
                 setOnClickListener { onPick(i) }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = dp(6) })
+            })
         }
-        box.addView(bar)
-        return box
+        row.addView(segTrack, LinearLayout.LayoutParams(-2, -2))
+        return row
     }
 
-    private fun sliderCard(
+    private fun sliderRow(
         title: String,
         valueText: String,
         min: Int,
@@ -560,9 +591,7 @@ class GameMenuHost(
     ): View {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = cardRowBg()
-            setPadding(dp(16), dp(12), dp(16), dp(8))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
+            setPadding(dp(16), dp(12), dp(16), dp(10))
         }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -570,26 +599,22 @@ class GameMenuHost(
         }
         top.addView(TextView(context).apply {
             text = title
-            setTextColor(Color.WHITE)
+            setTextColor(textPrimary)
             textSize = 13.5f
-            typeface = Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, -2, 1f))
         val valTv = TextView(context).apply {
             text = valueText
-            setTextColor(Color.parseColor("#60A5FA"))
+            setTextColor(accentOrange)
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
         }
         top.addView(valTv)
         box.addView(top)
-        val seek = SeekBar(context).apply {
-            this.max = max - min
-            progress = (current - min).coerceIn(0, max - min)
-            setPadding(dp(2), dp(6), dp(2), dp(4))
+
+        val seek = iosSeekBar(max = max - min, progress = (current - min).coerceIn(0, max - min)).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    val v = min + p
-                    valTv.text = "$v$suffix"
+                    valTv.text = "${min + p}$suffix"
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) {}
                 override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -597,20 +622,87 @@ class GameMenuHost(
                 }
             })
         }
-        box.addView(seek, LinearLayout.LayoutParams(-1, -2))
+        box.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         return box
     }
 
-    private fun cardRowBg(): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(18).toFloat()
-        setColor(glassRowBg)
-        setStroke(dp(1), glassStroke)
+    private fun iosSeekBar(max: Int, progress: Int): SeekBar = SeekBar(context).apply {
+        this.max = max
+        this.progress = progress
+        splitTrack = false
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        val bgTrack = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpf(4f)
+            setColor(Color.argb(46, 255, 255, 255))
+            setSize(1, dp(5))
+        }
+        val fillTrack = ClipDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dpf(4f)
+                setColor(accentOrange)
+                setSize(1, dp(5))
+            },
+            Gravity.START,
+            ClipDrawable.HORIZONTAL,
+        )
+        progressDrawable = LayerDrawable(arrayOf(bgTrack, fillTrack)).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.progress)
+            setLayerHeight(0, dp(5))
+            setLayerHeight(1, dp(5))
+            setLayerGravity(0, Gravity.CENTER_VERTICAL)
+            setLayerGravity(1, Gravity.CENTER_VERTICAL)
+        }
+        thumb = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setSize(dp(19), dp(19))
+            setColor(Color.WHITE)
+            setStroke(1, Color.argb(42, 0, 0, 0))
+        }
     }
+
+    private fun infoCard(title: String, body: String): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dpf(14f)
+            setColor(surfaceGroup)
+            setStroke(1, borderSubtle)
+        }
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        addView(TextView(context).apply {
+            text = title
+            setTextColor(textPrimary)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        addView(TextView(context).apply {
+            text = body
+            setTextColor(textSecondary)
+            textSize = 11.5f
+            setPadding(0, dp(4), 0, 0)
+        })
+    }
+
+    private fun actionButton(label: String, bg: Int, fg: Int, onClick: () -> Unit): View =
+        TextView(context).apply {
+            text = label
+            setTextColor(fg)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = pillBg(bg, 12)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+            setOnClickListener { onClick() }
+        }
 
     private fun pillBg(color: Int, radDp: Int): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(radDp).toFloat()
+        cornerRadius = dpf(radDp.toFloat())
         setColor(color)
     }
 }

@@ -1,4 +1,4 @@
-Hidden Leaf: per thread, the last scheduler events (invocation pushed/finished, made running) with the thread's base pc/ra/sp,
+NSUN5: per thread, the last scheduler events (invocation pushed/finished, made running) with the thread's base pc/ra/sp,
 printed with the dispatches when a thread jumps into nothing (the third-fight jump, registro 2026-11-05).
 
 --- a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
@@ -7,7 +7,7 @@ printed with the dispatches when a thread jumps into nothing (the third-fight ju
          return rings;
      }
  
-+    // Hidden Leaf (patch 0063): per thread, the last scheduler events and the base context (the thread's own, under any
++    // NSUN5 (patch 0063): per thread, the last scheduler events and the base context (the thread's own, under any
 +    // invocation) at each: 'P' an invocation pushed (kind), 'O' one finished (after its onComplete), 'R' the thread made
 +    // running. Printed with the dispatches when a thread jumps into nothing.
 +    struct HlEventRing

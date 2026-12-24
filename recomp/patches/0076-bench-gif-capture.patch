@@ -8,7 +8,7 @@ index 040f432..189e0ba 100644
  #include <vector>
 +#include <mutex>
 +
-+// Hidden Leaf bench (lab): hl_bench's HLB_GIFCAP writes the GIF packets of a few vsyncs in the HL_GSCAP format
++// NSUN5 bench (lab): hl_bench's HLB_GIFCAP writes the GIF packets of a few vsyncs in the HL_GSCAP format
 +std::mutex g_hlGifCapMutex;
 +std::FILE *g_hlGifCap = nullptr;
 +void hlGifCapWrite(uint32_t path, const uint8_t *data, uint32_t size)
@@ -30,5 +30,5 @@ index 040f432..189e0ba 100644
 +    if (g_hlGifCap != nullptr)
 +        hlGifCapWrite(static_cast<uint32_t>(pathId), data, sizeBytes);
  
-     // Hidden Leaf: HL_GIF_LOG=N prints the first N packets (path, size, PATH3 mask, first GIFtag);
+     // NSUN5: HL_GIF_LOG=N prints the first N packets (path, size, PATH3 mask, first GIFtag);
      // HL_GIF_LOG=N@S starts S seconds after the first packet and also writes the packets whole to hl_gif.bin

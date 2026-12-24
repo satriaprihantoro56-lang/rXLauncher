@@ -6,7 +6,7 @@ index 5b5c07c..c39d8f9 100644
      const float fx = sampleU - static_cast<float>(u0);
      const float fy = sampleV - static_cast<float>(v0);
  
-+    // Hidden Leaf: a texel with weight 0 does not change the result, so it is not read; a 1:1 blit (texel centres
++    // NSUN5: a texel with weight 0 does not change the result, so it is not read; a 1:1 blit (texel centres
 +    // on pixel centres, as UN5's frame copy) reads one texel instead of four
      const uint32_t c00 = samplePoint(u0, v0);
 -    const uint32_t c10 = samplePoint(u1, v0);

@@ -1,16 +1,3 @@
-// hl_android_native.h — Android-native platform layer that replaces SDL3 in libun5.so (CMake: -DHL_NO_SDL3=ON).
-//
-// What SDL3 did for the engine, and what takes its place:
-//   SDL_CreateWindow / window pointer   -> Surface of the GameSurfaceView (Kotlin), handed over by JNI: State::window()
-//   SDL_PumpEvents / SDL_PollEvent      -> State::pollEvent() (lifecycle and surface events queued from the UI thread)
-//   WILL_ENTER_BACKGROUND handshake     -> State::surfaceLost() blocks the UI thread until the engine let go of the surface
-//   SDL_GetTicks / SDL_Delay            -> ticksMs() / delayMs()
-//   SDL_ShowSimpleMessageBox            -> showError() (log + NativePlatformBridge.showFatal on the UI thread)
-//   SDL_Gamepad                         -> none here: GameActivity reads the controller (PadTranslator) and TouchBridge
-//                                          delivers it with the touch pad (nativeSetPad), the same path as a custom map
-//   SDL audio                           -> AAudio (native/audio/aaudio_backend.cpp)
-//
-// The header has no Android includes, so the state machine is tested on the PC (tests/test_android_native.cpp).
 #pragma once
 #include <atomic>
 #include <chrono>
@@ -27,10 +14,10 @@ namespace hl::native_platform
     enum class EventType : uint8_t
     {
         None = 0,
-        Quit,       // the activity is finishing
-        Background, // the surface goes (onPause or surfaceDestroyed): stop presenting, then State::ackSurfaceLost()
-        Foreground, // the app is back (onResume): look for the surface again
-        Resize      // a surface (new or of another size) came
+        Quit,
+        Background,
+        Foreground,
+        Resize
     };
 
     struct Event
@@ -53,7 +40,6 @@ namespace hl::native_platform
             usleep(ms * 1000u);
     }
 
-    // Defined in hl_android_native.cpp (Android: log + a dialog; elsewhere: stderr).
     void showError(const char *message);
 
     class State
@@ -67,8 +53,6 @@ namespace hl::native_platform
             return s;
         }
 
-        // The window of the Surface and its size in pixels; release frees a reference taken for a window (ANativeWindow_release).
-        // A new window replaces the old one (the old reference is released after the swap).
         void setWindow(void *nativeWindow, int width, int height, ReleaseFn release)
         {
             void *old = nullptr;
@@ -85,7 +69,6 @@ namespace hl::native_platform
                     m_events.push_back({EventType::Resize, width, height});
             }
             m_cv.notify_all();
-            // (each call got its own reference, even for the same underlying window: the old one is given back)
             if (old && oldRelease)
                 oldRelease(old);
         }
@@ -100,7 +83,6 @@ namespace hl::native_platform
             return m_window;
         }
 
-        // The window, waiting up to timeoutMs for the surface to come. nullptr when it never did.
         void *waitForWindow(uint32_t timeoutMs, int *pw, int *ph)
         {
             std::unique_lock<std::mutex> lk(m_mtx);
@@ -131,16 +113,12 @@ namespace hl::native_platform
             return true;
         }
 
-        // The engine says whether the GS holds the window now (gsxSurfaceChanged / gsxSurfaceDestroyed).
         void setSurfaceInUse(bool inUse)
         {
             std::lock_guard<std::mutex> lk(m_mtx);
             m_inUse = inUse;
         }
 
-        // UI thread, from surfaceDestroyed: Android wants the surface untouched once this returns. If the GS holds it, queue a
-        // Background event and wait (up to timeoutMs) for the engine's ackSurfaceLost(); then the window is let go.
-        // Returns false when the engine did not answer in time.
         bool surfaceLost(uint32_t timeoutMs)
         {
             std::unique_lock<std::mutex> lk(m_mtx);
@@ -164,7 +142,6 @@ namespace hl::native_platform
             return acked;
         }
 
-        // Engine thread, after it stopped presenting into the surface.
         void ackSurfaceLost()
         {
             {
@@ -185,4 +162,4 @@ namespace hl::native_platform
         bool m_inUse = false;
         bool m_ackPending = false;
     };
-} // namespace hl::native_platform
+}

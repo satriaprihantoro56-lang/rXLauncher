@@ -40,16 +40,8 @@ import nsun5.port.touch.view
 import nsun5.port.touch.TouchStore
 import java.io.File
 
-/**
- * The game itself: a plain activity with a [GameSurfaceView] (the engine's window) that loads libnsun5port.so (the recompiled
- * engine, no SDL) and starts it through [NativePlatformBridge] with the arguments of [engineArguments]. It runs in a
- * process of its own (":game" in the manifest): when the game ends its process goes with it and the launcher stays as it was.
- *
- * Over the game's surface: the on-screen controller ([TouchSurface]: the game-specific layout or the classic one), which feeds player 1's pad through
- * [TouchBridge] and steps aside while the engine's own window (settings, online) is open.
- */
 class GameActivity : Activity() {
-    /** The activity's content: the game's surface first, the controls and menus over it. */
+    
     private lateinit var contentRoot: FrameLayout
     private lateinit var gameSurface: GameSurfaceView
     private lateinit var paths: GamePaths
@@ -57,10 +49,10 @@ class GameActivity : Activity() {
     private lateinit var es: EngineSettings
     private lateinit var padStore: PadMapStore
     private var pad: TouchSurface? = null
-    /** The physical controller's buttons (controller.json); a map of the player's is translated here ([translator]). */
+    
     private var padMap = PadMap()
     private val translator = PadTranslator(PadMap())
-    /** What this start of the game draws with, for the menu ("Vulkan", "OpenGL ES"). */
+    
     private var rendererInUse = "Vulkan"
 
     private fun readActiveRendererLabel(): String {
@@ -74,25 +66,19 @@ class GameActivity : Activity() {
     }
 
     private fun refreshRendererLabel() {
-        runCatching {
-            rendererInUse = readActiveRendererLabel() +
-                (if (es.get(EngineSettings.NATIVE_RENDER, 0) == 1) " · " + getString(R.string.gm_renderer_native) else "") +
-                if (es.get(EngineSettings.LIGHT_MODE, 0) == 1) " · " + getString(R.string.light_mode_short) else ""
-        }
+        runCatching { rendererInUse = readActiveRendererLabel() }
     }
-    /** An online match (the launcher's Online screen started this one): its line on screen and the room's relay. */
+    
     private var online: OnlineGame? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    /** How many times "Naruto Online" was chosen in the game's Mode Select when this start began (hl_game.cpp's counter). */
+    
     private var onlineChosen = -1
     private var lastMasteryFight = 0
 
     private val watchMenu = object : Runnable {
         override fun run() {
-            pad?.suppressed = menu?.isOpen == true || onlineMenu != null || graphicsMenu != null
-            // "Naruto Online" in the game's own Mode Select (docs/menu-online.md; the developer, 2026-11-14: a menu of its own
-            // inside the game, never out to the launcher): the online menu over the game (OnlineMenu.kt)
+            pad?.suppressed = menu?.isOpen == true || onlineMenu != null
             if (online == null) {
                 val n = runCatching { TouchBridge.nativeOnlineMenu() }.getOrDefault(-1)
                 if (onlineChosen < 0) onlineChosen = n
@@ -101,7 +87,6 @@ class GameActivity : Activity() {
                     openOnlineMenu()
                 }
             }
-            // Credit per-character mastery XP on EVERY new fight (using the player's chosen character or detected ID)
             if (TouchBridge.scene() == 2) {
                 val mr = TouchBridge.matchResult()
                 val fight = mr["fight"] ?: 0
@@ -117,7 +102,7 @@ class GameActivity : Activity() {
 
     private fun bootLog(msg: String) {
         runCatching {
-            val f = File(paths.root, "un5_boot.txt")
+            val f = File(paths.root, "nsun5_boot.txt")
             f.appendText("[kt] ${java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())} $msg\n")
         }
     }
@@ -126,60 +111,51 @@ class GameActivity : Activity() {
         if (processStarted) {
             super.onCreate(savedInstanceState)
         applyFullscreen()
-            android.util.Log.w("un5", "GameActivity: stale :game process detected, restarting cleanly")
+            android.util.Log.w("nsun5", "GameActivity: stale :game process detected, restarting cleanly")
             restartIntoMatch()
             finish()
             return
         }
         processStarted = true
         paths = GamePaths(this).also { it.ensure() }
-        runCatching { File(paths.root, "un5_boot.txt").writeText("=== NSUN5 boot ===\n") }
+        runCatching { File(paths.root, "nsun5_boot.txt").writeText("=== NSUN5 boot ===\n") }
         bootLog("onCreate start")
         es = EngineSettings(paths.settings)
-        // Auto-detect low-end devices (<= 4 GB RAM) and apply PotatoRecomp-style playable defaults on first run
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)
             val memInfo = android.app.ActivityManager.MemoryInfo()
             am?.getMemoryInfo(memInfo)
             val totalRamGb = memInfo.totalMem / (1024L * 1024L * 1024L)
             val isMali = runCatching { File(paths.root, "gpu_name.txt").takeIf { it.isFile }?.readText()?.contains("mali", ignoreCase = true) == true }.getOrDefault(false)
-            val ui = getSharedPreferences("un5_migrate", MODE_PRIVATE)
+            val ui = getSharedPreferences("nsun5_migrate", MODE_PRIVATE)
             if (!ui.getBoolean("full_v1", false)) {
                 ui.edit().putBoolean("full_v1", true).apply()
-                es.set(EngineSettings.ASPECT, 0) // full screen (stretched); 4:3 stays selectable
+                es.set(EngineSettings.ASPECT, 0)
             }
             if ((totalRamGb in 1..4 || isMali) && es.get(EngineSettings.SCALE4, -1) == -1) {
-                es.set(EngineSettings.SCALE4, 3) // 0.75x internal resolution
+                es.set(EngineSettings.SCALE4, 3)
                 es.set(EngineSettings.SCALE, 1)
-                es.set(EngineSettings.LIGHT_MODE, 1)
-                es.set(EngineSettings.FRAME_SKIP, 1)
-                es.set(EngineSettings.FRAG_DEPTH, 0)
-                es.set(EngineSettings.PRESENT, 3) // immediate / low-latency
-                android.util.Log.i("un5", "Low-end device detected (${totalRamGb}GB RAM): applied playable defaults")
+                es.set(EngineSettings.PRESENT, 3)
+                android.util.Log.i("nsun5", "Low-end device detected (${totalRamGb}GB RAM): applied playable defaults")
             }
         }
         padStore = PadMapStore(paths.root)
         padMap = padStore.load()
         translator.map = padMap
-        // the renderer for this start (Vulkan, or OpenGL ES for Mali when automatic): written before the engine reads it
         runCatching {
             Renderer.apply(es, paths)
             refreshRendererLabel()
-            // the in-game menu's language: the launcher's (0 English, 1 Portuguese, 2 Spanish)
             val lang = 0
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
             orientation = es.get(EngineSettings.ORIENTATION, 0)
-            // (90 and 120 are offered on every screen now: above the panel's rate the extra pictures are not seen, but the
-            // player can measure how far the device goes; GamePanel's hint says so)
         }
         requestedOrientation = orientationFlag()
         store = TouchStore(paths.root)
         installDataList()
         runCatching { copyGsxResources() }
-        runCatching { nsun5.port.data.ModSaves.prepare(paths) } // (a mod's card folder, before the engine reads the card)
-        online = runCatching { OnlineGame.from(this, paths) }.getOrNull() // (before the engine reads and puts away the session file)
+        runCatching { nsun5.port.data.ModSaves.prepare(paths) }
+        online = runCatching { OnlineGame.from(this, paths) }.getOrNull()
         super.onCreate(savedInstanceState)
-        // the engine's library before anything calls its natives; the engine itself starts with the first surface
         NativePlatformBridge.attach(this)
         val libName = engineLibrary()
         bootLog("loading library: $libName")
@@ -205,7 +181,6 @@ class GameActivity : Activity() {
         val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(20, 200)).coerceIn(20, 200)
         TouchBridge.setResPct(savedResPct)
         gameSurface.requestFocus()
-        // the "Naruto Online" entry of the game's Mode Select: only outside a match and with the base game (online is base only)
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
         preferRefresh()
         addTouchPad()
@@ -219,7 +194,7 @@ class GameActivity : Activity() {
         }
     }
 
-    /** Match the display refresh rate to the in-game FPS setting (30 / 60 / 90 / 120) or ZeroFG. */
+    
     private fun preferRefresh() {
         runCatching {
             val esNow = EngineSettings(paths.settings)
@@ -244,20 +219,16 @@ class GameActivity : Activity() {
         }
     }
 
-    /** The player's choice (launcher, Settings): 0 landscape, 1 portrait, 2 as the device is held. */
+    
     private var orientation = 0
 
-    // The activity handles orientation and size changes itself (configChanges in the manifest): a turn is not a restart.
-    // The surface reports its new size (GameSurfaceView), and the engine redoes the GS's surface and the picture's shape
-    // for it (un5_main.cpp, EventType::Resize). Some handhelds' ROMs (the Retroid's) keep the screen in
-    // landscape whatever is asked; the launcher's hint says so.
     private fun orientationFlag(): Int = when (orientation) {
         1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER // (respects the rotation lock)
+        2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
-    /** The counter (the panel's choice, settings' "meter"): nothing on screen when off. */
+    
     private var meterLevel = 0
 
     private fun addPerfOverlay(layout: ViewGroup) {
@@ -267,11 +238,29 @@ class GameActivity : Activity() {
         val barRoot = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             visibility = android.view.View.GONE
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = d(10).toFloat()
-                setColor(android.graphics.Color.argb(188, 8, 10, 16))
-                setStroke(d(1), android.graphics.Color.argb(46, 255, 255, 255))
+            background = android.graphics.drawable.LayerDrawable(
+                arrayOf(
+                    android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                        cornerRadius = d(14).toFloat()
+                        setColor(android.graphics.Color.argb(206, 12, 14, 20))
+                        setStroke(1, android.graphics.Color.argb(42, 255, 255, 255))
+                    },
+                    android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(
+                            android.graphics.Color.parseColor("#FF7A18"),
+                            android.graphics.Color.parseColor("#FFC857"),
+                            android.graphics.Color.parseColor("#38BDF8"),
+                        )
+                    ).apply {
+                        cornerRadius = d(2).toFloat()
+                    }
+                )
+            ).apply {
+                setLayerInset(1, d(10), 0, d(10), 0)
+                setLayerGravity(1, android.view.Gravity.BOTTOM)
+                setLayerHeight(1, d(2))
             }
             elevation = d(6).toFloat()
         }
@@ -279,10 +268,9 @@ class GameActivity : Activity() {
         val row = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(d(12), d(4), d(12), d(4))
+            setPadding(d(13), d(5), d(13), d(7))
         }
 
-        // FPS block (Naruto orange bold number + tiny FPS label)
         val fpsVal = TextView(this).apply {
             text = "0"
             setTextColor(android.graphics.Color.parseColor("#FF8A1E"))
@@ -306,7 +294,6 @@ class GameActivity : Activity() {
         }
         row.addView(fpsWrap)
 
-        // Full stats container (hidden when mode == FPS only)
         val fullStats = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -377,20 +364,7 @@ class GameActivity : Activity() {
         row.addView(fullStats)
         barRoot.addView(row)
 
-        // Signature NSUN5 gradient accent bar (Kyubi Orange -> Chakra Gold -> Rasengan Cyan)
-        val accentLine = android.view.View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    android.graphics.Color.parseColor("#FF7A18"),
-                    android.graphics.Color.parseColor("#FFC857"),
-                    android.graphics.Color.parseColor("#38BDF8"),
-                )
-            ).apply {
-                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, d(10).toFloat(), d(10).toFloat(), d(10).toFloat(), d(10).toFloat())
-            }
-        }
-        barRoot.addView(accentLine, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, d(2)))
+
 
         val lp = android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -484,7 +458,6 @@ class GameActivity : Activity() {
         })
     }
 
-    // ---- the online menu inside the game (OnlineMenu.kt): over the game's Mode Select, the game frozen behind it
     private var onlineMenu: OnlineMenuHost? = null
     private var onlineLobby: nsun5.port.data.OnlineLobby? = null
 
@@ -492,7 +465,6 @@ class GameActivity : Activity() {
         if (onlineMenu != null) return
         val layout = contentRoot
         releaseInputs()
-        // (the developer, 2026-11-14: the Mode Select goes on behind the menu, Naruto and its music; only the buttons are held)
         TouchBridge.setPadHeld(true)
         val lobby = onlineLobby ?: nsun5.port.data.OnlineLobby(application).also { onlineLobby = it }
         val fp = nsun5.port.data.Online.fingerprint(this, paths)
@@ -513,11 +485,7 @@ class GameActivity : Activity() {
         focusGame()
     }
 
-    /**
-     * The other player is there and the session file is written: the game starts again in step with the other phone. This
-     * process goes; OnlineRestartActivity (the launcher's process, nothing on screen) waits for it to be gone and opens the
-     * game, whose loading cover (OnlineGame) hides the way to the character select.
-     */
+    
     private fun restartIntoMatch() {
         runOnUiThread {
             TouchBridge.releaseAll()
@@ -526,7 +494,7 @@ class GameActivity : Activity() {
         }
     }
 
-    /** The controller in the online menu: the D-pad moves between the boards, ✕ (A) chooses, ○ / △ (B, Y) or Back goes back. */
+    
     private fun onlineMenuKey(host: OnlineMenuHost, event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         when (event.keyCode) {
@@ -547,7 +515,7 @@ class GameActivity : Activity() {
 
     private var onlineHat = 0
 
-    /** The hat and the left stick move like the D-pad in the online menu. */
+    
     private fun onlineMenuMotion(ev: MotionEvent): Boolean {
         val x = ev.getAxisValue(MotionEvent.AXIS_HAT_X).let { if (kotlin.math.abs(it) > 0.5f) it else ev.getAxisValue(MotionEvent.AXIS_X) }
         val y = ev.getAxisValue(MotionEvent.AXIS_HAT_Y).let { if (kotlin.math.abs(it) > 0.5f) it else ev.getAxisValue(MotionEvent.AXIS_Y) }
@@ -569,9 +537,6 @@ class GameActivity : Activity() {
         return true
     }
 
-    // ---- the native-styled NSUN5 Graphics menu (GraphicsMenu.kt): live game behind it, wooden boards
-    private var graphicsMenu: GraphicsMenuHost? = null
-
     private var trainingQueue: TrainingQueueOverlay? = null
 
     fun restartForOnlineMatch() {
@@ -582,39 +547,6 @@ class GameActivity : Activity() {
         android.os.Process.killProcess(android.os.Process.myPid())
     }
 
-    private fun openGraphicsMenu() {
-        closeMenu()
-        if (graphicsMenu != null) return
-        val layout = contentRoot
-        releaseInputs()
-        if (online == null) TouchBridge.setPaused(true)
-        TouchBridge.setPadHeld(true)
-        refreshRendererLabel()
-        val dm = resources.displayMetrics
-        val panelW = maxOf(dm.widthPixels, dm.heightPixels)
-        val panelH = minOf(dm.widthPixels, dm.heightPixels)
-        val host = GraphicsMenuHost(
-            this, es.snapshot(), rendererInUse, panelW, panelH,
-            onSetting = { k, v -> applySetting(k, v) },
-            close = ::closeGraphicsMenu,
-        )
-        host.installOwners(window.decorView, layout)
-        layout.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        graphicsMenu = host
-        pad?.suppressed = true
-        host.post { host.focus() }
-    }
-
-    private fun closeGraphicsMenu() {
-        val host = graphicsMenu ?: return
-        (host.parent as? ViewGroup)?.removeView(host)
-        graphicsMenu = null
-        TouchBridge.setPadHeld(false)
-        if (online == null) TouchBridge.setPaused(false)
-        focusGame()
-    }
-
-    // ---- the game menu (GameMenu, a drawer at the left): it freezes the game while open (not an online match)
     private var menu: GameMenuHost? = null
 
     private val menuActions = object : GameMenuActions {
@@ -622,7 +554,6 @@ class GameActivity : Activity() {
         override fun touch(c: TouchConfig) = setTouch(c)
         override fun padMap(m: PadMap) = setPadMap(m)
         override fun editLayout() = startLayoutEdit()
-        override fun openGraphicsMenu() = this@GameActivity.openGraphicsMenu()
         override fun resume() = closeMenu()
         override fun quit() = quitToApp()
     }
@@ -646,13 +577,12 @@ class GameActivity : Activity() {
         val m = menuHost() ?: return
         if (m.isOpen) return
         releaseInputs()
-        // (an online match does not stop: the other phone's game would wait for this one; the menu is over a game going on)
         if (online == null) TouchBridge.setPaused(true)
         m.state.engine = es.snapshot()
         m.state.touch = pad?.config ?: store.load()
         m.state.padMap = padMap
         m.state.controllers = connectedControllers()
-        m.state.helpScene = PadScene.FIGHT // (only the fight layout is left)
+        m.state.helpScene = PadScene.FIGHT
         m.state.look = MenuLook.of(this)
         menuDowns.clear()
         captureSwallow.clear()
@@ -669,12 +599,12 @@ class GameActivity : Activity() {
         focusGame()
     }
 
-    /** The keys go to the game's surface again (the menu had them). */
+    
     private fun focusGame() {
         gameSurface.requestFocus()
     }
 
-    /** The layout editor over the frozen game: the drawer steps aside until Done (or Back). */
+    
     private fun startLayoutEdit() {
         val p = pad ?: return
         menu?.stepAside()
@@ -690,7 +620,7 @@ class GameActivity : Activity() {
         }
     }
 
-    /** A choice of the menu: saved, and applied at once where the engine or this activity can. */
+    
     private fun applySetting(key: String, value: Int) {
         es.set(key, value)
         when (key) {
@@ -698,7 +628,7 @@ class GameActivity : Activity() {
                 val pct = value.coerceIn(20, 200)
                 es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(1, 8))
                 es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
-                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0) // Auto HD texture at >=100%, smooth below 100%
+                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
@@ -740,8 +670,6 @@ class GameActivity : Activity() {
     private fun updateSurfaceAspect() {
         if (!::contentRoot.isInitialized || !::gameSurface.isInitialized) return
         contentRoot.post {
-            // Always keep SurfaceView full panel size (edge-to-edge ultrawide) so Android never shrinks or
-            // recreates the Vulkan swapchain on aspect changes. Aspect ratio is applied live inside Vulkan.
             val cur = gameSurface.layoutParams as? FrameLayout.LayoutParams
             if (cur == null || cur.width != ViewGroup.LayoutParams.MATCH_PARENT || cur.height != ViewGroup.LayoutParams.MATCH_PARENT) {
                 gameSurface.layoutParams = FrameLayout.LayoutParams(
@@ -768,7 +696,7 @@ class GameActivity : Activity() {
         TouchBridge.setFxOff(es.get(EngineSettings.FX_OFF, 0))
     }
 
-    /** The on-screen controls' settings; another layout (the game's or the classic) is another view, made here. */
+    
     private fun setTouch(c: TouchConfig) {
         val old = pad
         if (old != null && old.config.layout != c.layout) {
@@ -835,7 +763,7 @@ class GameActivity : Activity() {
         pad?.let { it.config = store.load() }
         handler.post(watchMenu)
         runCatching { getSystemService(InputManager::class.java)?.registerInputDeviceListener(deviceListener, handler) }
-        controllerGone() // (one may have been taken away while the game was in the background)
+        controllerGone()
     }
 
     override fun onPause() {
@@ -847,7 +775,7 @@ class GameActivity : Activity() {
         super.onPause()
     }
 
-    /** Immersive: the bars out of the way, back for a moment when swiped for (SDLActivity did this too). */
+    
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
@@ -872,20 +800,18 @@ class GameActivity : Activity() {
         }
     }
 
-    // ---- the physical controller
-
-    /** Controller keys down now, for the menu's pair of buttons. */
+    
     private val held = HashSet<Int>()
-    /** The second button of the menu's pair: its release does not go to the game either. */
+    
     private val comboSwallow = HashSet<Int>()
-    /** Keys pressed while the drawer was on screen: only a whole press there closes or goes back. */
+    
     private val menuDowns = HashSet<Int>()
-    /** A key just mapped in the Gamepad tab: its release is not a choice. */
+    
     private val captureSwallow = HashSet<Int>()
-    /** Devices whose D-pad sends keys: their hat (if they also report one) does not move the menu twice. */
+    
     private val dpadKeyDevices = HashSet<Int>()
 
-    /** Nothing held any more: the touch controls and the translated controller. */
+    
     private fun releaseInputs() {
         TouchBridge.releaseAll()
         translator.reset()
@@ -893,11 +819,7 @@ class GameActivity : Activity() {
 
     private fun pushPhysical() = TouchBridge.setPhysical(translator.buttons(), translator.lx, translator.ly, translator.rx, translator.ry)
 
-    /**
-     * The developer (2026-11-14): a controller that goes away in the middle of a game (out of battery, Bluetooth gone, the
-     * cable pulled) must bring the on-screen controls back at once, the player has nothing else to play with; online too,
-     * where the other phone does not wait. Its buttons are let go (a button held when it went would stay held).
-     */
+    
     private val deviceListener = object : InputManager.InputDeviceListener {
         override fun onInputDeviceAdded(deviceId: Int) = Unit
 
@@ -909,7 +831,7 @@ class GameActivity : Activity() {
         override fun onInputDeviceChanged(deviceId: Int) = controllerGone()
     }
 
-    /** No controller left: what it held is let go and the on-screen controls come back. */
+    
     private fun controllerGone() {
         if (connectedControllers().isNotEmpty()) return
         translator.reset()
@@ -922,7 +844,7 @@ class GameActivity : Activity() {
         }
     }
 
-    /** A physical controller in use: the on-screen one hides (automatic mode) until the screen is touched again. */
+    
     private fun padUsed() {
         val v = pad ?: return
         if (v.config.mode == TouchMode.AUTO && !v.editing) v.hiddenForPad = true
@@ -936,7 +858,7 @@ class GameActivity : Activity() {
         KeyEvent.isGamepadButton(ev.keyCode) || fromController(ev.source) ||
             ev.keyCode in DPAD_KEYS && ev.device?.let { fromController(it.sources) } == true
 
-    /** A real push, not the noise of a resting stick, which would hide the on-screen controller by itself on handhelds. */
+    
     private fun axisPushed(ev: MotionEvent): Boolean = PAD_AXES.any { kotlin.math.abs(ev.getAxisValue(it)) > 0.5f }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
@@ -946,7 +868,7 @@ class GameActivity : Activity() {
             if (m != null && m.isShowing) return menuMotion(m, ev)
             if (pad?.editing == true) return true
             if (axisPushed(ev)) padUsed()
-            run {   // (the app reads every controller now, with the default map or the player's: PadTranslator)
+            run {
                 val twoSticks = ev.device?.getMotionRange(MotionEvent.AXIS_Z, ev.source) != null
                 translator.axes(
                     ev.getAxisValue(MotionEvent.AXIS_HAT_X), ev.getAxisValue(MotionEvent.AXIS_HAT_Y),
@@ -962,8 +884,6 @@ class GameActivity : Activity() {
         }
         return super.dispatchGenericMotionEvent(ev)
     }
-
-    // ---- the controller in the menu: the stick and the hat move the focus as the D-pad does, with a repeat when held
 
     private var navDir = 0
     private val navRepeat = object : Runnable {
@@ -994,7 +914,6 @@ class GameActivity : Activity() {
         val hy = if (useHat) ev.getAxisValue(MotionEvent.AXIS_HAT_Y) else 0f
         val bit = st.capture
         if (bit != null) {
-            // a trigger that reports only as an axis, or a hat, can be mapped too
             val code = when {
                 maxOf(ev.getAxisValue(MotionEvent.AXIS_LTRIGGER), ev.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.6f -> KeyEvent.KEYCODE_BUTTON_L2
                 maxOf(ev.getAxisValue(MotionEvent.AXIS_RTRIGGER), ev.getAxisValue(MotionEvent.AXIS_GAS)) > 0.6f -> KeyEvent.KEYCODE_BUTTON_R2
@@ -1030,14 +949,10 @@ class GameActivity : Activity() {
         return true
     }
 
-    /** A key to the view that has the focus (the menu's page), past this activity's own handling. */
+    
     private fun deliver(ev: KeyEvent): Boolean = super.dispatchKeyEvent(ev)
 
-    /**
-     * The controller's buttons in the menu: the D-pad moves the focus, A chooses (as the D-pad's centre), B and Back go
-     * back (the capture, a page over the menu, then the menu), L1 / R1 change the tab, START goes back to the game. A
-     * button waited for by the Gamepad tab's capture is mapped instead.
-     */
+    
     private fun menuKey(m: GameMenuHost, ev: KeyEvent, fromPad: Boolean): Boolean {
         val st = m.state
         val code = ev.keyCode
@@ -1090,9 +1005,8 @@ class GameActivity : Activity() {
                 return true
             }
         }
-        if (KeyEvent.isGamepadButton(code)) return true // (the controller's other buttons do nothing here)
+        if (KeyEvent.isGamepadButton(code)) return true
         if (code in DPAD_KEYS) {
-            // (always taken: a move past the page's last control must not carry the focus out to the game's surface)
             m.ensureFocus()
             deliver(ev)
             return true
@@ -1100,19 +1014,11 @@ class GameActivity : Activity() {
         return deliver(ev)
     }
 
-    /**
-     * HTTPS for the engine's online play (port/src/gs/net_match.c, through JNI on the engine's own thread): a POST of
-     * [body] (JSON) to [url], the answer's text, or "" when there was none. Only the matchmaking service is asked this
-     * way (a room code and the addresses the two games can reach each other at; no game data).
-     */
+    
     @Suppress("unused")
     fun netPost(url: String, body: String): String = netRequest(url, body, "")
 
-    /**
-     * The engine's requests to the matchmaking service (port/src/gs/net_match.c, through JNI on the engine's thread):
-     * a POST of [body], or a GET when it is null; [headers] are extra "Name: value" lines (an official build signs
-     * its requests with them). The answer's text, "" when there is none.
-     */
+    
     @Suppress("unused")
     fun netRequest(url: String, body: String?, headers: String?): String = runCatching {
         val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
@@ -1132,14 +1038,13 @@ class GameActivity : Activity() {
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            // (in the log for a report about online play: the matchmaking's refusals, limits and outages)
-            if (code !in 200..299) android.util.Log.w("bt3", "net: HTTP $code from ${url.substringAfterLast('/')}: ${text.take(200)}")
+            if (code !in 200..299) android.util.Log.w("nsun5", "net: HTTP $code from ${url.substringAfterLast('/')}: ${text.take(200)}")
             text
         } finally {
             c.disconnect()
         }
     }.getOrElse {
-        android.util.Log.w("bt3", "net: ${url.substringAfterLast('/')} failed: $it")
+        android.util.Log.w("nsun5", "net: ${url.substringAfterLast('/')} failed: $it")
         ""
     }
 
@@ -1148,7 +1053,7 @@ class GameActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_FRESH, false)) {
-            android.util.Log.i("un5", "GameActivity: fresh start requested via onNewIntent, restarting :game")
+            android.util.Log.i("nsun5", "GameActivity: fresh start requested via onNewIntent, restarting :game")
             trainingQueue?.stop()
             online?.leave()
             restartIntoMatch()
@@ -1164,11 +1069,7 @@ class GameActivity : Activity() {
         }
     }
 
-    /**
-     * "Quit to launcher" of the in-game window (port/src/gs/ui.cpp, through JNI on the engine's thread): the launcher
-     * comes forward and the game's own process ends. A game cannot be started again in the same process (the engine
-     * needs the fixed addresses only a fresh one has), so the process goes, as it does when the game is closed.
-     */
+    
     @Suppress("unused")
     fun quitToApp(page: String? = null) {
         if (quitting) return
@@ -1191,15 +1092,11 @@ class GameActivity : Activity() {
                     .apply { if (page != null) putExtra(MainActivity.EXTRA_PAGE, page) },
             )
         }
-        // a moment for the launcher to be started, then this process goes (the engine's saves are closed as they are written)
         handler.postDelayed({ Process.killProcess(Process.myPid()) }, 450)
     }
 
-    /** The list of where the game's data tables come from (made with the engine, android.py) next to the game's files. */
+    
     private fun installDataList() {
-        // the list of the game's data tables (libbt3.so.dat) and of the engine's own addresses (libbt3.so.rel, for
-        // loading it elsewhere than its usual place), both made with the engine (android.py), next to the game's files
-        // and of the game's own variables (libbt3.so.mem: what a saved state holds, for online play)
         for (name in listOf("libbt3.so.dat", "libbt3.so.rel", "libbt3.so.mem")) {
             val out = File(paths.root, name)
             runCatching {
@@ -1211,21 +1108,19 @@ class GameActivity : Activity() {
                 }
             }
         }
-        // the files the engine reads beside itself (android.py: assets/engine): fonts/ and tbo/ui/, copied when the
-        // app's version changed (or they are missing)
         val stamp = File(paths.root, ".engine-files")
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString() }.getOrDefault("0")
         if (!stamp.exists() || stamp.readText() != version) {
             runCatching {
                 copyAssetTree("engine", paths.root)
                 stamp.writeText(version)
-            }.onFailure { android.util.Log.w("bt3", "engine files: $it") }
+            }.onFailure { android.util.Log.w("nsun5", "engine files: $it") }
         }
     }
 
     private fun copyAssetTree(path: String, into: File) {
         val names = assets.list(path).orEmpty()
-        if (names.isEmpty()) { // a file
+        if (names.isEmpty()) {
             val rel = path.substringAfter('/', "")
             if (rel.isEmpty()) return
             val out = File(into, rel)
@@ -1236,12 +1131,7 @@ class GameActivity : Activity() {
         names.forEach { copyAssetTree("$path/$it", into) }
     }
 
-    /**
-     * The controller and the keys. Back (wherever it comes from: on handhelds such as the AYN Odin it belongs to the
-     * built-in controller, and it would reach the game as the Back/Select button), the Guide key and the menu's
-     * pair (SELECT + START by default) open the menu; in the menu the keys are its own ([menuKey]). Otherwise the
-     * controller goes through [translator] (the player's map, or the default one) to player 1's pad.
-     */
+    
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
@@ -1250,10 +1140,8 @@ class GameActivity : Activity() {
             if (down) held += code else held -= code
             if (code in DPAD_KEYS) dpadKeyDevices += event.deviceId
         }
-        // (the second button of the menu's pair: neither its press nor its release reaches the game)
         if (!down && comboSwallow.remove(code)) return true
         if (pad?.editing == true) {
-            // the layout editor over the frozen game: Back or B is its Done
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_ESCAPE) {
                 if (!down) endLayoutEdit()
                 return true
@@ -1285,7 +1173,6 @@ class GameActivity : Activity() {
             return true
         }
         if (fromPad) {
-            // Strict Touch-Only online fairness: ignore external controller input during a touch-only match.
             if (online?.touchOnly == true) return true
             padUsed()
             val combo = padMap.menuCombo.keys
@@ -1294,7 +1181,7 @@ class GameActivity : Activity() {
                 openMenu(byPad = true)
                 return true
             }
-            if (PadMap.bindable(code)) {   // (every bindable key: the default map is PadMap.DEFAULT_KEYS, SDL's old one)
+            if (PadMap.bindable(code)) {
                 translator.key(code, down)
                 pushPhysical()
                 return true
@@ -1303,9 +1190,7 @@ class GameActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
-    /** Integrated GS (libnsun5port.so) reads its shaders and fonts from files: the APK's assets/gsx/resources go to gsx/resources,
-     *  again whenever the APK's copy is another version. Its Vulkan shaders compiled in advance go where it keeps its cache,
-     *  when there is none yet: without them the first start spends some 25 s compiling them. */
+    
     private fun copyGsxResources() {
         val names = assets.list("gsx") ?: return
         if ("version.txt" !in names) return
@@ -1343,14 +1228,10 @@ class GameActivity : Activity() {
     private fun engineLibrary(): String =
         EngineBridge.libraryFor(this, nsun5.port.data.GamePaths(this).activeMods)
 
-    /** The base ISO, opened here (the engine reads it through /proc/self/fd: a content:// address cannot be reopened
-     *  by path from native code). Kept open for the life of the game's process. */
+    
     private var iso: android.os.ParcelFileDescriptor? = null
 
-    /**
-     * The game folder, the app's native libraries (the engine, adrenotools' hooks), the chosen GPU driver (folder and
-     * file, "" for the system's) and the base ISO as /proc/self/fd/N ("" if it cannot be opened).
-     */
+    
     private fun engineArguments(): Array<String> {
         val driver = runCatching { GpuDrivers(this, contentResolver).selected() }.getOrNull()
         val isoArg = runCatching {

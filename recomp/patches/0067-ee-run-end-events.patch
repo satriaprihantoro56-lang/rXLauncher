@@ -1,4 +1,4 @@
-Hidden Leaf: in the dispatch ring, an 'E' event at the end of each native run (the base context it left; kind 1: it left by
+NSUN5: in the dispatch ring, an 'E' event at the end of each native run (the base context it left; kind 1: it left by
 a transfer) and a 'C' entry at each dispatch checkpoint (the suspended call's target and source).
 
 --- a/ps2xRuntime/include/runtime/ee_scheduler.h
@@ -6,8 +6,8 @@ a transfer) and a 'C' entry at each dispatch checkpoint (the suspended call's ta
 @@ -280,6 +280,8 @@
      void postEvent(EeEvent event);
      [[nodiscard]] bool checkpointDue(uint32_t cycles = kGeneratedCheckpointCycles) noexcept;
-     // Hidden Leaf: false on a host thread other than the one running the EE (once it started)
-+    // Hidden Leaf: a dispatch checkpoint (the call from sourcePc to targetPc suspended), in the current thread's ring
+     // NSUN5: false on a host thread other than the one running the EE (once it started)
++    // NSUN5: a dispatch checkpoint (the call from sourcePc to targetPc suspended), in the current thread's ring
 +    void hlNoteCheckpoint(uint32_t sourcePc, uint32_t targetPc) noexcept;
      [[nodiscard]] bool onExecutorThread() const noexcept { return m_executorThread == std::thread::id{} || m_executorThread == std::this_thread::get_id(); }
      void accountCycles(uint32_t cycles) noexcept;

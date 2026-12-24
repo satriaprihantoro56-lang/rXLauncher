@@ -15,7 +15,7 @@
  }
  
 +
-+// Hidden Leaf: HL_IOP_THREAD=1, the IOP (and the SPU2 it drives) on a thread of its own. The EE hands the IOP each batch
++// NSUN5: HL_IOP_THREAD=1, the IOP (and the SPU2 it drives) on a thread of its own. The EE hands the IOP each batch
 +// of cycles (advanceIopEeCycles) through a queue and goes on at once; the IOP runs the batches meanwhile, the same batches
 +// in the same order, on its own core. The EE waits only when the IOP is more than HL_IOP_LAG EE cycles behind (default
 +// 65536, ~220 us of the PS2), and anything the EE asks of the IOP (RPC, SIF DMA into its RAM, its RAM, modules) first
@@ -577,7 +577,7 @@
  class PS2Runtime;
  struct R5900Context;
  
-+// Hidden Leaf: HL_IOP_THREAD=1, the IOP (and the SPU2 it drives) on a thread of its own, one batch behind the EE
++// NSUN5: HL_IOP_THREAD=1, the IOP (and the SPU2 it drives) on a thread of its own, one batch behind the EE
 +// (ps2_runtime.cpp). What the IOP does to the EE's side (writes to its RAM, SIF commands, which run the EE's handlers)
 +// is kept and done on the game thread when the next batch is handed over, in the same order.
 +namespace hl_iopw

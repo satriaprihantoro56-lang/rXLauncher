@@ -27,4 +27,4 @@ namespace hl::assets
     };
 
     std::unique_ptr<DiscReader> makeIsoDiscReader();
-} // namespace hl::assets
+}

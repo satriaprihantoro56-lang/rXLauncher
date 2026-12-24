@@ -4,7 +4,7 @@
      std::lock_guard<std::mutex> lock(m_mutex);
      if (!m_vram || batch.vertexCount == 0u)
          return;
-+    // Hidden Leaf: HL_GS_NODRAW=1 skips the rasterizer (uploads and transfers still run): for PC routes that compare
++    // NSUN5: HL_GS_NODRAW=1 skips the rasterizer (uploads and transfers still run): for PC routes that compare
 +    // only the game state with PCSX2, where drawing is ~90% of the time
 +    static const bool s_noDraw = []()
 +    {

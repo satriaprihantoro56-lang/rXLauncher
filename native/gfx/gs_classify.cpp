@@ -12,7 +12,7 @@ namespace hl::gfx
         constexpr uint32_t kPsmCt32 = 0x00;
         Result toGs(Reason r) { return Result{Verdict::ToGs, r, Target::None}; }
         Result drop(Reason r) { return Result{Verdict::Drop, r, Target::None}; }
-    } // namespace
+    }
 
     Result classify(const GsState &gs, const Layout &L)
     {
@@ -30,7 +30,6 @@ namespace hl::gfx
         const uint32_t fbp = gs.frame & 0x1FFu, fbw = (gs.frame >> 16) & 63u, fpsm = (gs.frame >> 24) & 63u;
         const uint32_t fbmsk = static_cast<uint32_t>(gs.frame >> 32);
 
-        // the copy of the scene's Z for the shadows
         if (fbp == L.halfFbp() && fbw == 4u && fpsm == 0x31u && tme && (gs.tex0 & 0x3FFFu) == Layout::kSceneZbp * 32u)
             return drop(Reason::DropZCopy);
         if (fbmsk == 0x00FFFFFFu)
@@ -141,4 +140,4 @@ namespace hl::gfx
         out += line;
         return out;
     }
-} // namespace hl::gfx
+}

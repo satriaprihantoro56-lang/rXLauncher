@@ -18,7 +18,6 @@ import sys
 HDR = struct.Struct('<4I')
 REC = struct.Struct('<9I')
 
-
 def load(path):
     data = open(path, 'rb').read()
     magic, ver, fb, cb = HDR.unpack_from(data, 0)
@@ -36,7 +35,6 @@ def load(path):
         off += size
     return out, fb, cb
 
-
 def by_fight(recs):
     fights = {}
     for r in recs:
@@ -47,7 +45,6 @@ def by_fight(recs):
             if r['f'] not in order:
                 order.append(r['f'])
             r['slot'] = order.index(r['f'])
-    # matched across the two runs by fighter and that fighter's own frame number (the global call order can drift)
     for n, recs in fights.items():
         count = {}
         for r in recs:
@@ -56,18 +53,14 @@ def by_fight(recs):
         fights[n] = sorted(recs, key=lambda r: (r['n'], r['slot']))
     return fights
 
-
 def words(b):
     return struct.unpack('<%dI' % (len(b) // 4), b)
-
 
 def fl(w):
     return struct.unpack('<f', struct.pack('<I', w))[0]
 
-
 def is_ptr(w):
     return 0x100000 <= w < 0x2000000
-
 
 def parse_ignore(s):
     out = set()
@@ -81,7 +74,6 @@ def parse_ignore(s):
             out.add(int(part, 0) & ~3)
     return out
 
-
 def diff_words(a, b, delta, ignore):
     wa, wb = words(a), words(b)
     out = []
@@ -93,11 +85,9 @@ def diff_words(a, b, delta, ignore):
         out.append((i * 4, x, y))
     return out
 
-
 def semantic(r):
     b = r['fighter']
     return (r['slot'],) + struct.unpack_from('<3I', b, 0x30) + struct.unpack_from('<2I', b, 0x6C) + struct.unpack_from('<H', b, 0x18E)
-
 
 def show_semantic(r):
     b = r['fighter']
@@ -106,10 +96,8 @@ def show_semantic(r):
     act = struct.unpack_from('<H', b, 0x18E)[0]
     return 'slot %d pos %.4f %.4f %.4f hp %.5f chakra %.3f act %d' % (r['slot'], x, y, z, hp, ck, act)
 
-
 def fmt(off, x, y):
     return '+0x%03x %08x %08x  (%g / %g)' % (off, x, y, fl(x), fl(y))
-
 
 def cmd_info(path):
     recs, fb, cb = load(path)
@@ -120,7 +108,6 @@ def cmd_info(path):
         print('  fight %d: %d calls, v%d..v%d, fighters %s, mti at start %d, ra %s' % (
             n, len(rs), rs[0]['vsync'], rs[-1]['vsync'], ['%x' % next(r['f'] for r in rs if r['slot'] == s) for s in slots],
             rs[0]['mti'], sorted(set('%x' % r['ra'] for r in rs))))
-
 
 def cmd_diff(pa, pb, fight=None, ignore='', show=20):
     ra, _, _ = load(pa)
@@ -162,7 +149,6 @@ def cmd_diff(pa, pb, fight=None, ignore='', show=20):
                     print('    camera: %d words differ' % len(cd))
                     for d in cd[:show]:
                         print('      ' + fmt(*d))
-        # what a player sees: position, health, chakra, action of each fighter
         game = None
         for i, (x, y) in enumerate(zip(A, B)):
             if semantic(x) != semantic(y):
@@ -176,18 +162,15 @@ def cmd_diff(pa, pb, fight=None, ignore='', show=20):
                 x['n'], x['slot'], x['vsync'], x['vsync'] - A[0]['vsync'], y['vsync'], y['vsync'] - B[0]['vsync']))
             print('    PCSX2  ' + show_semantic(x))
             print('    recomp ' + show_semantic(y))
-            # a timeline of the CPU fighter and the other one
             step = max(1, (min(len(A), len(B)) - game) // 8)
             for i in range(game, min(len(A), len(B)), step):
                 print('    frame %5d  P %s | R %s' % (A[i]['n'], show_semantic(A[i]), show_semantic(B[i])))
         if first is None:
             print('  equal for all %d calls compared' % min(len(A), len(B)))
         else:
-            # how it spreads: words differing per call, every so often
             step = max(1, (len(counts) - first) // 15)
             print('  spread (call: fighter words, camera words): ' + ', '.join(
                 '%d:%d/%d' % (i + 1, counts[i][0], counts[i][1]) for i in range(first, len(counts), step)))
-
 
 def cmd_dump(path, fight, call, what='fighter', a=0, b=None):
     recs, _, _ = load(path)
@@ -201,9 +184,7 @@ def cmd_dump(path, fight, call, what='fighter', a=0, b=None):
         print('  +0x%03x ' % off + ' '.join('%08x' % w[(off >> 2) + k] for k in range(4) if (off >> 2) + k < len(w)) +
               '   ' + ' '.join('%10.4g' % fl(w[(off >> 2) + k]) for k in range(4) if (off >> 2) + k < len(w)))
 
-
 def cmd_ram(pa, pb, a=0x3D5760, b=0x700000, show=60):
-    # the EE RAM at a fight's first call on both sides (HLB_RAM=1): differing words, in runs of nearby addresses
     da = open(pa, 'rb').read()
     db = open(pb, 'rb').read()
     wa = struct.unpack_from('<%dI' % ((b - a) // 4), da, a)
@@ -219,7 +200,6 @@ def cmd_ram(pa, pb, a=0x3D5760, b=0x700000, show=60):
     for r in runs[:show]:
         first = r[0]
         print('  %#08x..%#08x %4d words  first %s' % (r[0][0], r[-1][0] + 3, len(r), fmt(first[0], first[1], first[2])))
-
 
 def main(argv):
     if len(argv) < 2:
@@ -251,7 +231,6 @@ def main(argv):
         cmd_dump(pos[0], int(opts['fight']), int(opts['call']), opts.get('what', 'fighter'), int(opts.get('from', '0'), 0),
                  int(opts['to'], 0) if 'to' in opts else None)
     return 0
-
 
 if __name__ == '__main__':
     sys.exit(main(sys.argv))

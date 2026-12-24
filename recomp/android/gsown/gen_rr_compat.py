@@ -21,16 +21,13 @@ import pathlib
 import re
 import sys
 
-
 def read_text(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8", errors="replace")
-
 
 def clean_return_type(raw: str) -> str:
     raw = re.sub(r"\b(public|private|protected)\s*:", "", raw)
     raw = re.sub(r"\b(virtual|static|inline|extern)\b", "", raw)
     return " ".join(raw.split()).strip()
-
 
 def find_matching_brace(text: str, open_idx: int) -> int:
     depth = 0
@@ -72,7 +69,6 @@ def find_matching_brace(text: str, open_idx: int) -> int:
         i += 1
     return -1
 
-
 def find_texcount_decl(include_dir: pathlib.Path):
     pattern = re.compile(
         r"(?m)^[ \t]*([A-Za-z_][\w:<> \t\*&]*?)[ \t]+gsTexCount[ \t]*\([^;{}]*\)[ \t]*;"
@@ -85,7 +81,6 @@ def find_texcount_decl(include_dir: pathlib.Path):
             return h.name, ret, m.group(0).strip()
     return None, "uint32_t", None
 
-
 def find_record_transfer_decl(include_dir: pathlib.Path):
     pattern = re.compile(
         r"(?m)^[ \t]*([A-Za-z_][\w:<> \t\*&]*?)[ \t]+RecordExternalLocalTransfer[ \t]*\([^;{}]*\)[ \t]*;"
@@ -97,7 +92,6 @@ def find_record_transfer_decl(include_dir: pathlib.Path):
             ret = clean_return_type(m.group(1))
             return h.name, ret, m.group(0).strip()
     return None, "void", None
-
 
 def find_texcount_def(src_dir: pathlib.Path):
     pattern = re.compile(
@@ -126,8 +120,6 @@ def find_texcount_def(src_dir: pathlib.Path):
         body = txt[brace_open : brace_close + 1]
         ret = clean_return_type(m.group(1))
         params = m.group(2).strip()
-        # Verify the extracted body is self-contained (doesn't call unknown
-        # internal static helpers defined only inside gs_cpu_backend.cpp).
         calls = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", body))
         allowed = {
             "if",
@@ -160,7 +152,6 @@ def find_texcount_def(src_dir: pathlib.Path):
         )
     return None, None, None, None
 
-
 def default_return_stmt(ret_type: str) -> str:
     clean = ret_type.replace("const", "").strip()
     if clean == "void":
@@ -168,7 +159,6 @@ def default_return_stmt(ret_type: str) -> str:
     if clean == "bool":
         return "return false;"
     return "return {};"
-
 
 def main() -> int:
     if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "--texcount-only"):
@@ -227,7 +217,6 @@ def main() -> int:
     out_cpp.write_text("\n".join(lines), encoding="utf-8")
     print(f"[gen_rr_compat] Wrote {out_cpp} (RecordExternalLocalTransfer -> {rt_ret})")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

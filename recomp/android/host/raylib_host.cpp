@@ -1,5 +1,3 @@
-// The few raylib functions the runtime still calls, without raylib: the window, the sound and the input belong to the host
-// (un5_main.cpp) here. Only the pad does anything: it reads the state the host keeps (touch controller and gamepads).
 #include "raylib.h"
 
 #include "hl_host_pad.h"
@@ -11,9 +9,6 @@ std::atomic<unsigned> g_hlPadAxes{0x80808080u};
 
 namespace
 {
-    // PS2 pad bits, active high, libpad's order (the launcher's Ps2 object): SELECT 0x0001, L3 2, R3 4, START 8, UP 0x10,
-    // RIGHT 0x20, DOWN 0x40, LEFT 0x80, L2 0x100, R2 0x200, L1 0x400, R1 0x800, TRIANGLE 0x1000, CIRCLE 0x2000, CROSS 0x4000,
-    // SQUARE 0x8000
     unsigned padBit(int button)
     {
         switch (button)
@@ -72,7 +67,7 @@ extern "C"
     {
         if (gamepad != 0 || axis < 0 || axis > 3)
             return 0.0f;
-        const unsigned axes = g_hlPadAxes.load(std::memory_order_relaxed); // lx | ly << 8 | rx << 16 | ry << 24, 0x80 centred
+        const unsigned axes = g_hlPadAxes.load(std::memory_order_relaxed);
         const int value = static_cast<int>((axes >> (8 * axis)) & 0xFFu);
         return (value - 128) / 128.0f;
     }

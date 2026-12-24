@@ -1,4 +1,3 @@
-// compat: the DMA registers of channels 4 and 7 and the IOP's memory
 #pragma once
 #include "common/Pcsx2Types.h"
 extern u32 HW_DMA4_MADR, HW_DMA4_BCR, HW_DMA4_CHCR, HW_DMA4_TADR;

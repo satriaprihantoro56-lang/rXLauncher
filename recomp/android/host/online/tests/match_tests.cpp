@@ -1,8 +1,3 @@
-// MatchSession (match_session.cpp) as the vsync hook uses it, from Dragon Rage's bt2/plugin/tests/fight_tests.cpp: two games in two
-// threads on real UDP sockets (the loopback), or only through a relay channel standing in for the room's WebSocket. Each asks for its
-// pads once per field like the vsync hook. What both are given must be the two pads the players made, the host's as player 1; the one
-// that starts first must wait for the other; a game that leaves must end the other's match; a difference of the memory must be found,
-// and one in the pages left out of the check must not. recomp/android/host/online/tests/run.sh
 #include "match_session.h"
 #include "net_version.h"
 #include <atomic>
@@ -24,7 +19,6 @@ std::mutex printing;
 using Sample = Lockstep::Sample;
 using Skip = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
 
-// The room's relay: what one side sends, the other receives, in order (a WebSocket keeps order and loses nothing).
 struct Relay {
     std::mutex m;
     std::deque<std::vector<std::uint8_t>> toHost, toGuest;
@@ -50,9 +44,9 @@ struct Relay {
 
 struct Game {
     MatchSession fs;
-    std::vector<Sample> script;                 // what this player makes, field by field
+    std::vector<Sample> script;
     std::vector<Lockstep::Pair> seen;
-    std::atomic<int> endedWith{0};              // 1: the match ended while it was running
+    std::atomic<int> endedWith{0};
     std::string reason;
     bool began = false;
     std::vector<std::uint8_t> ram = std::vector<std::uint8_t>(1 << 20, 0);
@@ -69,10 +63,10 @@ std::vector<Sample> makeScript(unsigned seed, unsigned n) {
 struct Options {
     int loss = 0;
     unsigned hostStartMs = 0, guestStartMs = 0, leaveAfter = 0;
-    bool relayOnly = false;                     // nothing goes over UDP: the relay channel only
+    bool relayOnly = false;
     unsigned delayFrames = 0;
     Skip skip;
-    std::uint32_t tamperAt = 0;                 // the guest's memory changes at this address from field 100 on (0: never)
+    std::uint32_t tamperAt = 0;
 };
 
 void play(Game& g, SessionFile file, unsigned fields, const Options& o, Relay* relay) {
@@ -89,10 +83,9 @@ void play(Game& g, SessionFile file, unsigned fields, const Options& o, Relay* r
     if (!g.began) return;
     g.fs.link().setTestLoss(o.loss);
     if (o.relayOnly) {g.fs.link().setTestNoDirect(true); g.fs.link().setRelayAfterMs(200);}
-    for (;;) {                                  // the game: one call per field
+    for (;;) {
         std::uint8_t p1[6], p2[6], local[6] = {};
         if (g.fs.field() < g.script.size()) std::memcpy(local, g.script[g.fs.field()].data(), 6);
-        // the game's memory: the same on both sides (it follows the field), but for the address the test changes on one of them
         const std::uint32_t f = g.fs.field();
         std::memcpy(g.ram.data() + 0x1000, &f, 4);
         if (o.tamperAt && !file.host && f >= 100) g.ram[o.tamperAt] = 0x5A;
@@ -104,7 +97,7 @@ void play(Game& g, SessionFile file, unsigned fields, const Options& o, Relay* r
             if (g.seen.size() >= fields) break;
             if (o.leaveAfter && file.host && g.seen.size() == o.leaveAfter) {g.fs.leave("the player left"); break;}
         } else {g.endedWith = 1; break;}
-        std::this_thread::sleep_for(std::chrono::microseconds(500));   // (a field's work)
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
     }
 }
 
@@ -118,10 +111,7 @@ SessionFile fileFor(bool host, std::uint16_t myPort, std::uint16_t peerPort, con
     return f;
 }
 
-// One match of `fields` fields. Returns whether both played them all with the right pads.
 bool match(unsigned seed, unsigned fields, const Options& o, Game* keepHost = nullptr, Game* keepGuest = nullptr) {
-    // Ports: two sockets are opened first to learn two free ports, then closed and taken again by the matches (as the engine takes
-    // the port the app's lobby used).
     Link a, b;
     a.open(); b.open();
     const std::uint16_t pa = a.port(), pb = b.port();
@@ -163,7 +153,6 @@ bool match(unsigned seed, unsigned fields, const Options& o, Game* keepHost = nu
 }
 
 int main() {
-    // the session file the app writes (android/.../data/Online.kt) reads back
     {
         SessionFile f, g;
         f.version = HL_NET_VERSION; f.host = true; f.port = 39550; f.code = "123456"; f.myName = "Eu"; f.peerName = "Voce";
@@ -174,7 +163,6 @@ int main() {
         CHECK(parseSessionFile("role=guest\ncode=1\nrelay=1\n", g) && g.addresses.empty(), "a relay-only session file was refused");
         CHECK(parseSessionFile("role=guest\ncode=1\naddr=1.2.3.4:5\ndelay=9\n", g) && g.delayFrames == 0, "a delay out of 0..4 was taken");
     }
-    // the state check leaves out the pages it is told to, and nothing else
     {
         std::vector<std::uint8_t> a(1 << 16, 7), b = a;
         const Skip skip = {{0x4000, 0x5000}};
@@ -191,18 +179,12 @@ int main() {
             found = found || MatchSession::digestOf(a.data(), a.size(), skip, field) != MatchSession::digestOf(b.data(), b.size(), skip, field);
         CHECK(found, "a change outside the skipped pages was not seen in eight checks");
     }
-    // a clean line, the guest's engine starts a moment after the host's
     {Options o; o.guestStartMs = 400; match(1, 400, o);}
-    // either one first, lost packets
     {Options o; o.loss = 20; o.hostStartMs = 300; match(2, 300, o);}
     for (unsigned seed = 3; seed < 8; ++seed) {Options o; o.loss = 25; o.hostStartMs = seed * 20 % 200; o.guestStartMs = seed * 70 % 500; match(seed, 250, o);}
-    // the host's chosen delay (3 frames: 6 fields) reaches both
     {Options o; o.delayFrames = 3; match(9, 200, o);}
-    // only the room's relay works: the match goes through it
     {Options o; o.relayOnly = true; o.guestStartMs = 100; match(10, 300, o);}
-    // a game that leaves ends the other's match
     {Options o; o.guestStartMs = 100; o.leaveAfter = 120; match(20, 300, o);}
-    // the memory differs on one side: found; the same difference in a page left out: not found
     {
         Game host, guest;
         Options o; o.tamperAt = 0x30000;

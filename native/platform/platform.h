@@ -31,4 +31,4 @@ namespace hl::platform
         virtual void log(const char *tag, const char *message) = 0;
         virtual void showError(const char *title, const char *message) = 0;
     };
-} // namespace hl::platform
+}

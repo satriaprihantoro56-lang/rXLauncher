@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Plain HTTPS downloads (no libraries): GitHub's API, the texture catalog, packs, app updates. */
 object Net {
     private fun open(url: String): HttpURLConnection {
         if (!url.startsWith("https://")) throw IOException("Only https links are allowed")
@@ -32,7 +31,7 @@ object Net {
         }
     }
 
-    /** Downloads [url] to [dest]; [onProgress] gets (bytes so far, total or -1) a few times a second. */
+    
     suspend fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) = withContext(Dispatchers.IO) {
         val c = open(url)
         try {
@@ -67,6 +66,6 @@ object Net {
         }
     }
 
-    /** True if the file starts with the zip signature ("PK"): catches HTML pages served instead of the file. */
+    
     fun looksLikeZip(f: File): Boolean = f.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }
 }

@@ -151,7 +151,7 @@ index 182f786..382ca63 100644
              std::string name;
          };
  
-+        // Hidden Leaf: files opened with ioman (the sound driver reads its data with it), read from the host's disc folder
++        // NSUN5: files opened with ioman (the sound driver reads its data with it), read from the host's disc folder
 +        struct File
 +        {
 +            uint64_t handle = 0u;
