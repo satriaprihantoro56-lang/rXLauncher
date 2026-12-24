@@ -1079,11 +1079,11 @@ namespace
         if (!std::all_of(empty, empty + kLabelRows * kLabelWidth, [](uint8_t b) { return b == 0u; }))
             return; // (already written, or a version with its own name there)
 
-        // Auto-detect dark outline / anti-alias fringe indices from Options & Free Battle so no
-        // black speckles leak into the native glyph fill mask.
+        // Use ONLY the game's true dark outline/shadow indices (28..33).
+        // Over-filtering with touch-zero heuristics deletes real gradient pixels and causes holes.
+        auto isShadow = [](uint8_t v) { return v >= 28u && v <= 33u; };
         const uint32_t sampleBands[2] = {kLabelOptions, kLabelFree};
-        uint32_t totalCounts[256] = {};
-        uint32_t touchZeroCounts[256] = {};
+        uint32_t outlineCounts[256] = {};
         for (uint32_t band : sampleBands)
         {
             for (uint32_t rawRow = 0; rawRow < kLabelRows; ++rawRow)
@@ -1092,48 +1092,24 @@ namespace
                 for (uint32_t x = 0; x < kLabelWidth; ++x)
                 {
                     const uint8_t v = row[x];
-                    if (v == 0u)
-                        continue;
-                    totalCounts[v]++;
-                    const bool tz = (x > 0u && row[x - 1u] == 0u) ||
-                                    (x + 1u < kLabelWidth && row[x + 1u] == 0u) ||
-                                    (rawRow > 0u && tex[(band + rawRow - 1u) * kLabelWidth + x] == 0u) ||
-                                    (rawRow + 1u < kLabelRows && tex[(band + rawRow + 1u) * kLabelWidth + x] == 0u);
-                    if (tz)
-                        touchZeroCounts[v]++;
+                    if (isShadow(v))
+                        outlineCounts[v]++;
                 }
-            }
-        }
-        bool isDark[256] = {};
-        uint32_t darkCount = 0u;
-        for (uint32_t i = 28u; i <= 33u; ++i)
-        {
-            isDark[i] = true;
-            ++darkCount;
-        }
-        for (uint32_t i = 1u; i < 256u; ++i)
-        {
-            if (isDark[i] || totalCounts[i] == 0u)
-                continue;
-            if (touchZeroCounts[i] * 100u >= totalCounts[i] * 35u)
-            {
-                isDark[i] = true;
-                ++darkCount;
             }
         }
         uint8_t outlineIdx = 28u;
         uint32_t bestOut = 0u;
         for (uint32_t i = 28u; i <= 33u; ++i)
         {
-            if (totalCounts[i] > bestOut)
+            if (outlineCounts[i] > bestOut)
             {
-                bestOut = totalCounts[i];
+                bestOut = outlineCounts[i];
                 outlineIdx = static_cast<uint8_t>(i);
             }
         }
 
         // Sample the clean vertical orange -> gold -> cream-yellow gradient per logical row
-        // (y = 0 top, y = 47 bottom) across Options & Free Battle, excluding all dark/edge indices.
+        // (y = 0 top, y = 47 bottom) across Options & Free Battle, excluding only 28..33.
         uint8_t rowFill[kLabelRows] = {};
         for (uint32_t y = 0; y < kLabelRows; ++y)
         {
@@ -1145,7 +1121,7 @@ namespace
                 for (uint32_t x = 0; x < kLabelWidth; ++x)
                 {
                     const uint8_t v = row[x];
-                    if (v != 0u && !isDark[v])
+                    if (v != 0u && !isShadow(v))
                         rowCounts[v]++;
                 }
             }
@@ -1161,7 +1137,6 @@ namespace
             }
             rowFill[y] = bestIdx;
         }
-        // Fill any sparse row from the nearest populated row so there are zero transparent holes.
         for (uint32_t y = 0; y < kLabelRows; ++y)
         {
             if (rowFill[y] != 0u)
@@ -1183,9 +1158,8 @@ namespace
             }
         }
 
-        // Extract ONLY the real game's non-dark glyph silhouettes for each letter in kOnlineLabel,
-        // dynamically trim horizontal bounds (in unslanted coords), paint with clean rowFill[y],
-        // and wrap the entire word in ONE continuous dark outline.
+        // Extract the real game's glyph silhouettes for O, n, l, i, n, e (excluding only 28..33),
+        // dynamically trim horizontal bounds (unslanted coords), center the 'i' dot over the stem.
         struct Glyph
         {
             uint8_t px[kLabelRows][kLabelWidth] = {};
@@ -1215,7 +1189,7 @@ namespace
                         if (sx < 0 || sx >= static_cast<int>(kLabelWidth))
                             continue;
                         const uint8_t v = rowSrc[sx];
-                        if (v == 0u || isDark[v])
+                        if (v == 0u || isShadow(v))
                             continue;
                         if (pi == 0)
                         {
@@ -1235,7 +1209,6 @@ namespace
                         }
                     }
                 }
-                // Piece 1 (the 'i' dot): center it cleanly over the 'i' stem
                 if (pi == 1 && pMaxU >= pMinU && g.maxU >= g.minU)
                 {
                     const int stemCenter = (g.minU + g.maxU) / 2;
@@ -1251,7 +1224,7 @@ namespace
                             if (sx < 0 || sx >= static_cast<int>(kLabelWidth))
                                 continue;
                             const uint8_t v = rowSrc[sx];
-                            if (v == 0u || isDark[v])
+                            if (v == 0u || isShadow(v))
                                 continue;
                             const int u = (c - piece.a) + offset;
                             if (u >= 0 && u < static_cast<int>(kLabelWidth))
@@ -1262,13 +1235,13 @@ namespace
             }
         }
 
-        // Compose all native glyph masks into an offscreen 256x48 buffer centered on the board.
-        static constexpr int kGap[6] = {1, 1, 1, 1, 1, 0};
+        // Compose native silhouettes into a solid fill mask with comfortable spacing and clean rowFill[y].
+        static constexpr int kGap[6] = {2, 2, 2, 2, 2, 0};
         int totalW = 0;
         for (size_t li = 0; li < 6; ++li)
             totalW += glyphs[li].width() + kGap[li];
 
-        uint8_t fillBuf[kLabelRows][kLabelWidth] = {};
+        uint8_t maskBuf[kLabelRows][kLabelWidth] = {};
         int cursor = (static_cast<int>(kLabelWidth) - totalW) / 2;
         for (size_t li = 0; li < 6; ++li)
         {
@@ -1279,22 +1252,39 @@ namespace
             for (uint32_t row = 0; row < kLabelRows; ++row)
             {
                 const int shift = static_cast<int>(0.15f * static_cast<float>(row) + 0.5f);
-                const uint32_t y = kLabelRows - 1u - row;
-                const uint8_t fill = rowFill[y];
                 for (int u = g.minU; u <= g.maxU; ++u)
                 {
                     if (g.px[row][u] == 0u)
                         continue;
                     const int tx = cursor + (u - g.minU) + shift;
                     if (tx >= 0 && tx < static_cast<int>(kLabelWidth))
-                        fillBuf[row][tx] = fill != 0u ? fill : 1u;
+                        maskBuf[row][tx] = 1u;
                 }
             }
             cursor += gw + kGap[li];
         }
 
-        // Build ONE unified thick dark outline around the entire combined fill mask,
-        // matching the thick border style of Free Battle, Master Mode, and Practice.
+        // Fill tiny 1px interior holes so glyph stems are completely solid with zero speckles.
+        uint8_t fillBuf[kLabelRows][kLabelWidth] = {};
+        for (uint32_t row = 0; row < kLabelRows; ++row)
+        {
+            const uint32_t y = kLabelRows - 1u - row;
+            const uint8_t fill = rowFill[y] != 0u ? rowFill[y] : 1u;
+            for (uint32_t x = 0; x < kLabelWidth; ++x)
+            {
+                bool solid = maskBuf[row][x] != 0u;
+                if (!solid && x > 0u && x + 1u < kLabelWidth && row > 0u && row + 1u < kLabelRows)
+                {
+                    if ((maskBuf[row][x - 1u] != 0u && maskBuf[row][x + 1u] != 0u) ||
+                        (maskBuf[row - 1u][x] != 0u && maskBuf[row + 1u][x] != 0u))
+                        solid = true;
+                }
+                if (solid)
+                    fillBuf[row][x] = fill;
+            }
+        }
+
+        // Build ONE unified thick dark outline around the entire combined word.
         constexpr int kOutR = 4;
         constexpr int kOutR2 = 17;
         for (uint32_t row = 0; row < kLabelRows; ++row)
@@ -1331,8 +1321,8 @@ namespace
                     dst[x] = outlineIdx;
             }
         }
-        std::fprintf(stderr, "[online] board name (native glyphs + clean gradient) written into %x (outline=%u, darkFiltered=%u, totalW=%d)\n",
-                     pixels, static_cast<unsigned>(outlineIdx), darkCount, totalW);
+        std::fprintf(stderr, "[online] board name (native glyphs + spotless gradient) written into %x (outline=%u, totalW=%d)\n",
+                     pixels, static_cast<unsigned>(outlineIdx), totalW);
     }
 
     void msBuildList(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -1365,7 +1355,10 @@ namespace
         std::fprintf(stderr, "[online] Mode Select at %x: Naruto Online is entry %u of %u (ids:", menu, at, n);
         for (uint32_t i = 0; i < n; ++i)
             std::fprintf(stderr, " %u", msEntry(menu, i));
-        std::fprintf(stderr, ")\n");
+        std::fprintf(stderr, ") flags=");
+        for (uint32_t i = 0; i < 7u; ++i)
+            std::fprintf(stderr, "%d%s", static_cast<int32_t>(read32(0x5DC300u + i * 4u)), i < 6u ? "," : "");
+        std::fprintf(stderr, "\n");
         writeOnlineLabel();
     }
     // 0x395F20(menu, 1): the mode under the cursor is not there; with ours under the cursor, it is "Naruto Online chosen"
