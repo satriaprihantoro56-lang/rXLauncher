@@ -976,6 +976,7 @@ namespace
     int g_onlineStringsOk = -1;
     std::atomic<uint32_t> g_modeSelectObj{0u};
     std::atomic<uint64_t> g_modeSelectTick{0u};
+    std::atomic<uint64_t> g_modeTextTick{0u};
 
     bool menuOnline()
     {
@@ -1078,11 +1079,11 @@ namespace
         if (!std::all_of(empty, empty + kLabelRows * kLabelWidth, [](uint8_t b) { return b == 0u; }))
             return; // (already written, or a version with its own name there)
 
-        // Sample the game's real dark outline index from Options & Free Battle so the unified
-        // outline matches the other Mode Select boards identically.
-        auto isShadow = [](uint8_t v) { return v >= 28u && v <= 33u; };
-        uint32_t outlineCounts[256] = {};
+        // Auto-detect dark outline / anti-alias fringe indices from Options & Free Battle so no
+        // black speckles leak into the native glyph fill mask.
         const uint32_t sampleBands[2] = {kLabelOptions, kLabelFree};
+        uint32_t totalCounts[256] = {};
+        uint32_t touchZeroCounts[256] = {};
         for (uint32_t band : sampleBands)
         {
             for (uint32_t rawRow = 0; rawRow < kLabelRows; ++rawRow)
@@ -1091,25 +1092,100 @@ namespace
                 for (uint32_t x = 0; x < kLabelWidth; ++x)
                 {
                     const uint8_t v = row[x];
-                    if (isShadow(v))
-                        outlineCounts[v]++;
+                    if (v == 0u)
+                        continue;
+                    totalCounts[v]++;
+                    const bool tz = (x > 0u && row[x - 1u] == 0u) ||
+                                    (x + 1u < kLabelWidth && row[x + 1u] == 0u) ||
+                                    (rawRow > 0u && tex[(band + rawRow - 1u) * kLabelWidth + x] == 0u) ||
+                                    (rawRow + 1u < kLabelRows && tex[(band + rawRow + 1u) * kLabelWidth + x] == 0u);
+                    if (tz)
+                        touchZeroCounts[v]++;
                 }
+            }
+        }
+        bool isDark[256] = {};
+        uint32_t darkCount = 0u;
+        for (uint32_t i = 28u; i <= 33u; ++i)
+        {
+            isDark[i] = true;
+            ++darkCount;
+        }
+        for (uint32_t i = 1u; i < 256u; ++i)
+        {
+            if (isDark[i] || totalCounts[i] == 0u)
+                continue;
+            if (touchZeroCounts[i] * 100u >= totalCounts[i] * 35u)
+            {
+                isDark[i] = true;
+                ++darkCount;
             }
         }
         uint8_t outlineIdx = 28u;
         uint32_t bestOut = 0u;
         for (uint32_t i = 28u; i <= 33u; ++i)
         {
-            if (outlineCounts[i] > bestOut)
+            if (totalCounts[i] > bestOut)
             {
-                bestOut = outlineCounts[i];
+                bestOut = totalCounts[i];
                 outlineIdx = static_cast<uint8_t>(i);
             }
         }
 
-        // Extract ONLY the real game's non-shadow fill pixels for each letter in kOnlineLabel,
-        // dynamically trim horizontal bounds (in unslanted coords) so spacing is even with
-        // zero clipped shadow slivers, then wrap the entire word in ONE continuous dark outline.
+        // Sample the clean vertical orange -> gold -> cream-yellow gradient per logical row
+        // (y = 0 top, y = 47 bottom) across Options & Free Battle, excluding all dark/edge indices.
+        uint8_t rowFill[kLabelRows] = {};
+        for (uint32_t y = 0; y < kLabelRows; ++y)
+        {
+            const uint32_t rawRow = kLabelRows - 1u - y;
+            uint32_t rowCounts[256] = {};
+            for (uint32_t band : sampleBands)
+            {
+                const uint8_t *row = tex + (band + rawRow) * kLabelWidth;
+                for (uint32_t x = 0; x < kLabelWidth; ++x)
+                {
+                    const uint8_t v = row[x];
+                    if (v != 0u && !isDark[v])
+                        rowCounts[v]++;
+                }
+            }
+            uint32_t best = 0u;
+            uint8_t bestIdx = 0u;
+            for (uint32_t i = 1u; i < 256u; ++i)
+            {
+                if (rowCounts[i] > best)
+                {
+                    best = rowCounts[i];
+                    bestIdx = static_cast<uint8_t>(i);
+                }
+            }
+            rowFill[y] = bestIdx;
+        }
+        // Fill any sparse row from the nearest populated row so there are zero transparent holes.
+        for (uint32_t y = 0; y < kLabelRows; ++y)
+        {
+            if (rowFill[y] != 0u)
+                continue;
+            for (int d = 1; d < static_cast<int>(kLabelRows); ++d)
+            {
+                const int up = static_cast<int>(y) - d;
+                const int dn = static_cast<int>(y) + d;
+                if (up >= 0 && rowFill[up] != 0u)
+                {
+                    rowFill[y] = rowFill[up];
+                    break;
+                }
+                if (dn < static_cast<int>(kLabelRows) && rowFill[dn] != 0u)
+                {
+                    rowFill[y] = rowFill[dn];
+                    break;
+                }
+            }
+        }
+
+        // Extract ONLY the real game's non-dark glyph silhouettes for each letter in kOnlineLabel,
+        // dynamically trim horizontal bounds (in unslanted coords), paint with clean rowFill[y],
+        // and wrap the entire word in ONE continuous dark outline.
         struct Glyph
         {
             uint8_t px[kLabelRows][kLabelWidth] = {};
@@ -1123,7 +1199,6 @@ namespace
         {
             Glyph &g = glyphs[li];
             const auto &letter = kOnlineLabel[li];
-            // Pass 1: copy piece 0 (main letter body / 'i' stem) into unslanted temp coordinates
             for (size_t pi = 0; pi < 2; ++pi)
             {
                 const LabelPiece &piece = letter[pi];
@@ -1140,14 +1215,14 @@ namespace
                         if (sx < 0 || sx >= static_cast<int>(kLabelWidth))
                             continue;
                         const uint8_t v = rowSrc[sx];
-                        if (v == 0u || isShadow(v))
+                        if (v == 0u || isDark[v])
                             continue;
                         if (pi == 0)
                         {
                             const int u = c - piece.a;
                             if (u >= 0 && u < static_cast<int>(kLabelWidth))
                             {
-                                g.px[row][u] = v;
+                                g.px[row][u] = 1u;
                                 if (u < g.minU) g.minU = u;
                                 if (u > g.maxU) g.maxU = u;
                             }
@@ -1176,21 +1251,19 @@ namespace
                             if (sx < 0 || sx >= static_cast<int>(kLabelWidth))
                                 continue;
                             const uint8_t v = rowSrc[sx];
-                            if (v == 0u || isShadow(v))
+                            if (v == 0u || isDark[v])
                                 continue;
                             const int u = (c - piece.a) + offset;
                             if (u >= 0 && u < static_cast<int>(kLabelWidth))
-                                g.px[row][u] = v;
+                                g.px[row][u] = 1u;
                         }
                     }
                 }
             }
         }
 
-        // Compose all real fill glyphs into an offscreen 256x48 fill buffer centered on the board.
-        // Note: TEX_modesel02 is stored upside down (rawRow 0 = bottom on screen), so we keep
-        // row indexing consistent with the original texture bands and reapply the exact 0.15f slant.
-        static constexpr int kGap[6] = {2, 2, 2, 2, 2, 0};
+        // Compose all native glyph masks into an offscreen 256x48 buffer centered on the board.
+        static constexpr int kGap[6] = {1, 1, 1, 1, 1, 0};
         int totalW = 0;
         for (size_t li = 0; li < 6; ++li)
             totalW += glyphs[li].width() + kGap[li];
@@ -1206,14 +1279,15 @@ namespace
             for (uint32_t row = 0; row < kLabelRows; ++row)
             {
                 const int shift = static_cast<int>(0.15f * static_cast<float>(row) + 0.5f);
+                const uint32_t y = kLabelRows - 1u - row;
+                const uint8_t fill = rowFill[y];
                 for (int u = g.minU; u <= g.maxU; ++u)
                 {
-                    const uint8_t v = g.px[row][u];
-                    if (v == 0u)
+                    if (g.px[row][u] == 0u)
                         continue;
                     const int tx = cursor + (u - g.minU) + shift;
                     if (tx >= 0 && tx < static_cast<int>(kLabelWidth))
-                        fillBuf[row][tx] = v;
+                        fillBuf[row][tx] = fill != 0u ? fill : 1u;
                 }
             }
             cursor += gw + kGap[li];
@@ -1222,7 +1296,7 @@ namespace
         // Build ONE unified thick dark outline around the entire combined fill mask,
         // matching the thick border style of Free Battle, Master Mode, and Practice.
         constexpr int kOutR = 4;
-        constexpr int kOutR2 = 17; // slightly rounded 4px radius
+        constexpr int kOutR2 = 17;
         for (uint32_t row = 0; row < kLabelRows; ++row)
         {
             uint8_t *dst = empty + row * kLabelWidth;
@@ -1257,8 +1331,8 @@ namespace
                     dst[x] = outlineIdx;
             }
         }
-        std::fprintf(stderr, "[online] board name (native glyphs + unified outline) written into %x (outline=%u, totalW=%d)\n",
-                     pixels, static_cast<unsigned>(outlineIdx), totalW);
+        std::fprintf(stderr, "[online] board name (native glyphs + clean gradient) written into %x (outline=%u, darkFiltered=%u, totalW=%d)\n",
+                     pixels, static_cast<unsigned>(outlineIdx), darkCount, totalW);
     }
 
     void msBuildList(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -1288,7 +1362,10 @@ namespace
         std::memcpy(rdram + ((menu + kMsIds + at * 4u) & 0x1FFFFFFu), &kOnlineMode, 4);
         const uint32_t n = count + 1u;
         std::memcpy(rdram + ((menu + kMsCount) & 0x1FFFFFFu), &n, 4);
-        std::fprintf(stderr, "[online] Mode Select at %x: Naruto Online is entry %u of %u\n", menu, at, n);
+        std::fprintf(stderr, "[online] Mode Select at %x: Naruto Online is entry %u of %u (ids:", menu, at, n);
+        for (uint32_t i = 0; i < n; ++i)
+            std::fprintf(stderr, " %u", msEntry(menu, i));
+        std::fprintf(stderr, ")\n");
         writeOnlineLabel();
     }
     // 0x395F20(menu, 1): the mode under the cursor is not there; with ours under the cursor, it is "Naruto Online chosen"
@@ -1296,7 +1373,10 @@ namespace
     {
         const uint32_t menu = GPR_U32(ctx, 4);
         const uint32_t cursor = read32(menu + kMsCursor);
-        const bool ours = menuOnline() && GPR_U32(ctx, 5) == 1u && cursor < kMsMax && msEntry(menu, cursor) == kOnlineMode;
+        const uint32_t modeId = cursor < kMsMax ? msEntry(menu, cursor) : 0xFFFFFFFFu;
+        const bool ours = menuOnline() && GPR_U32(ctx, 5) == 1u && modeId == kOnlineMode;
+        if (!ours)
+            std::fprintf(stderr, "[online] msUnavailable pass-through cursor=%u modeId=%u arg5=%u\n", cursor, modeId, GPR_U32(ctx, 5));
         if (ours)
         {
             std::fprintf(stderr, "[online] menu chosen (v%llu)\n", static_cast<unsigned long long>(g_tick));
@@ -1326,6 +1406,7 @@ namespace
     // the line of text under the boards (by mode id) and the text of the menu's message box (by message)
     void modeText(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
+        g_modeTextTick.store(g_tick, std::memory_order_relaxed);
         if (menuOnline() && GPR_U32(ctx, 4) == kOnlineMode)
             if (const uint32_t at = onlineString(0, kOnlineDescription[textLanguage()]))
             {
@@ -2202,7 +2283,10 @@ int hl_game::scene()
 
 int hl_game::menuTap(float nx, float ny)
 {
-    if (overlay() != 0 || g_modeSelectObj.load(std::memory_order_relaxed) == 0u)
+    const uint64_t modeTick = g_modeTextTick.load(std::memory_order_relaxed);
+    const bool onModeSelect = g_modeSelectObj.load(std::memory_order_relaxed) != 0u &&
+                              modeTick != 0u && (g_tick >= modeTick) && (g_tick - modeTick <= 30u);
+    if (!onModeSelect || inFightDeterministic() || overlay() == 2)
         return 0;
     const float xScale = g_cameraXScale.load(std::memory_order_relaxed);
     const float x43 = xScale > 0.01f && xScale < 0.999f ? 0.5f + (nx - 0.5f) / xScale : nx;
