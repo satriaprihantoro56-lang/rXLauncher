@@ -1079,87 +1079,11 @@ namespace
         if (!std::all_of(empty, empty + kLabelRows * kLabelWidth, [](uint8_t b) { return b == 0u; }))
             return; // (already written, or a version with its own name there)
 
-        // Use ONLY the game's true dark outline/shadow indices (28..33).
-        // Over-filtering with touch-zero heuristics deletes real gradient pixels and causes holes.
+        // Copy the game's REAL TEX_modesel02 palette pixels verbatim (zero synthetic dilation,
+        // zero rowFill overwrite, zero hole-fill) so anti-aliased edges, outlines, and the 'e'
+        // counter match Free Battle / Practice 1:1.
         auto isShadow = [](uint8_t v) { return v >= 28u && v <= 33u; };
-        const uint32_t sampleBands[2] = {kLabelOptions, kLabelFree};
-        uint32_t outlineCounts[256] = {};
-        for (uint32_t band : sampleBands)
-        {
-            for (uint32_t rawRow = 0; rawRow < kLabelRows; ++rawRow)
-            {
-                const uint8_t *row = tex + (band + rawRow) * kLabelWidth;
-                for (uint32_t x = 0; x < kLabelWidth; ++x)
-                {
-                    const uint8_t v = row[x];
-                    if (isShadow(v))
-                        outlineCounts[v]++;
-                }
-            }
-        }
-        uint8_t outlineIdx = 28u;
-        uint32_t bestOut = 0u;
-        for (uint32_t i = 28u; i <= 33u; ++i)
-        {
-            if (outlineCounts[i] > bestOut)
-            {
-                bestOut = outlineCounts[i];
-                outlineIdx = static_cast<uint8_t>(i);
-            }
-        }
 
-        // Sample the clean vertical orange -> gold -> cream-yellow gradient per logical row
-        // (y = 0 top, y = 47 bottom) across Options & Free Battle, excluding only 28..33.
-        uint8_t rowFill[kLabelRows] = {};
-        for (uint32_t y = 0; y < kLabelRows; ++y)
-        {
-            const uint32_t rawRow = kLabelRows - 1u - y;
-            uint32_t rowCounts[256] = {};
-            for (uint32_t band : sampleBands)
-            {
-                const uint8_t *row = tex + (band + rawRow) * kLabelWidth;
-                for (uint32_t x = 0; x < kLabelWidth; ++x)
-                {
-                    const uint8_t v = row[x];
-                    if (v != 0u && !isShadow(v))
-                        rowCounts[v]++;
-                }
-            }
-            uint32_t best = 0u;
-            uint8_t bestIdx = 0u;
-            for (uint32_t i = 1u; i < 256u; ++i)
-            {
-                if (rowCounts[i] > best)
-                {
-                    best = rowCounts[i];
-                    bestIdx = static_cast<uint8_t>(i);
-                }
-            }
-            rowFill[y] = bestIdx;
-        }
-        for (uint32_t y = 0; y < kLabelRows; ++y)
-        {
-            if (rowFill[y] != 0u)
-                continue;
-            for (int d = 1; d < static_cast<int>(kLabelRows); ++d)
-            {
-                const int up = static_cast<int>(y) - d;
-                const int dn = static_cast<int>(y) + d;
-                if (up >= 0 && rowFill[up] != 0u)
-                {
-                    rowFill[y] = rowFill[up];
-                    break;
-                }
-                if (dn < static_cast<int>(kLabelRows) && rowFill[dn] != 0u)
-                {
-                    rowFill[y] = rowFill[dn];
-                    break;
-                }
-            }
-        }
-
-        // Extract the real game's glyph silhouettes for O, n, l, i, n, e (excluding only 28..33),
-        // dynamically trim horizontal bounds (unslanted coords), center the 'i' dot over the stem.
         struct Glyph
         {
             uint8_t px[kLabelRows][kLabelWidth] = {};
@@ -1189,21 +1113,19 @@ namespace
                         if (sx < 0 || sx >= static_cast<int>(kLabelWidth))
                             continue;
                         const uint8_t v = rowSrc[sx];
-                        if (v == 0u || isShadow(v))
+                        if (v == 0u)
+                            continue;
+                        const int u = c - piece.a;
+                        if (u < 0 || u >= static_cast<int>(kLabelWidth))
                             continue;
                         if (pi == 0)
                         {
-                            const int u = c - piece.a;
-                            if (u >= 0 && u < static_cast<int>(kLabelWidth))
-                            {
-                                g.px[row][u] = 1u;
-                                if (u < g.minU) g.minU = u;
-                                if (u > g.maxU) g.maxU = u;
-                            }
+                            g.px[row][u] = v;
+                            if (u < g.minU) g.minU = u;
+                            if (u > g.maxU) g.maxU = u;
                         }
                         else
                         {
-                            const int u = c - piece.a;
                             if (u < pMinU) pMinU = u;
                             if (u > pMaxU) pMaxU = u;
                         }
@@ -1224,24 +1146,26 @@ namespace
                             if (sx < 0 || sx >= static_cast<int>(kLabelWidth))
                                 continue;
                             const uint8_t v = rowSrc[sx];
-                            if (v == 0u || isShadow(v))
+                            if (v == 0u)
                                 continue;
                             const int u = (c - piece.a) + offset;
                             if (u >= 0 && u < static_cast<int>(kLabelWidth))
-                                g.px[row][u] = 1u;
+                            {
+                                if (g.px[row][u] == 0u || (isShadow(g.px[row][u]) && !isShadow(v)))
+                                    g.px[row][u] = v;
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Compose native silhouettes into a solid fill mask with comfortable spacing and clean rowFill[y].
-        static constexpr int kGap[6] = {3, 3, 2, 2, 3, 0};
+        // Tight native kerning matching the game's boards (letters already carry their own dark outline).
+        static constexpr int kGap[6] = {-2, -2, -2, -2, -2, 0};
         int totalW = 0;
         for (size_t li = 0; li < 6; ++li)
             totalW += glyphs[li].width() + kGap[li];
 
-        uint8_t maskBuf[kLabelRows][kLabelWidth] = {};
         int cursor = (static_cast<int>(kLabelWidth) - totalW) / 2;
         for (size_t li = 0; li < 6; ++li)
         {
@@ -1252,70 +1176,23 @@ namespace
             for (uint32_t row = 0; row < kLabelRows; ++row)
             {
                 const int shift = static_cast<int>(0.15f * static_cast<float>(row) + 0.5f);
+                uint8_t *dst = empty + row * kLabelWidth;
                 for (int u = g.minU; u <= g.maxU; ++u)
                 {
-                    if (g.px[row][u] == 0u)
+                    const uint8_t v = g.px[row][u];
+                    if (v == 0u)
                         continue;
                     const int tx = cursor + (u - g.minU) + shift;
-                    if (tx >= 0 && tx < static_cast<int>(kLabelWidth))
-                        maskBuf[row][tx] = 1u;
+                    if (tx < 0 || tx >= static_cast<int>(kLabelWidth))
+                        continue;
+                    if (dst[tx] == 0u || (isShadow(dst[tx]) && !isShadow(v)))
+                        dst[tx] = v;
                 }
             }
             cursor += gw + kGap[li];
         }
-
-        // Apply clean rowFill[y] gradient WITHOUT hole-filling so counters in O, n, and e stay crisp and open.
-        uint8_t fillBuf[kLabelRows][kLabelWidth] = {};
-        for (uint32_t row = 0; row < kLabelRows; ++row)
-        {
-            const uint32_t y = kLabelRows - 1u - row;
-            const uint8_t fill = rowFill[y] != 0u ? rowFill[y] : 1u;
-            for (uint32_t x = 0; x < kLabelWidth; ++x)
-            {
-                if (maskBuf[row][x] != 0u)
-                    fillBuf[row][x] = fill;
-            }
-        }
-
-        // Crisp 2px unified dark outline matching Free Battle / Practice without closing 'e' or merging letters.
-        constexpr int kOutR = 2;
-        constexpr int kOutR2 = 5;
-        for (uint32_t row = 0; row < kLabelRows; ++row)
-        {
-            uint8_t *dst = empty + row * kLabelWidth;
-            for (uint32_t x = 0; x < kLabelWidth; ++x)
-            {
-                const uint8_t f = fillBuf[row][x];
-                if (f != 0u)
-                {
-                    dst[x] = f;
-                    continue;
-                }
-                bool hit = false;
-                const int y0 = std::max(0, static_cast<int>(row) - kOutR);
-                const int y1 = std::min(static_cast<int>(kLabelRows) - 1, static_cast<int>(row) + kOutR);
-                const int x0 = std::max(0, static_cast<int>(x) - kOutR);
-                const int x1 = std::min(static_cast<int>(kLabelWidth) - 1, static_cast<int>(x) + kOutR);
-                for (int ny = y0; ny <= y1 && !hit; ++ny)
-                {
-                    const int dy = ny - static_cast<int>(row);
-                    const int dy2 = dy * dy;
-                    for (int nx = x0; nx <= x1; ++nx)
-                    {
-                        const int dx = nx - static_cast<int>(x);
-                        if (dx * dx + dy2 <= kOutR2 && fillBuf[ny][nx] != 0u)
-                        {
-                            hit = true;
-                            break;
-                        }
-                    }
-                }
-                if (hit)
-                    dst[x] = outlineIdx;
-            }
-        }
-        std::fprintf(stderr, "[online] board name (native glyphs + 2px outline + clean gradient) written into %x (outline=%u, totalW=%d)\n",
-                     pixels, static_cast<unsigned>(outlineIdx), totalW);
+        std::fprintf(stderr, "[online] board name (native raw glyphs + tight kerning) written into %x (totalW=%d)\n",
+                     pixels, totalW);
     }
 
     void msBuildList(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
