@@ -2182,7 +2182,7 @@ namespace hlgs
                 hasLoggedWideCam = true;
                 lastLoggedWideCam = curWide;
                 HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f (swap=%ux%u)",
-                             sbCurWide ? 1 : 0, static_cast<double>(effAspect),
+                             curWide ? 1 : 0, static_cast<double>(effAspect),
                              static_cast<double>(vpW), static_cast<double>(vpH),
                              swapExtent.width, swapExtent.height);
             }
@@ -2612,7 +2612,7 @@ namespace hlgs
                     sbFightDiagLastFrame = frameCounter;
                     ++sbFightDiagFrames;
                     std::fprintf(stderr, "[hlgs::vk] sbFight[v18] f%llu (wide=%d +%llu): total=%zu fbp0=%u tex=%u white=%u afail=%u blend=%u zw=%u\n",
-                                 static_cast<unsigned long long>(frameCounter), curWide ? 1 : 0,
+                                 static_cast<unsigned long long>(frameCounter), sbCurWide ? 1 : 0,
                                  static_cast<unsigned long long>(frameCounter - sbWideOnFrame),
                                  pendingDraws.size(), f0Total, f0Tex, f0White, f0Afail, f0Blend, f0Zw);
                     auto logDraw = [&](const char *tag, size_t si, const PendingDraw &sd) {
