@@ -19,6 +19,7 @@
 #include <utility>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1076,33 +1077,159 @@ namespace
         uint8_t *empty = tex + kLabelEmpty * kLabelWidth;
         if (!std::all_of(empty, empty + kLabelRows * kLabelWidth, [](uint8_t b) { return b == 0u; }))
             return; // (already written, or a version with its own name there)
-        auto shadow = [](uint8_t v) { return v >= 28u && v <= 33u; }; // (the indices of the dark outline around the letters)
-        static constexpr int kKern[6] = {-5, -4, -3, -3, -4, 0};
-        int width = 0;
-        for (size_t li = 0; li < 6; ++li)
-            width += static_cast<int>(kOnlineLabel[li][0].b - kOnlineLabel[li][0].a) + kKern[li];
-        int x = (static_cast<int>(kLabelWidth) - width) / 2;
-        for (size_t li = 0; li < 6; ++li)
+
+        // Sample the game's real CLUT palette indices from Options & Free Battle so colors
+        // and dark outline match the other Mode Select boards seamlessly.
+        auto isShadow = [](uint8_t v) { return v >= 28u && v <= 33u; };
+        uint32_t outlineCounts[256] = {};
+        uint32_t fillByRow[kLabelRows][256] = {};
+        uint32_t fillRowTotals[kLabelRows] = {};
+        const uint32_t sampleBands[2] = {kLabelOptions, kLabelFree};
+        for (uint32_t band : sampleBands)
         {
-            const auto &letter = kOnlineLabel[li];
-            for (const LabelPiece &piece : letter)
-                for (uint32_t row = piece.r0; row < piece.r1; ++row)
+            for (uint32_t rawRow = 0; rawRow < kLabelRows; ++rawRow)
+            {
+                const uint32_t y = kLabelRows - 1u - rawRow;
+                const uint8_t *row = tex + (band + rawRow) * kLabelWidth;
+                for (uint32_t x = 0; x < kLabelWidth; ++x)
                 {
-                    const int shift = static_cast<int>(0.15f * static_cast<float>(row) + 0.5f);
-                    const uint8_t *src = tex + (piece.band + row) * kLabelWidth;
-                    uint8_t *dst = empty + row * kLabelWidth;
-                    for (int c = piece.a; c < piece.b; ++c)
+                    const uint8_t v = row[x];
+                    if (v == 0u)
+                        continue;
+                    if (isShadow(v))
                     {
-                        const int sx = c + shift, tx = x + (c - piece.a) + shift;
-                        if (sx >= static_cast<int>(kLabelWidth) || tx < 0 || tx >= static_cast<int>(kLabelWidth) || src[sx] == 0u)
-                            continue;
-                        if (dst[tx] == 0u || (shadow(dst[tx]) && !shadow(src[sx])))
-                            dst[tx] = src[sx];
+                        outlineCounts[v]++;
+                    }
+                    else
+                    {
+                        fillByRow[y][v]++;
+                        fillRowTotals[y]++;
                     }
                 }
-            x += static_cast<int>(letter[0].b - letter[0].a) + kKern[li];
+            }
         }
-        std::fprintf(stderr, "[online] board name written into %x\n", pixels);
+        uint8_t outlineIdx = 30u;
+        uint32_t bestOut = 0u;
+        for (uint32_t i = 28u; i <= 33u; ++i)
+        {
+            if (outlineCounts[i] > bestOut)
+            {
+                bestOut = outlineCounts[i];
+                outlineIdx = static_cast<uint8_t>(i);
+            }
+        }
+        uint8_t rowFill[kLabelRows] = {};
+        bool rowHasFill[kLabelRows] = {};
+        for (uint32_t y = 0; y < kLabelRows; ++y)
+        {
+            if (fillRowTotals[y] == 0u)
+                continue;
+            uint32_t best = 0u;
+            uint8_t idx = 1u;
+            for (uint32_t i = 1u; i < 256u; ++i)
+            {
+                if (!isShadow(static_cast<uint8_t>(i)) && fillByRow[y][i] > best)
+                {
+                    best = fillByRow[y][i];
+                    idx = static_cast<uint8_t>(i);
+                }
+            }
+            rowFill[y] = idx;
+            rowHasFill[y] = true;
+        }
+        // Fill any empty top/bottom rows with the nearest sampled fill index
+        uint8_t firstFill = 1u;
+        for (uint32_t y = 0; y < kLabelRows; ++y)
+        {
+            if (rowHasFill[y])
+            {
+                firstFill = rowFill[y];
+                break;
+            }
+        }
+        uint8_t curFill = firstFill;
+        for (uint32_t y = 0; y < kLabelRows; ++y)
+        {
+            if (rowHasFill[y])
+                curFill = rowFill[y];
+            else
+                rowFill[y] = curFill;
+        }
+
+        auto sdSeg = [](float px, float py, float ax, float ay, float bx, float by) -> float {
+            const float pax = px - ax, pay = py - ay;
+            const float bax = bx - ax, bay = by - ay;
+            const float denom = bax * bax + bay * bay;
+            float h = denom < 1e-6f ? 0.0f : (pax * bax + pay * bay) / denom;
+            if (h < 0.0f) h = 0.0f;
+            else if (h > 1.0f) h = 1.0f;
+            const float dx = pax - bax * h, dy = pay - bay * h;
+            return std::sqrt(dx * dx + dy * dy);
+        };
+        auto sdEllipseRing = [](float px, float py, float cx, float cy, float rx, float ry, float thick) -> float {
+            const float nx = (px - cx) / rx, ny = (py - cy) / ry;
+            const float r = std::sqrt(nx * nx + ny * ny);
+            const float m = rx < ry ? rx : ry;
+            return std::fabs(r - 1.0f) * m - thick;
+        };
+        auto sdOnline = [&](float x, float y) -> float {
+            // Bold italic slant matching Mode Select boards (y=0 is top, y=47 is bottom)
+            const float sx = x + (y - 24.0f) * 0.24f;
+            const float sy = y;
+            float d = 1e9f;
+
+            // 'O'
+            d = std::min(d, sdEllipseRing(sx, sy, 66.0f, 24.5f, 16.5f, 14.5f, 5.2f));
+
+            // 'n'
+            d = std::min(d, sdSeg(sx, sy, 94.0f, 20.0f, 94.0f, 38.0f) - 4.5f);
+            d = std::min(d, sdSeg(sx, sy, 94.0f, 22.0f, 102.0f, 19.0f) - 4.2f);
+            d = std::min(d, sdSeg(sx, sy, 102.0f, 19.0f, 109.5f, 20.5f) - 4.2f);
+            d = std::min(d, sdSeg(sx, sy, 111.0f, 22.5f, 111.0f, 38.0f) - 4.5f);
+
+            // 'l'
+            d = std::min(d, sdSeg(sx, sy, 127.0f, 9.5f, 127.0f, 38.0f) - 4.5f);
+
+            // 'i'
+            const float idx = sx - 142.0f, idy = sy - 11.0f;
+            d = std::min(d, std::sqrt(idx * idx + idy * idy) - 4.6f);
+            d = std::min(d, sdSeg(sx, sy, 142.0f, 20.5f, 142.0f, 38.0f) - 4.5f);
+
+            // 'n'
+            d = std::min(d, sdSeg(sx, sy, 158.0f, 20.0f, 158.0f, 38.0f) - 4.5f);
+            d = std::min(d, sdSeg(sx, sy, 158.0f, 22.0f, 166.0f, 19.0f) - 4.2f);
+            d = std::min(d, sdSeg(sx, sy, 166.0f, 19.0f, 173.5f, 20.5f) - 4.2f);
+            d = std::min(d, sdSeg(sx, sy, 175.0f, 22.5f, 175.0f, 38.0f) - 4.5f);
+
+            // 'e'
+            const float ex = 199.0f, ey = 28.5f;
+            const float ang = std::atan2(sy - ey, sx - ex);
+            float de = sdEllipseRing(sx, sy, ex, ey, 11.0f, 10.0f, 4.1f);
+            if (ang > 0.14f && ang < 0.90f)
+                de = std::max(de, 2.2f);
+            d = std::min(d, de);
+            d = std::min(d, sdSeg(sx, sy, 189.0f, 28.5f, 209.0f, 27.5f) - 3.3f);
+
+            return d;
+        };
+
+        // Rasterize unified wordmark upside down into TEX_modesel02 (rawRow 0 = bottom on screen)
+        constexpr float kOutlineRadius = 4.5f;
+        for (uint32_t y = 0; y < kLabelRows; ++y)
+        {
+            const uint32_t rawRow = kLabelRows - 1u - y;
+            uint8_t *dst = empty + rawRow * kLabelWidth;
+            const uint8_t fill = rowFill[y];
+            for (uint32_t x = 0; x < kLabelWidth; ++x)
+            {
+                const float d = sdOnline(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
+                if (d <= 0.0f)
+                    dst[x] = fill;
+                else if (d <= kOutlineRadius)
+                    dst[x] = outlineIdx;
+            }
+        }
+        std::fprintf(stderr, "[online] board name (SDF) written into %x (outline=%u)\n", pixels, static_cast<unsigned>(outlineIdx));
     }
 
     void msBuildList(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
