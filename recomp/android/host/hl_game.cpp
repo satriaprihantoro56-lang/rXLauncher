@@ -1236,7 +1236,7 @@ namespace
         }
 
         // Compose native silhouettes into a solid fill mask with comfortable spacing and clean rowFill[y].
-        static constexpr int kGap[6] = {2, 2, 2, 2, 2, 0};
+        static constexpr int kGap[6] = {3, 3, 2, 2, 3, 0};
         int totalW = 0;
         for (size_t li = 0; li < 6; ++li)
             totalW += glyphs[li].width() + kGap[li];
@@ -1264,7 +1264,7 @@ namespace
             cursor += gw + kGap[li];
         }
 
-        // Fill tiny 1px interior holes so glyph stems are completely solid with zero speckles.
+        // Apply clean rowFill[y] gradient WITHOUT hole-filling so counters in O, n, and e stay crisp and open.
         uint8_t fillBuf[kLabelRows][kLabelWidth] = {};
         for (uint32_t row = 0; row < kLabelRows; ++row)
         {
@@ -1272,21 +1272,14 @@ namespace
             const uint8_t fill = rowFill[y] != 0u ? rowFill[y] : 1u;
             for (uint32_t x = 0; x < kLabelWidth; ++x)
             {
-                bool solid = maskBuf[row][x] != 0u;
-                if (!solid && x > 0u && x + 1u < kLabelWidth && row > 0u && row + 1u < kLabelRows)
-                {
-                    if ((maskBuf[row][x - 1u] != 0u && maskBuf[row][x + 1u] != 0u) ||
-                        (maskBuf[row - 1u][x] != 0u && maskBuf[row + 1u][x] != 0u))
-                        solid = true;
-                }
-                if (solid)
+                if (maskBuf[row][x] != 0u)
                     fillBuf[row][x] = fill;
             }
         }
 
-        // Build ONE unified thick dark outline around the entire combined word.
-        constexpr int kOutR = 4;
-        constexpr int kOutR2 = 17;
+        // Crisp 2px unified dark outline matching Free Battle / Practice without closing 'e' or merging letters.
+        constexpr int kOutR = 2;
+        constexpr int kOutR2 = 5;
         for (uint32_t row = 0; row < kLabelRows; ++row)
         {
             uint8_t *dst = empty + row * kLabelWidth;
@@ -1321,7 +1314,7 @@ namespace
                     dst[x] = outlineIdx;
             }
         }
-        std::fprintf(stderr, "[online] board name (native glyphs + spotless gradient) written into %x (outline=%u, totalW=%d)\n",
+        std::fprintf(stderr, "[online] board name (native glyphs + 2px outline + clean gradient) written into %x (outline=%u, totalW=%d)\n",
                      pixels, static_cast<unsigned>(outlineIdx), totalW);
     }
 
