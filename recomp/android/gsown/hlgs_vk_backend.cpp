@@ -630,6 +630,7 @@ namespace hlgs
         uint32_t whiteLoggedCount = 0;
         bool lastLoggedWideCam = false;
         bool hasLoggedWideCam = false;
+        float lastLoggedAspect = -1.0f;
 
         uint32_t seenDrawFbps[4] = {};
         uint32_t seenDrawFbpCount = 0;
@@ -2177,13 +2178,15 @@ namespace hlgs
                 }
             }
             const bool curWide = wideCam.load(std::memory_order_relaxed);
-            if (!hasLoggedWideCam || curWide != lastLoggedWideCam)
+            if (!hasLoggedWideCam || curWide != lastLoggedWideCam || std::fabs(effAspect - lastLoggedAspect) > 0.005f)
             {
                 hasLoggedWideCam = true;
                 lastLoggedWideCam = curWide;
-                HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f (swap=%ux%u)",
+                lastLoggedAspect = effAspect;
+                HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f @ %.0f,%.0f (swap=%ux%u)",
                              curWide ? 1 : 0, static_cast<double>(effAspect),
                              static_cast<double>(vpW), static_cast<double>(vpH),
+                             static_cast<double>(vpX), static_cast<double>(vpY),
                              swapExtent.width, swapExtent.height);
             }
             VkViewport vp{vpX, vpY, vpW, vpH, 0.0f, 1.0f};
