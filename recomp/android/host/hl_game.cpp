@@ -959,7 +959,7 @@ namespace
     // diorama and its line of text. We put it right under Free Battle and give it our own text; choosing it is the game's own
     // path for a mode that is not there (0x395F20, state 5, the message box with message 4, empty in this version), where
     // we write our message and tell the launcher (hl_game::g_onlineMenu).
-    constexpr uint32_t kMsBuildList = 0x395CE0u, kMsUnavailable = 0x395F20u, kModeText = 0x3D1850u, kMenuText = 0x3D18A0u;
+    constexpr uint32_t kMsBuildList = 0x395CE0u, kMsChoose = 0x395DC0u, kMsUnavailable = 0x395F20u, kModeText = 0x3D1850u, kMenuText = 0x3D18A0u;
     constexpr uint32_t kPlaySound = 0x1DD470u;
     constexpr uint32_t kMsCount = 0x04u, kMsIds = 0x08u, kMsCursor = 0x24u, kMsMax = 7u;
     constexpr uint32_t kOnlineMode = 3u, kUnavailableText = 4u;
@@ -969,7 +969,7 @@ namespace
     // first time (checked)
     constexpr uint32_t kOnlineStrings = 0xFE000u, kOnlineStringMax = 0x100u;
     std::atomic<bool> g_menuOnlineEnv{std::getenv("HL_MENU_ONLINE") != nullptr && std::getenv("HL_MENU_ONLINE")[0] == '1'};
-    PS2Runtime::RecompiledFunction g_msBuildOriginal = nullptr, g_msUnavailableOriginal = nullptr, g_modeTextOriginal = nullptr,
+    PS2Runtime::RecompiledFunction g_msBuildOriginal = nullptr, g_msChooseOriginal = nullptr, g_msUnavailableOriginal = nullptr, g_modeTextOriginal = nullptr,
                                    g_menuTextOriginal = nullptr, g_playSoundOriginal = nullptr;
     bool g_onlineSound = false;
     uint64_t g_onlineSoundTick = 0u;
@@ -1231,6 +1231,33 @@ namespace
         std::fprintf(stderr, "\n");
         writeOnlineLabel();
     }
+    // 0x395DC0(menu): choose the mode under the cursor.
+    // Master Mode (id 0) with save progress branches to 0x396000 (state=5, msgId=2) instead of the normal exit.
+    // Run Master Mode through Free Battle's (id 1) normal exit path (no objC8 popup, real fade + sound 0x58),
+    // then restore id 0 in the list and in gp-0x6518 (0x6119D8) so it enters Master Mode cleanly.
+    void msChoose(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+    {
+        const uint32_t menu = GPR_U32(ctx, 4);
+        const uint32_t cursor = validAddress(menu) ? read32(menu + kMsCursor) : 0xFFFFFFFFu;
+        const uint32_t modeId = cursor < kMsMax ? msEntry(menu, cursor) : 0xFFFFFFFFu;
+        if (modeId == 0u)
+        {
+            const uint32_t slotAddr = (menu + kMsIds + cursor * 4u) & 0x1FFFFFFu;
+            const uint32_t freeBattleId = 1u;
+            const uint32_t masterModeId = 0u;
+            std::memcpy(rdram + slotAddr, &freeBattleId, 4);
+            g_msChooseOriginal(rdram, ctx, runtime);
+            std::memcpy(rdram + slotAddr, &masterModeId, 4);
+            const uint32_t afterGp = read32(0x6119D8u);
+            const uint32_t afterState = read32(menu + 0x00u);
+            if (afterGp == freeBattleId)
+                std::memcpy(rdram + (0x6119D8u & 0x1FFFFFFu), &masterModeId, 4);
+            std::fprintf(stderr, "[mm-choose] v%llu Master Mode via Free Battle exit -> state=%u gp=%u->%u objC8=%x\n",
+                         static_cast<unsigned long long>(g_tick), afterState, afterGp, read32(0x6119D8u), read32(menu + 0xC8u));
+            return;
+        }
+        g_msChooseOriginal(rdram, ctx, runtime);
+    }
     // 0x395F20(menu, 1): the mode under the cursor is not there; with ours under the cursor, it is "Naruto Online chosen"
     void msUnavailable(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
@@ -1302,12 +1329,14 @@ namespace
                 return;
             }
         const std::pair<uint32_t, std::pair<PS2Runtime::RecompiledFunction *, PS2Runtime::RecompiledFunction>> hooks[] = {
-            {kMsBuildList, {&g_msBuildOriginal, msBuildList}}, {kMsUnavailable, {&g_msUnavailableOriginal, msUnavailable}},
+            {kMsBuildList, {&g_msBuildOriginal, msBuildList}}, {kMsChoose, {&g_msChooseOriginal, msChoose}},
+            {kMsUnavailable, {&g_msUnavailableOriginal, msUnavailable}},
             {kModeText, {&g_modeTextOriginal, modeText}},      {kMenuText, {&g_menuTextOriginal, menuText}},
             {kPlaySound, {&g_playSoundOriginal, playSound}}};
         for (const auto &[address, hook] : hooks)
             if ((*hook.first = runtime->lookupFunction(address)) != nullptr)
                 runtime->registerFunction(address, hook.second);
+        std::fprintf(stderr, "[mm-hook] 0x395DC0 hooked=%d\n", g_msChooseOriginal != nullptr ? 1 : 0);
     }
 
     void padRead(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
@@ -2054,7 +2083,6 @@ namespace
                 static uint32_t s_lastState = 0xDEADBEEFu, s_lastCnt = 0xDEADBEEFu, s_lastCur = 0xDEADBEEFu, s_lastId = 0xDEADBEEFu, s_lastRaw = 0xDEADBEEFu;
                 if (msState != s_lastState || msCnt != s_lastCnt || msCur != s_lastCur || msId != s_lastId || rawId != s_lastRaw)
                 {
-                    const uint32_t prevState = s_lastState;
                     s_lastState = msState;
                     s_lastCnt = msCnt;
                     s_lastCur = msCur;
@@ -2062,21 +2090,6 @@ namespace
                     s_lastRaw = rawId;
                     std::fprintf(stderr, "[mm-diag] v%llu menu=%x state=%u count=%u cursor=%u modeId=%u ovl=%d rawId=%u\n",
                                  static_cast<unsigned long long>(tick), msMenu, msState, msCnt, msCur, msId, curOvl, rawId);
-                    // Master Mode with save progress enters 0x396000 -> state=5, which bounces back to state=2 in 2 vsyncs.
-                    // Redirect straight into the normal mode-entry path (gp-0x6518 = 0, state = 1) so ADV.BIN loads cleanly.
-                    if (prevState == 2u && msState == 5u && msId == 0u)
-                    {
-                        const uint32_t msgId = read32(msMenu + 0xC4u);
-                        const uint32_t prevGp = read32(0x6119D8u);
-                        const uint32_t sceneId = read32(0x5DC300u); // 4 for Master Mode (0=Master Mode -> scene 4)
-                        const uint32_t one = 1u;
-                        std::memcpy(g_rdram + (0x6119D8u & 0x1FFFFFFu), &sceneId, 4);
-                        std::memcpy(g_rdram + ((msMenu + 0x00u) & 0x1FFFFFFu), &one, 4);
-                        std::memset(g_rdram + ((msMenu + 0x30u) & 0x1FFFFFFu), 0, 0x14u);
-                        s_lastState = 1u;
-                        std::fprintf(stderr, "[mm-fix] v%llu Master Mode state 2->5 (msgId=%u prevGp=%u) -> forced state=1 scene=%u\n",
-                                     static_cast<unsigned long long>(tick), msgId, prevGp, sceneId);
-                    }
                 }
                 static uint64_t s_state6Start = 0u;
                 static bool s_state6Dumped = false;
