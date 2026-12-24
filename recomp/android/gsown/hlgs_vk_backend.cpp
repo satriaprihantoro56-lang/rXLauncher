@@ -570,6 +570,10 @@ namespace hlgs
         uint32_t whiteTriLoggedCount = 0;
         uint32_t sbDiagFrames = 0;
         uint64_t sbDiagLastFrame = 0;
+        bool sbPrevWide = false;
+        uint64_t sbWideOnFrame = 0;
+        uint32_t sbFightDiagFrames = 0;
+        uint64_t sbFightDiagLastFrame = 0;
 
         GpuTex whiteTex{};
         std::unordered_map<uint64_t, GpuTex> gpuTextures;
@@ -2178,7 +2182,7 @@ namespace hlgs
                 hasLoggedWideCam = true;
                 lastLoggedWideCam = curWide;
                 HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f (swap=%ux%u)",
-                             curWide ? 1 : 0, static_cast<double>(effAspect),
+                             sbCurWide ? 1 : 0, static_cast<double>(effAspect),
                              static_cast<double>(vpW), static_cast<double>(vpH),
                              swapExtent.width, swapExtent.height);
             }
@@ -2578,23 +2582,40 @@ namespace hlgs
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();
             statUploadBytes += pendingTexBytes.size();
-            if (!wideCam && frameCounter >= 2000u && sbDiagFrames < 2u &&
-                (sbDiagFrames == 0u || frameCounter >= sbDiagLastFrame + 10u) &&
-                pendingDraws.size() >= 12u && pendingDraws.size() <= 20u)
+            const bool sbCurWide = wideCam.load(std::memory_order_relaxed);
+            if (sbCurWide && !sbPrevWide)
+                sbWideOnFrame = frameCounter;
+            sbPrevWide = sbCurWide;
+            if (sbWideOnFrame > 0u && frameCounter >= sbWideOnFrame + 15u && frameCounter <= sbWideOnFrame + 240u &&
+                sbFightDiagFrames < 2u && (sbFightDiagFrames == 0u || frameCounter >= sbFightDiagLastFrame + 25u) &&
+                pendingDraws.size() >= 25u)
             {
-                uint32_t sbAt = 0, sbZw = 0;
+                uint32_t f0Total = 0, f0Tex = 0, f0White = 0, f0Afail = 0, f0Blend = 0, f0Zw = 0;
+                bool hasWhiteMain = false;
                 for (const auto &sd : pendingDraws)
                 {
-                    if (sd.key.alphaTestEnable) ++sbAt;
-                    if (sd.key.depthWrite) ++sbZw;
-                }
-                if (sbAt >= 8u && sbZw >= 10u)
-                {
-                    sbDiagLastFrame = frameCounter;
-                    ++sbDiagFrames;
-                    for (size_t si = 0; si < pendingDraws.size(); ++si)
+                    if (sd.fbp != 0u || sd.vertexCount == 0u || sd.firstVertex >= pendingVerts.size()) continue;
+                    ++f0Total;
+                    if (sd.key.tme) ++f0Tex;
+                    if (sd.key.alphaTestEnable && sd.key.alphaFail != hl::gfx::AlphaFail::Keep) ++f0Afail;
+                    if (sd.key.blendEnable) ++f0Blend;
+                    if (sd.key.depthWrite) ++f0Zw;
+                    const GpuVertex &v0 = pendingVerts[sd.firstVertex];
+                    if (!sd.key.tme && v0.r >= 240.0f && v0.g >= 240.0f && v0.b >= 240.0f)
                     {
-                        const auto &sd = pendingDraws[si];
+                        ++f0White;
+                        hasWhiteMain = true;
+                    }
+                }
+                if (hasWhiteMain && f0Total >= 20u)
+                {
+                    sbFightDiagLastFrame = frameCounter;
+                    ++sbFightDiagFrames;
+                    std::fprintf(stderr, "[hlgs::vk] sbFight[v18] f%llu (wide=%d +%llu): total=%zu fbp0=%u tex=%u white=%u afail=%u blend=%u zw=%u\n",
+                                 static_cast<unsigned long long>(frameCounter), curWide ? 1 : 0,
+                                 static_cast<unsigned long long>(frameCounter - sbWideOnFrame),
+                                 pendingDraws.size(), f0Total, f0Tex, f0White, f0Afail, f0Blend, f0Zw);
+                    auto logDraw = [&](const char *tag, size_t si, const PendingDraw &sd) {
                         float minX = 0, maxX = 0, minY = 0, maxY = 0, minZ = 0, maxZ = 0, r0 = 0, g0 = 0, b0 = 0, a0 = 0;
                         if (sd.firstVertex < pendingVerts.size() && sd.vertexCount > 0)
                         {
@@ -2610,16 +2631,50 @@ namespace hlgs
                                 if (vv.z < minZ) minZ = vv.z; if (vv.z > maxZ) maxZ = vv.z;
                             }
                         }
-                        std::fprintf(stderr, "[hlgs::vk] sbDiag[v17] f%llu[%zu/%zu]: fbp=%u kind=%u v=%u tme=%d tbp=%u psm=%u fst=%d tfx=%u at=%d(op=%u,ref=%.0f) afail=%u b=%d(%u->%u) zop=%u zw=%d m=%d%d%d%d rgba=(%.0f,%.0f,%.0f,%.0f) x=[%.1f..%.1f] y=[%.1f..%.1f] z=[%.0f..%.0f]\n",
-                                     static_cast<unsigned long long>(frameCounter), si, pendingDraws.size(), sd.fbp, static_cast<unsigned>(sd.key.kind),
+                        std::fprintf(stderr, "[hlgs::vk] sbFight[v18] %s[%zu]: fbp=%u kind=%u v=%u tme=%d tbp=%u psm=%u fst=%d tfx=%u fge=%d at=%d(op=%u,ref=%.0f) afail=%u b=%d(%u->%u) zop=%u zw=%d m=%d%d%d%d rgba=(%.0f,%.0f,%.0f,%.0f) x=[%.1f..%.1f] y=[%.1f..%.1f] z=[%.0f..%.0f]\n",
+                                     tag, si, sd.fbp, static_cast<unsigned>(sd.key.kind),
                                      sd.vertexCount, sd.key.tme ? 1 : 0, sd.tbp, static_cast<unsigned>(sd.texPsm),
-                                     sd.key.fst ? 1 : 0, static_cast<unsigned>(sd.key.tfx),
+                                     sd.key.fst ? 1 : 0, static_cast<unsigned>(sd.key.tfx), sd.key.fge ? 1 : 0,
                                      sd.key.alphaTestEnable ? 1 : 0, sd.pc.alphaOp, static_cast<double>(sd.pc.alphaRef),
                                      static_cast<unsigned>(sd.key.alphaFail),
                                      sd.key.blendEnable ? 1 : 0, static_cast<unsigned>(sd.key.blendSrc), static_cast<unsigned>(sd.key.blendDst),
                                      static_cast<unsigned>(sd.key.depthOp), sd.key.depthWrite ? 1 : 0,
                                      sd.key.maskR ? 1 : 0, sd.key.maskG ? 1 : 0, sd.key.maskB ? 1 : 0, sd.key.maskA ? 1 : 0,
                                      r0, g0, b0, a0, minX, maxX, minY, maxY, minZ, maxZ);
+                    };
+                    uint32_t loggedWhite = 0, loggedWideTex = 0, loggedTail = 0;
+                    for (size_t si = 0; si < pendingDraws.size(); ++si)
+                    {
+                        const auto &sd = pendingDraws[si];
+                        if (sd.fbp != 0u || sd.vertexCount == 0u || sd.firstVertex >= pendingVerts.size()) continue;
+                        const GpuVertex &v0 = pendingVerts[sd.firstVertex];
+                        if (!sd.key.tme && v0.r >= 240.0f && v0.g >= 240.0f && v0.b >= 240.0f && loggedWhite < 16u)
+                        {
+                            logDraw("W", si, sd);
+                            ++loggedWhite;
+                        }
+                        else if (sd.key.tme && loggedWideTex < 16u)
+                        {
+                            float minX = v0.x, maxX = v0.x;
+                            const size_t endV = std::min<size_t>(pendingVerts.size(), sd.firstVertex + sd.vertexCount);
+                            for (size_t vi = sd.firstVertex; vi < endV; ++vi)
+                            {
+                                if (pendingVerts[vi].x < minX) minX = pendingVerts[vi].x;
+                                if (pendingVerts[vi].x > maxX) maxX = pendingVerts[vi].x;
+                            }
+                            if (maxX - minX >= 300.0f)
+                            {
+                                logDraw("DOOR", si, sd);
+                                ++loggedWideTex;
+                            }
+                        }
+                    }
+                    for (size_t si = pendingDraws.size(); si > 0u && loggedTail < 10u; --si)
+                    {
+                        const auto &sd = pendingDraws[si - 1u];
+                        if (sd.fbp != 0u || sd.vertexCount == 0u || sd.firstVertex >= pendingVerts.size()) continue;
+                        logDraw("TAIL", si - 1u, sd);
+                        ++loggedTail;
                     }
                 }
             }
