@@ -193,6 +193,9 @@ namespace
         char line[128];
         // Only read settings exposed in the app UI (no automatic skip intro or hidden overrides).
         int gpuApi = -1;
+        int skipIntro = 0;
+        int lightMode = 0;
+        int nativeRender = 0;
         while (std::fgets(line, sizeof(line), fp))
         {
             char *eq = std::strchr(line, '=');
@@ -209,7 +212,7 @@ namespace
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 50) ? 50 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 50 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 50;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "fx_off"))
@@ -222,14 +225,20 @@ namespace
                 hl_game::g_specialMask = static_cast<uint32_t>(v);
             else if (!std::strcmp(line, "mash_percent"))
                 hl_game::g_mashPercent = v;
+            else if (!std::strcmp(line, "skip_intro"))
+                skipIntro = v != 0 ? 1 : 0;
+            else if (!std::strcmp(line, "light_mode"))
+                lightMode = v != 0 ? 1 : 0;
+            else if (!std::strcmp(line, "native_render"))
+                nativeRender = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "gpu_api"))
                 gpuApi = v;
         }
         std::fclose(fp);
-        setenv("HL_SKIP_INTRO", "0", 1);
-        setenv("HL_NATIVE", "0", 0);
-        // Pin EE (GameThread) and VU1 (VuWorker) each to their own dedicated big core instead of sharing cpu 6,7.
-        setenv("HL_PIN", "x", 0);
+        g_lightMode = lightMode != 0;
+        setenv("HL_SKIP_INTRO", skipIntro ? "1" : "0", 1);
+        setenv("HL_LIGHT_MODE", g_lightMode ? "1" : "0", 1);
+        setenv("HL_NATIVE", nativeRender ? "1" : "0", 1);
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         if (std::getenv("HL_VBLANK_US") == nullptr)

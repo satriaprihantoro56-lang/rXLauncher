@@ -13,6 +13,9 @@ import nsun5.port.data.LogExport
 import nsun5.port.data.SaveManager
 import nsun5.port.touch.PadMap
 import nsun5.port.touch.PadMapStore
+import nsun5.port.touch.PadSkin
+import nsun5.port.touch.PadStyle
+import nsun5.port.touch.TouchLayout
 import nsun5.port.touch.TouchMode
 import nsun5.port.touch.TouchStore
 import kotlin.math.roundToInt
@@ -159,12 +162,9 @@ internal object LobbyScreens {
             val body = screen.body
             body.removeAllViews()
 
-            val rName = when (es.get(EngineSettings.RENDERER, 0)) {
-                1 -> "Vulkan"
-                2 -> "GLES"
-                else -> "Auto"
-            }
-            screen.subtitle.text = "Renderer: $rName · Frame: ${es.get(EngineSettings.FPS_MODE, 60)} Hz"
+            val rName = if (es.get(EngineSettings.RENDERER, 1) == 2) "OpenGL ES" else "Vulkan"
+            val fpsLbl = if (es.get(EngineSettings.FPS_MODE, 50) == 30) 30 else 50
+            screen.subtitle.text = "Renderer: $rName · FPS: $fpsLbl Hz"
 
             val tabBar = Rxl.line(act)
             tabs.forEachIndexed { i, label ->
@@ -182,71 +182,108 @@ internal object LobbyScreens {
 
             when (activeTab) {
                 0 -> {
-                    val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(50, 200)
-                    val dm = act.resources.displayMetrics
-                    val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
-                    val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
-                    fun sizeLabel(p: Int): String {
-                        val w = ((baseW * p / 100.0).roundToInt().coerceIn(160, 4096) / 2) * 2
-                        val h = ((baseH * p / 100.0).roundToInt().coerceIn(90, 4096) / 2) * 2
-                        return "$p% · ${w}×${h}"
-                    }
-
                     val g = Rxl.group(act, body)
-                    sliderRow(act, g, act.t("Resolusi", "Resolution"), 50, 200, pct, 5, ::sizeLabel) {
-                        setEng(EngineSettings.RES_PCT, it)
-                    }
 
-                    val aspects = listOf(0, 1333, 1778, 2389)
-                    Rxl.row(
-                        act, g, null, act.t("Rasio Aspek", "Aspect Ratio"),
-                        trailing = listOf(Rxl.choices(
-                            act, listOf("Full", "4:3", "16:9", "Wide"),
-                            aspects.indexOf(es.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
-                        ) { setEng(EngineSettings.ASPECT, aspects[it]) }),
-                    )
-
-                    val rates = listOf(30, 60, 90, 120)
-                    Rxl.row(
-                        act, g, null, "Frame",
-                        trailing = listOf(Rxl.choices(
-                            act, rates.map { it.toString() },
-                            rates.indexOf(es.get(EngineSettings.FPS_MODE, 60)).coerceAtLeast(0),
-                        ) { setEng(EngineSettings.FPS_MODE, rates[it]) }),
-                    )
-
-                    val fxMask = EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW
-                    val fxOff = (es.get(EngineSettings.FX_OFF, 0) and fxMask) != 0
-                    Rxl.row(
-                        act, g, null, act.t("Partikel Efek", "Particle Effects"),
-                        trailing = listOf(Rxl.toggle(act, !fxOff) { on ->
-                            setEng(EngineSettings.FX_OFF, if (on) 0 else fxMask)
-                        }),
-                    )
-
-                    Rxl.row(
-                        act, g, null, "VSync",
-                        trailing = listOf(Rxl.toggle(act, es.get(EngineSettings.VSYNC, 0) == 1) { on ->
-                            setEng(EngineSettings.VSYNC, if (on) 1 else 0)
-                        }),
-                    )
-
-                    val meter = es.get(EngineSettings.METER, 0)
-                    Rxl.row(
-                        act, g, null, "Perf Overlay",
-                        trailing = listOf(Rxl.choices(
-                            act, listOf("Off", "FPS", "Full"),
-                            if (meter <= 0) 0 else if (meter == 1) 1 else 2,
-                        ) { setEng(EngineSettings.METER, listOf(0, 1, 3)[it]) }),
-                    )
-
+                    val curRen = if (es.get(EngineSettings.RENDERER, 1) == 2) 1 else 0
                     Rxl.row(
                         act, g, null, "Renderer",
                         act.t("Berlaku setelah game dibuka ulang", "Applies on next game launch"),
                         listOf(Rxl.choices(
-                            act, listOf("Auto", "Vulkan", "GLES"),
-                            es.get(EngineSettings.RENDERER, 0).coerceIn(0, 2),
-                        ) { setEng(EngineSettings.RENDERER, it) }),
+                            act, listOf("Vulkan", "OpenGL ES"), curRen,
+                        ) { idx -> setEng(EngineSettings.RENDERER, if (idx == 1) 2 else 1) }),
+                    )
+
+                    val steps = EngineSettings.SCALE_STEPS
+                    val q = es.get(EngineSettings.SCALE4, 4).let { v ->
+                        steps.minByOrNull { kotlin.math.abs(it - v) } ?: 4
+                    }
+                    fun scaleLbl(v: Int): String = if (v % 4 == 0) "${v / 4}x" else "${v / 4.0}x"
+                    val resBox = LinearLayout(act).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(Rxl.dp(act, 16), Rxl.dp(act, 12), Rxl.dp(act, 16), Rxl.dp(act, 12))
+                    }
+                    val resHead = Rxl.line(act)
+                    resHead.addView(Rxl.text(act, act.t("Resolusi Internal", "Internal Resolution"), 14f, Rxl.TEXT, 600), LinearLayout.LayoutParams(0, -2, 1f))
+                    resHead.addView(Rxl.text(act, "${scaleLbl(q)} · ${128 * q}×${112 * q}", 12.5f, Rxl.ORANGE, 700))
+                    resBox.addView(resHead, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = Rxl.dp(act, 8) })
+                    listOf(steps.take(7), steps.drop(7)).forEachIndexed { rIdx, rowSteps ->
+                        val row = Rxl.line(act)
+                        rowSteps.forEachIndexed { i, sv ->
+                            val pill = Rxl.pill(act, scaleLbl(sv), primary = sv == q) {
+                                es.set(EngineSettings.SCALE4, sv)
+                                es.set(EngineSettings.SCALE, EngineSettings.wholeScale(sv))
+                                es.set(EngineSettings.RES_PCT, (sv * 25).coerceIn(50, 200))
+                                screen.keepScroll(render)
+                            }
+                            row.addView(pill, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                if (i > 0) leftMargin = Rxl.dp(act, 6)
+                            })
+                        }
+                        resBox.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                            if (rIdx > 0) topMargin = Rxl.dp(act, 6)
+                        })
+                    }
+                    g.addView(resBox, LinearLayout.LayoutParams(-1, -2))
+
+                    Rxl.row(
+                        act, g, null, act.t("Filter Layar", "Screen Filter"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("Bilinear", "Sharp", "FXAA", "CAS"),
+                            es.get(EngineSettings.FILTER, 0).coerceIn(0, 3),
+                        ) { setEng(EngineSettings.FILTER, it) }),
+                    )
+
+                    val aspects = listOf(1333, 1778, 2222, 0)
+                    Rxl.row(
+                        act, g, null, act.t("Rasio Aspek", "Aspect Ratio"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("4:3", "16:9", "20:9", act.t("Layar Penuh", "Full Screen")),
+                            aspects.indexOf(es.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
+                        ) { setEng(EngineSettings.ASPECT, aspects[it]) }),
+                    )
+
+                    val fpsVal = if (es.get(EngineSettings.FPS_MODE, 50) == 30) 30 else 50
+                    Rxl.row(
+                        act, g, null, "FPS Limit",
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("30", "50"),
+                            if (fpsVal == 30) 0 else 1,
+                        ) { idx -> setEng(EngineSettings.FPS_MODE, if (idx == 0) 30 else 50) }),
+                    )
+
+                    val fgs = listOf(0, 2, 3, 4)
+                    val fgCur = fgs.indexOf(es.get(EngineSettings.ZERO_FG, 0)).coerceAtLeast(0)
+                    Rxl.row(
+                        act, g, null, "Frame Gen (ZeroFG)",
+                        act.t("Offline · berlaku setelah restart", "Offline · applies on restart"),
+                        listOf(Rxl.choices(
+                            act, listOf("Off", "2x", "3x", "4x"), fgCur,
+                        ) { setEng(EngineSettings.ZERO_FG, fgs[it]) }),
+                    )
+
+                    Rxl.row(
+                        act, g, null, "Light Mode",
+                        act.t("Berlaku setelah restart", "Applies on restart"),
+                        listOf(Rxl.toggle(act, es.get(EngineSettings.LIGHT_MODE, 0) == 1) { on ->
+                            setEng(EngineSettings.LIGHT_MODE, if (on) 1 else 0)
+                        }),
+                    )
+
+                    Rxl.row(
+                        act, g, null, act.t("Native Renderer (Eksperimental)", "Native Renderer (Experimental)"),
+                        act.t("Berlaku setelah restart", "Applies on restart"),
+                        listOf(Rxl.toggle(act, es.get(EngineSettings.NATIVE_RENDER, 0) == 1) { on ->
+                            setEng(EngineSettings.NATIVE_RENDER, if (on) 1 else 0)
+                        }),
+                    )
+
+                    val meter = es.get(EngineSettings.METER, 0).coerceIn(0, 3)
+                    Rxl.row(
+                        act, g, null, act.t("Penghitung FPS", "FPS Counter"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("Off", "FPS", "FPS+ms", "Full"),
+                            meter,
+                        ) { setEng(EngineSettings.METER, it) }),
                     )
                 }
 
@@ -255,17 +292,80 @@ internal object LobbyScreens {
                     val g = Rxl.group(act, body)
                     Rxl.row(
                         act, g, null, act.t("Kontrol Sentuh", "Touch Controls"),
-                        trailing = listOf(Rxl.toggle(act, tc.mode != TouchMode.OFF) { on ->
-                            touchStore.save(tc.copy(mode = if (on) TouchMode.AUTO else TouchMode.OFF))
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("Off", "Auto", act.t("Selalu", "Always")),
+                            tc.mode.ordinal.coerceIn(0, 2),
+                        ) { idx ->
+                            touchStore.save(tc.copy(mode = TouchMode.entries[idx]))
                             screen.keepScroll(render)
                         }),
                     )
-                    sliderRow(act, g, act.t("Opasitas Tombol", "Button Opacity"), 0, 100, tc.opacity.coerceIn(0, 100), 1, { "$it%" }) { v ->
+                    Rxl.row(
+                        act, g, null, act.t("Tata Letak", "Layout"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("Mobile", act.t("Klasik", "Classic")),
+                            tc.layout.ordinal.coerceIn(0, 1),
+                        ) { idx ->
+                            touchStore.save(tc.copy(layout = TouchLayout.entries[idx]))
+                            screen.keepScroll(render)
+                        }),
+                    )
+                    if (tc.layout == TouchLayout.MOBILE) {
+                        Rxl.row(
+                            act, g, null, act.t("Gaya Tombol", "Button Style"),
+                            trailing = listOf(Rxl.choices(
+                                act, listOf("Ink", "Glass"),
+                                tc.style.ordinal.coerceIn(0, 1),
+                            ) { idx ->
+                                touchStore.save(tc.copy(style = PadStyle.entries[idx]))
+                                screen.keepScroll(render)
+                            }),
+                        )
+                    }
+                    Rxl.row(
+                        act, g, null, act.t("Skin Ikon", "Icon Skin"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("PS", "Xbox", "Nintendo"),
+                            tc.skin.ordinal.coerceIn(0, 2),
+                        ) { idx ->
+                            touchStore.save(tc.copy(skin = PadSkin.entries[idx]))
+                            screen.keepScroll(render)
+                        }),
+                    )
+                    sliderRow(act, g, act.t("Opasitas", "Opacity"), 10, 100, tc.opacity.coerceIn(10, 100), 10, { "$it%" }) { v ->
                         touchStore.save(touchStore.load().copy(opacity = v))
                     }
-                    sliderRow(act, g, act.t("Ukuran Tombol", "Button Size"), 60, 150, (tc.scale * 100f).roundToInt().coerceIn(60, 150), 1, { "$it%" }) { v ->
+                    sliderRow(act, g, act.t("Ukuran Tombol", "Button Size"), 50, 200, (tc.scale * 100f).roundToInt().coerceIn(50, 200), 10, { "$it%" }) { v ->
                         touchStore.save(touchStore.load().copy(scale = v / 100f))
                     }
+                    if (tc.layout == TouchLayout.MOBILE) {
+                        Rxl.row(
+                            act, g, null, act.t("Nama Tombol", "Button Names"),
+                            trailing = listOf(Rxl.toggle(act, tc.showNames) { on ->
+                                touchStore.save(touchStore.load().copy(showNames = on))
+                            }),
+                        )
+                    }
+                    Rxl.row(
+                        act, g, null, act.t("Getar Sentuh", "Touch Haptics"),
+                        trailing = listOf(Rxl.toggle(act, tc.haptics) { on ->
+                            touchStore.save(touchStore.load().copy(haptics = on))
+                        }),
+                    )
+                    Rxl.row(
+                        act, g, null, act.t("Analog Mengambang", "Floating Sticks"),
+                        trailing = listOf(Rxl.toggle(act, tc.sticksFloat) { on ->
+                            touchStore.save(touchStore.load().copy(sticksFloat = on))
+                        }),
+                    )
+                    val mashSteps = listOf(100, 125, 150, 165, 200)
+                    Rxl.row(
+                        act, g, null, act.t("Bantuan Mash", "Mash Assist"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("1x", "1.25x", "1.5x", "1.65x", "2x"),
+                            mashSteps.indexOf(es.get(EngineSettings.MASH_PERCENT, 100)).coerceAtLeast(0),
+                        ) { setEng(EngineSettings.MASH_PERCENT, mashSteps[it]) }),
+                    )
 
                     Rxl.section(act, body, act.t("TATA LETAK & GAMEPAD", "LAYOUT & GAMEPAD"))
                     val more = Rxl.group(act, body)
@@ -376,6 +476,13 @@ internal object LobbyScreens {
                     Rxl.row(
                         act, g, null, act.t("Orientasi", "Orientation"),
                         act.t("Terkunci di Lanskap", "Locked to Landscape"),
+                    )
+                    Rxl.row(
+                        act, g, null, "Skip Intro",
+                        act.t("Lewati logo dan intro otomatis saat game dibuka", "Skip logos and opening intro automatically on launch"),
+                        listOf(Rxl.toggle(act, es.get(EngineSettings.SKIP_INTRO, 0) == 1) { on ->
+                            setEng(EngineSettings.SKIP_INTRO, if (on) 1 else 0)
+                        }),
                     )
                 }
             }

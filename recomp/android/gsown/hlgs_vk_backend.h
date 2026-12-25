@@ -56,6 +56,7 @@ namespace hlgs
         void setTargetFps(int fps);
         void setVsync(bool enabled);
         void setFxOff(uint32_t mask);
+        void setZeroFg(int multiplier);
         int measuredPresentFps() const;
         bool isReady() const { return m_ready; }
 

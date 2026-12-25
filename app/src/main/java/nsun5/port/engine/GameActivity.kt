@@ -557,9 +557,8 @@ class GameActivity : Activity() {
         when (key) {
             EngineSettings.RES_PCT -> {
                 val pct = value.coerceIn(50, 200)
-                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(1, 8))
+                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(2, 8))
                 es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
-                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
@@ -567,11 +566,10 @@ class GameActivity : Activity() {
                 val pct = (value * 25).coerceIn(50, 200)
                 es.set(EngineSettings.RES_PCT, pct)
                 es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
-                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
-            EngineSettings.ASPECT -> applyVideo()
+            EngineSettings.FILTER, EngineSettings.ASPECT -> applyVideo()
             EngineSettings.FPS_MODE -> {
                 applyVideo()
                 preferRefresh()

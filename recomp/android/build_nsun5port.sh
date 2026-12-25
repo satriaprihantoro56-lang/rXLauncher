@@ -47,7 +47,9 @@ if [ -x "$GLSLC" ]; then
     mkdir -p "$OUT/shaders"
     "$GLSLC" -O "$here/recomp/android/gsown/shaders/gs_tfx.vert" -o "$OUT/shaders/gs_tfx.vert.spv"
     "$GLSLC" -O "$here/recomp/android/gsown/shaders/gs_tfx.frag" -o "$OUT/shaders/gs_tfx.frag.spv"
-    python3 - "$OUT/shaders/gs_tfx.vert.spv" "$OUT/shaders/gs_tfx.frag.spv" "$SPV_HDR" << 'PYEOF'
+    "$GLSLC" -O "$here/recomp/android/gsown/shaders/post.vert" -o "$OUT/shaders/post.vert.spv"
+    "$GLSLC" -O "$here/recomp/android/gsown/shaders/post.frag" -o "$OUT/shaders/post.frag.spv"
+    python3 - "$OUT/shaders/gs_tfx.vert.spv" "$OUT/shaders/gs_tfx.frag.spv" "$OUT/shaders/post.vert.spv" "$OUT/shaders/post.frag.spv" "$SPV_HDR" << 'PYEOF'
 import struct, sys
 from pathlib import Path
 
@@ -64,8 +66,10 @@ def emit(name, path):
 
 out = "#pragma once\n#include <cstdint>\n\n"
 out += emit("kGsTfxVertSpv", sys.argv[1]) + "\n\n"
-out += emit("kGsTfxFragSpv", sys.argv[2]) + "\n"
-Path(sys.argv[3]).write_text(out)
+out += emit("kGsTfxFragSpv", sys.argv[2]) + "\n\n"
+out += emit("kPostVertSpv", sys.argv[3]) + "\n\n"
+out += emit("kPostFragSpv", sys.argv[4]) + "\n"
+Path(sys.argv[5]).write_text(out)
 PYEOF
 else
     echo "WARN: glslc not found at $GLSLC; hlgs_vk_backend will load .spv from disk" >&2

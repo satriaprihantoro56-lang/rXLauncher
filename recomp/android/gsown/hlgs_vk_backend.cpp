@@ -250,6 +250,7 @@ namespace hlgs
             PFN_vkCmdBindVertexBuffers vkCmdBindVertexBuffers = nullptr;
             PFN_vkCmdBlitImage vkCmdBlitImage = nullptr;
             PFN_vkCmdCopyBufferToImage vkCmdCopyBufferToImage = nullptr;
+            PFN_vkCmdCopyImage vkCmdCopyImage = nullptr;
             PFN_vkCmdDraw vkCmdDraw = nullptr;
             PFN_vkCmdEndRenderPass vkCmdEndRenderPass = nullptr;
             PFN_vkCmdPipelineBarrier vkCmdPipelineBarrier = nullptr;
@@ -505,6 +506,7 @@ namespace hlgs
                 vkCmdBindVertexBuffers = reinterpret_cast<PFN_vkCmdBindVertexBuffers>(vkGetDeviceProcAddr(dev, "vkCmdBindVertexBuffers"));
                 vkCmdBlitImage = reinterpret_cast<PFN_vkCmdBlitImage>(vkGetDeviceProcAddr(dev, "vkCmdBlitImage"));
                 vkCmdCopyBufferToImage = reinterpret_cast<PFN_vkCmdCopyBufferToImage>(vkGetDeviceProcAddr(dev, "vkCmdCopyBufferToImage"));
+                vkCmdCopyImage = reinterpret_cast<PFN_vkCmdCopyImage>(vkGetDeviceProcAddr(dev, "vkCmdCopyImage"));
                 vkCmdDraw = reinterpret_cast<PFN_vkCmdDraw>(vkGetDeviceProcAddr(dev, "vkCmdDraw"));
                 vkCmdEndRenderPass = reinterpret_cast<PFN_vkCmdEndRenderPass>(vkGetDeviceProcAddr(dev, "vkCmdEndRenderPass"));
                 vkCmdPipelineBarrier = reinterpret_cast<PFN_vkCmdPipelineBarrier>(vkGetDeviceProcAddr(dev, "vkCmdPipelineBarrier"));
@@ -745,6 +747,27 @@ namespace hlgs
         std::atomic<int> targetFps{60};
         std::atomic<bool> vsyncEnabled{false};
         std::atomic<uint32_t> fxOffMask{0};
+        std::atomic<int> zeroFgMult{0};
+        VkImage prevColorImage = VK_NULL_HANDLE;
+        VkDeviceMemory prevColorMemory = VK_NULL_HANDLE;
+        VkImageView prevColorView = VK_NULL_HANDLE;
+        bool prevColorValid = false;
+        VkShaderModule postVertMod = VK_NULL_HANDLE;
+        VkShaderModule postFragMod = VK_NULL_HANDLE;
+        VkDescriptorSetLayout postDescLayout = VK_NULL_HANDLE;
+        VkPipelineLayout postPipeLayout = VK_NULL_HANDLE;
+        VkDescriptorPool postDescPool = VK_NULL_HANDLE;
+        VkDescriptorSet postDescSet = VK_NULL_HANDLE;
+        VkPipeline postPipeline = VK_NULL_HANDLE;
+        VkRenderPass postPipeRenderPass = VK_NULL_HANDLE;
+        bool postReady = false;
+        struct PostPushConstants {
+            float invTexSize[2];
+            uint32_t filterMode;
+            float blendPrev;
+            float sharpness;
+        };
+        static_assert(sizeof(PostPushConstants) == 20, "PostPushConstants must match post.frag");
         std::chrono::steady_clock::time_point lastPresentTime{};
         std::chrono::steady_clock::time_point fpsWindowStart{};
         uint32_t fpsWindowFrames = 0;
@@ -1716,6 +1739,10 @@ namespace hlgs
             if (scaledDepthView) { vk.vkDestroyImageView(device, scaledDepthView, nullptr); scaledDepthView = VK_NULL_HANDLE; }
             if (scaledDepthImage) { vk.vkDestroyImage(device, scaledDepthImage, nullptr); scaledDepthImage = VK_NULL_HANDLE; }
             if (scaledDepthMemory) { vk.vkFreeMemory(device, scaledDepthMemory, nullptr); scaledDepthMemory = VK_NULL_HANDLE; }
+            if (prevColorView) { vk.vkDestroyImageView(device, prevColorView, nullptr); prevColorView = VK_NULL_HANDLE; }
+            if (prevColorImage) { vk.vkDestroyImage(device, prevColorImage, nullptr); prevColorImage = VK_NULL_HANDLE; }
+            if (prevColorMemory) { vk.vkFreeMemory(device, prevColorMemory, nullptr); prevColorMemory = VK_NULL_HANDLE; }
+            prevColorValid = false;
             if (scaledColorView) { vk.vkDestroyImageView(device, scaledColorView, nullptr); scaledColorView = VK_NULL_HANDLE; }
             if (scaledColorImage) { vk.vkDestroyImage(device, scaledColorImage, nullptr); scaledColorImage = VK_NULL_HANDLE; }
             if (scaledColorMemory) { vk.vkFreeMemory(device, scaledColorMemory, nullptr); scaledColorMemory = VK_NULL_HANDLE; }
@@ -1768,7 +1795,7 @@ namespace hlgs
             ici.arrayLayers = 1;
             ici.samples = VK_SAMPLE_COUNT_1_BIT;
             ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-            ici.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            ici.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
             ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
             ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
             if (vk.vkCreateImage(device, &ici, nullptr, &scaledColorImage) != VK_SUCCESS)
@@ -1806,6 +1833,42 @@ namespace hlgs
             {
                 destroyScaledResources(false);
                 return false;
+            }
+            // Previous frame image for lightweight ZeroFG blending (optional; failures fall back cleanly).
+            {
+                VkImageCreateInfo pici = ici;
+                pici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+                if (vk.vkCreateImage(device, &pici, nullptr, &prevColorImage) == VK_SUCCESS)
+                {
+                    VkMemoryRequirements pmr{};
+                    vk.vkGetImageMemoryRequirements(device, prevColorImage, &pmr);
+                    const uint32_t pMem = findMemoryType(pmr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                    VkMemoryAllocateInfo pmai{};
+                    pmai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+                    pmai.allocationSize = pmr.size;
+                    pmai.memoryTypeIndex = pMem;
+                    if (pMem != UINT32_MAX &&
+                        vk.vkAllocateMemory(device, &pmai, nullptr, &prevColorMemory) == VK_SUCCESS &&
+                        vk.vkBindImageMemory(device, prevColorImage, prevColorMemory, 0) == VK_SUCCESS)
+                    {
+                        VkImageViewCreateInfo pivci = ivci;
+                        pivci.image = prevColorImage;
+                        if (vk.vkCreateImageView(device, &pivci, nullptr, &prevColorView) != VK_SUCCESS)
+                        {
+                            vk.vkDestroyImage(device, prevColorImage, nullptr);
+                            prevColorImage = VK_NULL_HANDLE;
+                            vk.vkFreeMemory(device, prevColorMemory, nullptr);
+                            prevColorMemory = VK_NULL_HANDLE;
+                        }
+                    }
+                    else
+                    {
+                        vk.vkDestroyImage(device, prevColorImage, nullptr);
+                        prevColorImage = VK_NULL_HANDLE;
+                        if (prevColorMemory) { vk.vkFreeMemory(device, prevColorMemory, nullptr); prevColorMemory = VK_NULL_HANDLE; }
+                    }
+                }
+                prevColorValid = false;
             }
 
             if (wantDepth)
@@ -1941,6 +2004,161 @@ namespace hlgs
             return true;
         }
 
+        bool ensurePostPipeline()
+        {
+#if defined(HLGS_VK_HAS_EMBEDDED_SPV)
+            if (postReady && postPipeline != VK_NULL_HANDLE && postPipeRenderPass == renderPass)
+                return true;
+            if (postPipeline) { vk.vkDestroyPipeline(device, postPipeline, nullptr); postPipeline = VK_NULL_HANDLE; }
+            if (renderPass == VK_NULL_HANDLE || device == VK_NULL_HANDLE)
+                return false;
+
+            if (postVertMod == VK_NULL_HANDLE || postFragMod == VK_NULL_HANDLE)
+            {
+                auto mkMod = [&](const uint32_t *code, size_t words, VkShaderModule &out) {
+                    VkShaderModuleCreateInfo ci{};
+                    ci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+                    ci.codeSize = words * 4u;
+                    ci.pCode = code;
+                    return vk.vkCreateShaderModule(device, &ci, nullptr, &out) == VK_SUCCESS;
+                };
+                if (!mkMod(kPostVertSpv, kPostVertSpvWords, postVertMod) ||
+                    !mkMod(kPostFragSpv, kPostFragSpvWords, postFragMod))
+                {
+                    HLGS_VK_LOGW("post shader module create failed; falling back to blit");
+                    return false;
+                }
+            }
+            if (postDescLayout == VK_NULL_HANDLE)
+            {
+                VkDescriptorSetLayoutBinding bindings[2]{};
+                bindings[0].binding = 0;
+                bindings[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                bindings[0].descriptorCount = 1;
+                bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+                bindings[1].binding = 1;
+                bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                bindings[1].descriptorCount = 1;
+                bindings[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+                VkDescriptorSetLayoutCreateInfo dsl{};
+                dsl.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+                dsl.bindingCount = 2;
+                dsl.pBindings = bindings;
+                if (vk.vkCreateDescriptorSetLayout(device, &dsl, nullptr, &postDescLayout) != VK_SUCCESS)
+                    return false;
+            }
+            if (postPipeLayout == VK_NULL_HANDLE)
+            {
+                VkPushConstantRange pcr{};
+                pcr.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+                pcr.offset = 0;
+                pcr.size = sizeof(PostPushConstants);
+                VkPipelineLayoutCreateInfo plci{};
+                plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+                plci.setLayoutCount = 1;
+                plci.pSetLayouts = &postDescLayout;
+                plci.pushConstantRangeCount = 1;
+                plci.pPushConstantRanges = &pcr;
+                if (vk.vkCreatePipelineLayout(device, &plci, nullptr, &postPipeLayout) != VK_SUCCESS)
+                    return false;
+            }
+            if (postDescPool == VK_NULL_HANDLE)
+            {
+                VkDescriptorPoolSize ps{};
+                ps.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                ps.descriptorCount = 2;
+                VkDescriptorPoolCreateInfo dpci{};
+                dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+                dpci.maxSets = 1;
+                dpci.poolSizeCount = 1;
+                dpci.pPoolSizes = &ps;
+                if (vk.vkCreateDescriptorPool(device, &dpci, nullptr, &postDescPool) != VK_SUCCESS)
+                    return false;
+            }
+            if (postDescSet == VK_NULL_HANDLE)
+            {
+                VkDescriptorSetAllocateInfo dsai{};
+                dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+                dsai.descriptorPool = postDescPool;
+                dsai.descriptorSetCount = 1;
+                dsai.pSetLayouts = &postDescLayout;
+                if (vk.vkAllocateDescriptorSets(device, &dsai, &postDescSet) != VK_SUCCESS)
+                    return false;
+            }
+
+            VkPipelineShaderStageCreateInfo stages[2]{};
+            stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+            stages[0].module = postVertMod;
+            stages[0].pName = "main";
+            stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+            stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+            stages[1].module = postFragMod;
+            stages[1].pName = "main";
+
+            VkPipelineVertexInputStateCreateInfo vi{};
+            vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+            VkPipelineInputAssemblyStateCreateInfo ia{};
+            ia.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+            ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+            VkPipelineViewportStateCreateInfo vp{};
+            vp.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+            vp.viewportCount = 1;
+            vp.scissorCount = 1;
+            VkPipelineRasterizationStateCreateInfo rs{};
+            rs.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+            rs.polygonMode = VK_POLYGON_MODE_FILL;
+            rs.cullMode = VK_CULL_MODE_NONE;
+            rs.lineWidth = 1.0f;
+            VkPipelineMultisampleStateCreateInfo ms{};
+            ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+            ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+            VkPipelineDepthStencilStateCreateInfo ds{};
+            ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+            ds.depthTestEnable = VK_FALSE;
+            ds.depthWriteEnable = VK_FALSE;
+            VkPipelineColorBlendAttachmentState cba{};
+            cba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            VkPipelineColorBlendStateCreateInfo cb{};
+            cb.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+            cb.attachmentCount = 1;
+            cb.pAttachments = &cba;
+            VkDynamicState dynStates[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+            VkPipelineDynamicStateCreateInfo dyn{};
+            dyn.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+            dyn.dynamicStateCount = 2;
+            dyn.pDynamicStates = dynStates;
+
+            VkGraphicsPipelineCreateInfo gpci{};
+            gpci.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+            gpci.stageCount = 2;
+            gpci.pStages = stages;
+            gpci.pVertexInputState = &vi;
+            gpci.pInputAssemblyState = &ia;
+            gpci.pViewportState = &vp;
+            gpci.pRasterizationState = &rs;
+            gpci.pMultisampleState = &ms;
+            gpci.pDepthStencilState = &ds;
+            gpci.pColorBlendState = &cb;
+            gpci.pDynamicState = &dyn;
+            gpci.layout = postPipeLayout;
+            gpci.renderPass = renderPass;
+            gpci.subpass = 0;
+
+            if (vk.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &gpci, nullptr, &postPipeline) != VK_SUCCESS)
+            {
+                HLGS_VK_LOGW("post pipeline create failed; falling back to blit");
+                return false;
+            }
+            postPipeRenderPass = renderPass;
+            postReady = true;
+            HLGS_VK_LOGI("post-process pipeline ready (Sharp/FXAA/CAS + ZeroFG blend)");
+            return true;
+#else
+            return false;
+#endif
+        }
+
         bool createRenderPass()
         {
             std::vector<VkAttachmentDescription> atts;
@@ -2071,8 +2289,27 @@ namespace hlgs
                     ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
                     : caps.currentTransform;
 
-            // Keep FIFO on Android to prevent BLASTBufferQueue NO_BUFFER_AVAILABLE stalls seen with MAILBOX on PanVK/MT6789.
             VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
+            if (!vsyncEnabled.load(std::memory_order_relaxed) && vk.vkGetPhysicalDeviceSurfacePresentModesKHR)
+            {
+                uint32_t pmCount = 0;
+                vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, nullptr);
+                if (pmCount > 0)
+                {
+                    std::vector<VkPresentModeKHR> pms(pmCount);
+                    vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, pms.data());
+                    for (auto m : pms)
+                    {
+                        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR)
+                        {
+                            presentMode = m;
+                            break;
+                        }
+                        if (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode == VK_PRESENT_MODE_FIFO_KHR)
+                            presentMode = m;
+                    }
+                }
+            }
 
             VkSwapchainCreateInfoKHR sci{};
             sci.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -2498,7 +2735,10 @@ namespace hlgs
             }
 
             const int curResPct = resPct.load(std::memory_order_relaxed);
-            const bool useScaled = (curResPct != 100) && ensureScaledTarget(curResPct);
+            const int curFilter = activeFilter.load(std::memory_order_relaxed);
+            const int curFg = zeroFgMult.load(std::memory_order_relaxed);
+            const bool needPostPass = (curFilter >= 2 || curFg >= 2);
+            const bool useScaled = (curResPct != 100 || needPostPass) && ensureScaledTarget(curResPct);
             const VkExtent2D targetExtent = useScaled ? scaledExtent : swapExtent;
 
             VkClearValue clears[2]{};
@@ -2824,7 +3064,131 @@ namespace hlgs
             }
 
             vk.vkCmdEndRenderPass(cmd);
-            if (useScaled)
+            if (useScaled && needPostPass && scaledColorView != VK_NULL_HANDLE &&
+                samplerLinear != VK_NULL_HANDLE && ensurePostPipeline())
+            {
+                // Transition scaledColorImage -> SHADER_READ_ONLY_OPTIMAL
+                VkImageMemoryBarrier toRead{};
+                toRead.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                toRead.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                toRead.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                toRead.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                toRead.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                toRead.image = scaledColorImage;
+                toRead.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                vk.vkCmdPipelineBarrier(cmd,
+                                        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                        0, 0, nullptr, 0, nullptr, 1, &toRead);
+
+                VkDescriptorImageInfo curInfo{};
+                curInfo.sampler = samplerLinear;
+                curInfo.imageView = scaledColorView;
+                curInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                VkDescriptorImageInfo prevInfo{};
+                prevInfo.sampler = samplerLinear;
+                prevInfo.imageView = (curFg >= 2 && prevColorValid && prevColorView != VK_NULL_HANDLE) ? prevColorView : scaledColorView;
+                prevInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                VkWriteDescriptorSet writes[2]{};
+                writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                writes[0].dstSet = postDescSet;
+                writes[0].dstBinding = 0;
+                writes[0].descriptorCount = 1;
+                writes[0].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[0].pImageInfo = &curInfo;
+                writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                writes[1].dstSet = postDescSet;
+                writes[1].dstBinding = 1;
+                writes[1].descriptorCount = 1;
+                writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                writes[1].pImageInfo = &prevInfo;
+                vk.vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+
+                VkRenderPassBeginInfo postRp{};
+                postRp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+                postRp.renderPass = renderPass;
+                postRp.framebuffer = framebuffers[imageIndex];
+                postRp.renderArea.offset = {0, 0};
+                postRp.renderArea.extent = swapExtent;
+                postRp.clearValueCount = renderPassHasDepth ? 2u : 1u;
+                postRp.pClearValues = clears;
+                vk.vkCmdBeginRenderPass(cmd, &postRp, VK_SUBPASS_CONTENTS_INLINE);
+
+                VkViewport pvp{0.0f, 0.0f, static_cast<float>(swapExtent.width), static_cast<float>(swapExtent.height), 0.0f, 1.0f};
+                VkRect2D psc{{0, 0}, swapExtent};
+                vk.vkCmdSetViewport(cmd, 0, 1, &pvp);
+                vk.vkCmdSetScissor(cmd, 0, 1, &psc);
+                vk.vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, postPipeline);
+                vk.vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, postPipeLayout, 0, 1, &postDescSet, 0, nullptr);
+
+                PostPushConstants ppc{};
+                ppc.invTexSize[0] = 1.0f / static_cast<float>(scaledExtent.width ? scaledExtent.width : 1u);
+                ppc.invTexSize[1] = 1.0f / static_cast<float>(scaledExtent.height ? scaledExtent.height : 1u);
+                ppc.filterMode = static_cast<uint32_t>(curFilter);
+                ppc.blendPrev = (curFg >= 2 && prevColorValid) ? (curFg == 2 ? 0.35f : (curFg == 3 ? 0.45f : 0.55f)) : 0.0f;
+                ppc.sharpness = 0.6f;
+                vk.vkCmdPushConstants(cmd, postPipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ppc), &ppc);
+                vk.vkCmdDraw(cmd, 3, 1, 0, 0);
+                vk.vkCmdEndRenderPass(cmd);
+
+                // Update prevColorImage for next frame if ZeroFG is enabled
+                if (curFg >= 2 && prevColorImage != VK_NULL_HANDLE && vk.vkCmdCopyImage != nullptr)
+                {
+                    VkImageMemoryBarrier cpBars[2]{};
+                    cpBars[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                    cpBars[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                    cpBars[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                    cpBars[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    cpBars[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                    cpBars[0].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    cpBars[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    cpBars[0].image = scaledColorImage;
+                    cpBars[0].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+                    cpBars[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                    cpBars[1].srcAccessMask = prevColorValid ? VK_ACCESS_SHADER_READ_BIT : 0u;
+                    cpBars[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                    cpBars[1].oldLayout = prevColorValid ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+                    cpBars[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    cpBars[1].srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    cpBars[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    cpBars[1].image = prevColorImage;
+                    cpBars[1].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+                    vk.vkCmdPipelineBarrier(cmd,
+                                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                            VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                            0, 0, nullptr, 0, nullptr, 2, cpBars);
+
+                    VkImageCopy ic{};
+                    ic.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                    ic.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                    ic.extent = {scaledExtent.width, scaledExtent.height, 1};
+                    vk.vkCmdCopyImage(cmd,
+                                      scaledColorImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                      prevColorImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                      1, &ic);
+
+                    VkImageMemoryBarrier toPrevRead{};
+                    toPrevRead.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+                    toPrevRead.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                    toPrevRead.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                    toPrevRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    toPrevRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    toPrevRead.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    toPrevRead.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                    toPrevRead.image = prevColorImage;
+                    toPrevRead.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                    vk.vkCmdPipelineBarrier(cmd,
+                                            VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                            0, 0, nullptr, 0, nullptr, 1, &toPrevRead);
+                    prevColorValid = true;
+                }
+            }
+            else if (useScaled)
             {
                 VkImageMemoryBarrier bars[2]{};
                 bars[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -2859,10 +3223,13 @@ namespace hlgs
                 blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
                 blit.dstOffsets[0] = {0, 0, 0};
                 blit.dstOffsets[1] = {static_cast<int32_t>(swapExtent.width), static_cast<int32_t>(swapExtent.height), 1};
+                const VkFilter blitFilter = (activeFilter.load(std::memory_order_relaxed) == 1)
+                                                ? VK_FILTER_NEAREST
+                                                : VK_FILTER_LINEAR;
                 vk.vkCmdBlitImage(cmd,
                                   scaledColorImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                   swapImages[imageIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                                  1, &blit, VK_FILTER_LINEAR);
+                                  1, &blit, blitFilter);
 
                 VkImageMemoryBarrier toPresent{};
                 toPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -3533,7 +3900,7 @@ namespace hlgs
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
-        const int clamped = (fps == 0 || fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 60;
+        const int clamped = (fps == 0 || fps == 30 || fps == 50 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 50;
         m_impl->targetFps.store(clamped, std::memory_order_relaxed);
         HLGS_VK_LOGI("targetFps updated: %d Hz (0=unlock)", clamped);
     }
@@ -3547,6 +3914,15 @@ namespace hlgs
             m_impl->swapchainDirty = true;
             HLGS_VK_LOGI("vsync updated: %d (swapchain marked dirty)", enabled ? 1 : 0);
         }
+    }
+
+    void VkBackend::setZeroFg(int multiplier)
+    {
+        if (!m_impl) return;
+        const int eff = (multiplier >= 2 && multiplier <= 4) ? multiplier : 0;
+        const int prev = m_impl->zeroFgMult.exchange(eff, std::memory_order_relaxed);
+        if (prev != eff)
+            HLGS_VK_LOGI("zeroFg updated: %dx (post-process frame blend)", eff);
     }
 
     void VkBackend::setFxOff(uint32_t mask)
@@ -3944,6 +4320,7 @@ namespace hlgs
     void VkBackend::setTargetFps(int) {}
     void VkBackend::setVsync(bool) {}
     void VkBackend::setFxOff(uint32_t) {}
+    void VkBackend::setZeroFg(int) {}
     int VkBackend::measuredPresentFps() const { return 0; }
     void VkBackend::draw(const DrawCall &call)
     {

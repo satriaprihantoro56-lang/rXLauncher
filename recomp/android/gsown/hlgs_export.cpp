@@ -499,7 +499,10 @@ extern "C"
 
     __attribute__((visibility("default"))) void Nsun5Gsx_SetZeroFg(int multiplier)
     {
-        g_zeroFg.store(multiplier >= 2 && multiplier <= 4 ? multiplier : 0, std::memory_order_release);
+        const int eff = (multiplier >= 2 && multiplier <= 4) ? multiplier : 0;
+        g_zeroFg.store(eff, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk) g_vk->setZeroFg(eff);
     }
 
     __attribute__((visibility("default"))) void Nsun5Gsx_SetResPct(int pct)
