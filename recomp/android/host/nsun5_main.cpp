@@ -245,6 +245,10 @@ namespace
             if (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60)
                 setenv("HL_VBLANK_US", "16667", 0);
         }
+        if (std::getenv("HL_GFX_DIV") == nullptr)
+        {
+            setenv("HL_GFX_DIV", g_settings.fpsMode == 30 ? "2" : "1", 0);
+        }
         std::fprintf(stderr, "nsun5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
                      std::getenv("HL_VBLANK_US") ? std::getenv("HL_VBLANK_US") : "(native)",
@@ -513,7 +517,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
     g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
-    hl_game_set_divider(g_settings.fpsMode == 30 ? 2 : 0);
+    hl_game_set_divider(g_settings.fpsMode == 30 ? 2 : 1);
     applyVideo();
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)

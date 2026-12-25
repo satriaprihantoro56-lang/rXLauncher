@@ -3001,7 +3001,8 @@ namespace hlgs
             if (sbCurWide && !sbPrevWide)
                 sbWideOnFrame = frameCounter;
             sbPrevWide = sbCurWide;
-            if (sbWideOnFrame > 0u && frameCounter >= sbWideOnFrame + 15u && frameCounter <= sbWideOnFrame + 240u &&
+            static const bool s_diagSb = std::getenv("HL_VK_DIAG") != nullptr;
+            if (s_diagSb && sbWideOnFrame > 0u && frameCounter >= sbWideOnFrame + 15u && frameCounter <= sbWideOnFrame + 240u &&
                 sbFightDiagFrames < 2u && (sbFightDiagFrames == 0u || frameCounter >= sbFightDiagLastFrame + 25u) &&
                 pendingDraws.size() >= 25u)
             {
@@ -3787,7 +3788,8 @@ namespace hlgs
                              static_cast<double>(x2), static_cast<double>(y2));
                 }
             }
-            if (m_impl->whiteLoggedCount < 24u)
+            static const bool s_diagWhite = std::getenv("HL_VK_DIAG") != nullptr;
+            if (s_diagWhite && m_impl->whiteLoggedCount < 24u)
             {
                 ++m_impl->whiteLoggedCount;
                 HLGS_VK_LOGI("whiteDraw: fbp=%u zbp=%u kind=%u verts=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d op=%u src=%u dst=%u at=%d afail=%u zop=%u zw=%d sc=(%d,%d)-(%d,%d) mask=%d%d%d%d",
@@ -3802,7 +3804,8 @@ namespace hlgs
                              p.key.maskR ? 1 : 0, p.key.maskG ? 1 : 0, p.key.maskB ? 1 : 0, p.key.maskA ? 1 : 0);
             }
         }
-        if (p.frame.fbp == 0u && m_impl->blackBoxLoggedCount < 8u && m_impl->pendingDraws.size() >= 300u &&
+        static const bool s_diagBlack = std::getenv("HL_VK_DIAG") != nullptr;
+        if (s_diagBlack && p.frame.fbp == 0u && m_impl->blackBoxLoggedCount < 8u && m_impl->pendingDraws.size() >= 300u &&
             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f &&
             p.scissor.x0 <= 4 && p.scissor.y0 <= 4 && p.scissor.x1 >= 200 && p.scissor.y1 >= 180)
         {
