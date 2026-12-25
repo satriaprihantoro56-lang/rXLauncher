@@ -195,7 +195,7 @@ class MainActivity : Activity() {
         mainHandler.post(clockTick)
 
         if (intent?.getStringExtra(EXTRA_PAGE) == "settings") {
-            LobbyScreens.settings(this)
+            LobbyScreens.settings(this@MainActivity)
         } else if (!pref.getBoolean("tut_done", false)) {
             rootFrame?.postDelayed({ maybeStartTutorial(force = false) }, 450L)
         }
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
             })
             setOnClickListener {
                 Sfx.click()
-                LobbyScreens.settings(this)
+                LobbyScreens.settings(this@MainActivity)
             }
             Fx.press(this, 0.94f)
         }
