@@ -202,7 +202,7 @@ internal object LobbyScreens {
                         act.t("Pasang", "Install"),
                     ) {
                         act.scope.launch {
-                            val res = runCatching { SaveManager(act.paths).install100PercentSave() }
+                            val res = runCatching { SaveManager(act, act.paths).install100PercentSave() }
                             res.onSuccess {
                                 act.toast(act.t("Save 100% berhasil dipasang!", "100% save installed!"))
                             }.onFailure {
