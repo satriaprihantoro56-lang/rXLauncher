@@ -1284,7 +1284,7 @@ namespace hlgs
             return true;
         }
 
-        bool createInstance(bool validation)
+        bool createInstance(bool validation, const std::string &customDriverPath)
         {
             VkApplicationInfo app{};
             app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -1307,7 +1307,7 @@ namespace hlgs
                 ci.enabledLayerCount = 1;
                 ci.ppEnabledLayerNames = &valLayer;
             }
-            const char *customPath = config.customDriverPath.empty() ? nullptr : config.customDriverPath.c_str();
+            const char *customPath = customDriverPath.empty() ? nullptr : customDriverPath.c_str();
             if (!vk.loadGlobal(customPath))
                 return false;
             VkResult res = vk.vkCreateInstance(&ci, nullptr, &instance);
@@ -3333,7 +3333,7 @@ namespace hlgs
         m_impl->pendingWidth = m_cfg.width;
         m_impl->pendingHeight = m_cfg.height;
 
-        if (!m_impl->createInstance(m_cfg.enableValidation) ||
+        if (!m_impl->createInstance(m_cfg.enableValidation, m_cfg.customDriverPath) ||
             !m_impl->pickDevice() ||
             !m_impl->createSyncAndCommands() ||
             !m_impl->createSamplersAndPool())
