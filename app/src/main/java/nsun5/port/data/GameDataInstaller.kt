@@ -47,10 +47,12 @@ class GameDataInstaller(
     fun openBase(): ParcelFileDescriptor? = baseUri()?.let { runCatching { resolver.openFileDescriptor(it, "r") }.getOrNull() }
 
     suspend fun install(uri: Uri, report: (InstallState.Working) -> Unit): InstallState.Installed = withContext(Dispatchers.IO) {
-        try {
-            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (e: SecurityException) {
-            throw Stop(context.getString(R.string.err_permission))
+        if (uri.scheme == "content") {
+            try {
+                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: SecurityException) {
+                throw Stop(context.getString(R.string.err_permission))
+            }
         }
         val pfd = resolver.openFileDescriptor(uri, "r") ?: throw Stop(context.getString(R.string.err_open_file))
         pfd.use {

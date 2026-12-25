@@ -1284,6 +1284,7 @@ internal class MusicUi internal constructor(
         row.setOnClickListener {
             Sfx.click()
             MusicService.send(act, "play", idx)
+            askIslandPermission()
         }
         return row
     }
@@ -2124,6 +2125,22 @@ internal class MusicUi internal constructor(
         pushQueue(currentList)
         MusicService.send(act, "play", pos)
         refreshPlayingHighlight()
+        askIslandPermission()
+    }
+
+    /** Sekali per sesi: saat musik diputar tanpa izin overlay, buka halaman izinnya. */
+    private fun askIslandPermission() {
+        if (islandAsked || Settings.canDrawOverlays(act)) return
+        islandAsked = true
+        act.toast(
+            act.t(
+                "Aktifkan 'Tampil di atas aplikasi lain' untuk Dynamic Island",
+                "Enable 'Display over other apps' for Dynamic Island"
+            )
+        )
+        runCatching {
+            act.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${act.packageName}")))
+        }
     }
 
     private fun loadSavedList(key: String): MutableList<OnlineMusic.Track> {
@@ -2337,6 +2354,8 @@ internal class MusicUi internal constructor(
         private val EASE_OUT: Interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
         @JvmStatic
+        private var islandAsked = false
+
         fun show(act: MainActivity, pref: SharedPreferences, tint: Int) {
             MusicUi(act, pref, tint).open()
         }

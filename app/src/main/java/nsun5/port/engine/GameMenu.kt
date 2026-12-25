@@ -64,6 +64,8 @@ interface GameMenuActions {
     fun touch(c: TouchConfig)
     fun padMap(m: PadMap)
     fun editLayout()
+    fun openOnline()
+    fun onlineBlocked(): String?
     fun resume()
     fun quit()
 }

@@ -306,9 +306,70 @@ namespace hlgs
             PFN_vkUpdateDescriptorSets vkUpdateDescriptorSets = nullptr;
             PFN_vkWaitForFences vkWaitForFences = nullptr;
 
-            bool loadGlobal()
+            bool usingCustomDriver = false;
+
+            void resetGlobal()
+            {
+                if (lib)
+                {
+                    dlclose(lib);
+                    lib = nullptr;
+                }
+                vkGetInstanceProcAddr = nullptr;
+                vkCreateInstance = nullptr;
+                usingCustomDriver = false;
+            }
+
+            bool tryLoadIcd(const char *path)
+            {
+                if (!path || !path[0]) return false;
+                void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+                if (!h)
+                {
+                    HLGS_VK_LOGW("custom driver dlopen(%s) failed: %s", path, dlerror());
+                    return false;
+                }
+                using PFN_Neg = VkResult (*)(uint32_t *);
+                auto neg = reinterpret_cast<PFN_Neg>(dlsym(h, "vk_icdNegotiateLoaderICDInterfaceVersion"));
+                if (neg)
+                {
+                    uint32_t ver = 5;
+                    VkResult nr = neg(&ver);
+                    HLGS_VK_LOGI("custom driver ICD negotiate: ver=%u res=%d", ver, static_cast<int>(nr));
+                }
+                auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(h, "vk_icdGetInstanceProcAddr"));
+                if (!gipa)
+                    gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(h, "vkGetInstanceProcAddr"));
+                if (!gipa)
+                {
+                    HLGS_VK_LOGW("custom driver missing vk_icdGetInstanceProcAddr / vkGetInstanceProcAddr");
+                    dlclose(h);
+                    return false;
+                }
+                auto ciFn = reinterpret_cast<PFN_vkCreateInstance>(gipa(VK_NULL_HANDLE, "vkCreateInstance"));
+                if (!ciFn)
+                {
+                    HLGS_VK_LOGW("custom driver failed to resolve vkCreateInstance");
+                    dlclose(h);
+                    return false;
+                }
+                lib = h;
+                vkGetInstanceProcAddr = gipa;
+                vkCreateInstance = ciFn;
+                usingCustomDriver = true;
+                HLGS_VK_LOGI("custom Vulkan ICD loaded directly: %s", path);
+                return true;
+            }
+
+            bool loadGlobal(const char *customDriverPath = nullptr)
             {
                 if (vkCreateInstance) return true;
+                if (customDriverPath && customDriverPath[0])
+                {
+                    if (tryLoadIcd(customDriverPath))
+                        return true;
+                    HLGS_VK_LOGW("falling back to system libvulkan.so");
+                }
                 if (!lib)
                 {
                     lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
@@ -1246,9 +1307,18 @@ namespace hlgs
                 ci.enabledLayerCount = 1;
                 ci.ppEnabledLayerNames = &valLayer;
             }
-            if (!vk.loadGlobal())
+            const char *customPath = config.customDriverPath.empty() ? nullptr : config.customDriverPath.c_str();
+            if (!vk.loadGlobal(customPath))
                 return false;
-            const VkResult res = vk.vkCreateInstance(&ci, nullptr, &instance);
+            VkResult res = vk.vkCreateInstance(&ci, nullptr, &instance);
+            if (res != VK_SUCCESS && vk.usingCustomDriver)
+            {
+                HLGS_VK_LOGW("custom driver vkCreateInstance failed (%d); falling back to libvulkan.so", static_cast<int>(res));
+                vk.resetGlobal();
+                if (!vk.loadGlobal(nullptr))
+                    return false;
+                res = vk.vkCreateInstance(&ci, nullptr, &instance);
+            }
             if (res != VK_SUCCESS)
             {
                 HLGS_VK_LOGE("vkCreateInstance failed: %d", static_cast<int>(res));
@@ -1261,7 +1331,7 @@ namespace hlgs
                 instance = VK_NULL_HANDLE;
                 return false;
             }
-            HLGS_VK_LOGI("Vulkan loaded directly via dlopen(libvulkan.so)");
+            HLGS_VK_LOGI("Vulkan loaded via %s", vk.usingCustomDriver ? "custom ICD dlopen" : "system libvulkan.so");
             return true;
         }
 
@@ -3485,6 +3555,7 @@ namespace hlgs
             }
         }
 
+        bool isWhiteClear = false;
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
         if (zScale != 1.0f)
         {
@@ -3534,7 +3605,10 @@ namespace hlgs
                     wAllOpaqueZ0 = false;
             }
             if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
+            {
                 d.key.depthWrite = true;
+                isWhiteClear = true;
+            }
         }
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
@@ -3553,7 +3627,8 @@ namespace hlgs
             const bool isFullWidthBar = (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
             const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
                                      (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
-            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
+            // The white screen clear must be squeezed with the 2D picture, or it shows as white side bars.
+            if (isWhiteClear || (!isFullBg && !isFullWidthBar && !isFmvStrip))
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)

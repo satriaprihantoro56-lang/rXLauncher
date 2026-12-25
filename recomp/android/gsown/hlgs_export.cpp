@@ -50,6 +50,7 @@ namespace
     std::atomic<bool> g_stop{false};
     std::atomic<bool> g_hold{false};
     std::atomic<bool> g_wideCamera{false};
+    std::string g_customDriverPath;
     std::atomic<bool> g_liveFight{false};
     std::atomic<int> g_zeroFg{0};
     std::atomic<bool> g_dynRes{true};
@@ -381,6 +382,7 @@ namespace
             cfg.upscale = upscale;
             if (root && root[0])
                 cfg.shaderDir = baseRoot(root) + "/shaders";
+            cfg.customDriverPath = g_customDriverPath;
             cfg.enableValidation = envFlag("HL_VK_VALIDATION", false);
 
             auto vkOwned = std::make_unique<hlgs::VkBackend>(cfg);
@@ -585,6 +587,12 @@ extern "C"
         if (a->root && a->root[0])
         {
             g_bootLogPath = baseRoot(a->root) + "/nsun5_boot.txt";
+        }
+        g_customDriverPath.clear();
+        if (a->driverDir && a->driverDir[0] && a->driverLib && a->driverLib[0])
+        {
+            g_customDriverPath = std::string(a->driverDir) + "/" + a->driverLib;
+            HLGS_LOGI("custom driver requested: %s", g_customDriverPath.c_str());
         }
         bootLog("Nsun5Gsx_Run entered");
 

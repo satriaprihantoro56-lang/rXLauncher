@@ -554,6 +554,15 @@ class GameActivity : Activity() {
         override fun touch(c: TouchConfig) = setTouch(c)
         override fun padMap(m: PadMap) = setPadMap(m)
         override fun editLayout() = startLayoutEdit()
+        override fun openOnline() {
+            closeMenu()
+            openOnlineMenu()
+        }
+        override fun onlineBlocked(): String? = when {
+            online != null -> "Kamu sedang dalam pertandingan online."
+            nsun5.port.data.Online.modsOn(paths) -> "Matikan semua mod di Mods Manager dulu. Online butuh game asli."
+            else -> null
+        }
         override fun resume() = closeMenu()
         override fun quit() = quitToApp()
     }

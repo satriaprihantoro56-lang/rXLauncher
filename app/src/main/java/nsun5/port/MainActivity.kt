@@ -43,7 +43,6 @@ import kotlinx.coroutines.withContext
 import nsun5.port.data.ActivityLog
 import nsun5.port.data.GameDataInstaller
 import nsun5.port.data.GamePaths
-import nsun5.port.data.GpuDrivers
 import nsun5.port.data.InstallState
 import nsun5.port.data.IsoImage
 import nsun5.port.data.LogExport
@@ -61,10 +60,6 @@ import kotlin.math.sin
 class MainActivity : Activity() {
     companion object {
         const val EXTRA_PAGE = "page"
-        const val REQ_IMPORT_ISO = 1001
-        const val REQ_IMPORT_TEX = 1002
-        const val REQ_IMPORT_MOD_ISO = 1003
-        const val REQ_IMPORT_DRIVER = 1004
         const val ACCENT_WHITE = 0xFFFFFFFF.toInt()
     }
 
@@ -73,13 +68,11 @@ class MainActivity : Activity() {
     lateinit var installer: GameDataInstaller
     lateinit var texPacks: TexturePacks
     lateinit var modMgr: Mods
-    lateinit var deck: DeckUi
     internal var music: MusicUi? = null
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var rootFrame: FrameLayout? = null
-    private var settingsOverlay: FrameLayout? = null
     private var progressOverlay: FrameLayout? = null
     private var statusText: TextView? = null
     private var playBtn: View? = null
@@ -192,7 +185,6 @@ class MainActivity : Activity() {
         installer = GameDataInstaller(this, paths, contentResolver)
         texPacks = TexturePacks(this, paths, contentResolver)
         modMgr = Mods(this, paths, contentResolver)
-        deck = DeckUi(this)
         music = MusicUi(this, pref, accent())
         runCatching { Sfx.init(applicationContext, pref) }
         runCatching { if (pref.getBoolean("sfx", true)) Sfx.startAmbient() else Sfx.stopAmbient() }
@@ -203,14 +195,20 @@ class MainActivity : Activity() {
         mainHandler.post(clockTick)
 
         if (intent?.getStringExtra(EXTRA_PAGE) == "settings") {
-            openSettings()
+            LobbyScreens.settings(this)
         } else if (!pref.getBoolean("tut_done", false)) {
             rootFrame?.postDelayed({ maybeStartTutorial(force = false) }, 450L)
         }
     }
 
+    override fun onPause() {
+        if (MusicService.currentTrack() != null) DynamicIsland.setGameOverlay(this, true)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        DynamicIsland.setGameOverlay(this, false)
         immerse()
         updateGameStatus()
         Sfx.startAmbient()
@@ -224,8 +222,10 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(clockTick)
         scope.cancel()
-        deck.close()
-        closeSettings()
+        if (!MusicService.isPlaying && !MusicService.isLoading) {
+            stopService(Intent(this, MusicService::class.java))
+            DynamicIsland.setGameOverlay(this, false)
+        }
         super.onDestroy()
     }
 
@@ -238,8 +238,6 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
-            deck.isOpen() -> deck.close()
-            settingsOverlay != null -> closeSettings()
             music?.isOpen() == true -> music?.close()
             else -> super.onBackPressed()
         }
@@ -362,7 +360,7 @@ class MainActivity : Activity() {
             })
             setOnClickListener {
                 Sfx.click()
-                openSettings()
+                LobbyScreens.settings(this)
             }
             Fx.press(this, 0.94f)
         }
@@ -431,20 +429,18 @@ class MainActivity : Activity() {
             leftMargin = dp(if (port) 10 else 12)
         })
 
-        val hasModsNow = runCatching { modMgr.listMods().isNotEmpty() || texPacks.list().isNotEmpty() }.getOrDefault(false)
         val modsManagerTile = stripActionTile("folder", t("Mods Manager", "Mods Manager")) {
             Sfx.click()
-            showModsManagerModal()
+            LobbyScreens.mods(this)
         }
         modsManagerBtnRef = modsManagerTile
-        modsManagerTile.visibility = if (hasModsNow) View.VISIBLE else View.GONE
         stripRow.addView(modsManagerTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
             leftMargin = dp(if (port) 10 else 12)
         })
 
         val modTile = stripActionTile("plus", t("Import Mods", "Import Mods")) {
             Sfx.click()
-            showImportModsChooser()
+            LobbyScreens.imports(this)
         }
         modBtnRef = modTile
         stripRow.addView(modTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
@@ -579,6 +575,7 @@ class MainActivity : Activity() {
 
         container.addView(bottomRow, LinearLayout.LayoutParams(-1, -2))
         root.addView(container, FrameLayout.LayoutParams(-1, -1))
+        DynamicIsland.attach(this, root)
         setContentView(root)
     }
 
@@ -680,8 +677,6 @@ class MainActivity : Activity() {
         playBtnText?.text = t("Main", "Play")
         playBtn?.alpha = if (installed) 1f else 0.48f
         isoBtnRef?.visibility = if (installed) View.GONE else View.VISIBLE
-        val hasAnyMods = runCatching { modMgr.listMods().isNotEmpty() || texPacks.list().isNotEmpty() }.getOrDefault(false)
-        modsManagerBtnRef?.visibility = if (hasAnyMods) View.VISIBLE else View.GONE
     }
 
     private fun maybeStartTutorial(force: Boolean) {
@@ -703,8 +698,8 @@ class MainActivity : Activity() {
                 it,
                 t("Tombol Main", "Play Button"),
                 t(
-                    "Ketuk Main untuk langsung mulai bermain. Pengaturan grafis dan mod tersedia lewat tombol Pengaturan.",
-                    "Tap Play to start playing immediately. Graphics and mods are inside the Settings button."
+                    "Ketuk Main untuk langsung mulai bermain. Grafis dan kontrol diatur dari menu di dalam game.",
+                    "Tap Play to start playing immediately. Graphics and controls are in the in-game menu."
                 )
             ))
         }
@@ -753,8 +748,8 @@ class MainActivity : Activity() {
                 it,
                 t("Pengaturan NSUN5", "NSUN5 Settings"),
                 t(
-                    "Ubah bahasa, efek suara, cek pembaruan aplikasi, ekspor log, atau ulangi tutorial dari sini.",
-                    "Change language, sound effects, check updates, export logs, or replay this tutorial here."
+                    "Ganti bahasa dan ekspor log dari sini.",
+                    "Change the language and export logs here."
                 )
             ))
         }
@@ -801,30 +796,11 @@ class MainActivity : Activity() {
     }
 
     fun pickIso() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_IMPORT_ISO)
+        RxlBrowser.open(this, t("Pilih ISO NSUN5", "Pick the NSUN5 ISO"), setOf("iso")) { importIso(Uri.fromFile(it)) }
     }
 
     fun pickTexturePack() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_IMPORT_TEX)
-    }
-
-    fun pickGpuDriver() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_IMPORT_DRIVER)
+        RxlBrowser.open(this, t("Pilih Texture Pack", "Pick a texture pack"), setOf("zip")) { importTexture(Uri.fromFile(it)) }
     }
 
     fun pickModIso() {
@@ -832,258 +808,14 @@ class MainActivity : Activity() {
             toast(t("Import ISO base dulu sebelum menambah Mod ISO.", "Import the base ISO first before adding a Mod ISO."))
             return
         }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        @Suppress("DEPRECATION")
-        startActivityForResult(intent, REQ_IMPORT_MOD_ISO)
+        RxlBrowser.open(this, t("Pilih Mod ISO", "Pick a mod ISO"), setOf("iso")) { importModIso(Uri.fromFile(it)) }
     }
 
-    private fun showGlassModal(title: String, subtitle: String?, populate: (LinearLayout, () -> Unit) -> Unit) {
-        val root = rootFrame ?: return
-        val backdrop = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(145, 4, 6, 10))
-            isClickable = true
-            isFocusable = true
-        }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(22).toFloat()
-                setColor(Color.argb(238, 18, 20, 27))
-                setStroke(1, Color.argb(32, 255, 255, 255))
-            }
-            elevation = dp(16).toFloat()
-            setPadding(dp(18), dp(18), dp(18), dp(16))
-        }
-        val closeModal: () -> Unit = {
-            backdrop.animate().alpha(0f).setDuration(140).withEndAction {
-                root.removeView(backdrop)
-            }.start()
-        }
-        val hdr = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), 0, 0, dp(12))
-        }
-        val tCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tCol.addView(TextView(this).apply {
-            text = title
-            setTextColor(Color.parseColor("#F5F7FA"))
-            textSize = 17f
-            typeface = font(700)
-        })
-        if (!subtitle.isNullOrBlank()) {
-            tCol.addView(TextView(this).apply {
-                text = subtitle
-                setTextColor(Color.argb(165, 226, 232, 240))
-                textSize = 11f
-                setPadding(0, dp(2), 0, 0)
-            })
-        }
-        hdr.addView(tCol, LinearLayout.LayoutParams(0, -2, 1f))
-        hdr.addView(FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(Color.argb(24, 255, 255, 255))
-            }
-            addView(ImageView(this@MainActivity).apply {
-                setImageDrawable(Ic("close"))
-                setColorFilter(Color.parseColor("#F5F7FA"))
-            }, FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
-            setOnClickListener { closeModal() }
-        }, LinearLayout.LayoutParams(dp(28), dp(28)))
-        card.addView(hdr)
+    fun refreshStatus() = updateGameStatus()
 
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        populate(body, closeModal)
-        card.addView(body)
-
-        val cardW = dp(if (isPort()) 320 else 360)
-        backdrop.addView(card, FrameLayout.LayoutParams(cardW, -2, Gravity.CENTER))
-        backdrop.setOnClickListener { closeModal() }
-        card.setOnClickListener { }
-
-        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
-        backdrop.alpha = 0f
-        card.scaleX = 0.94f
-        card.scaleY = 0.94f
-        backdrop.animate().alpha(1f).setDuration(180).start()
-        card.animate().scaleX(1f).scaleY(1f).setDuration(220)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.3f)).start()
-    }
-
-    private fun glassModalRow(iconName: String, title: String, subtitle: String, accentHex: String, onClick: () -> Unit): LinearLayout =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(11), dp(12), dp(11))
-            val ac = Color.parseColor(accentHex)
-            addView(FrameLayout(this@MainActivity).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(9).toFloat()
-                    setColor(Color.argb(32, Color.red(ac), Color.green(ac), Color.blue(ac)))
-                }
-                addView(ImageView(this@MainActivity).apply {
-                    setImageDrawable(Ic(iconName))
-                    setColorFilter(ac)
-                }, FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER))
-            }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(this@MainActivity).apply {
-                text = title
-                setTextColor(Color.parseColor("#F5F7FA"))
-                textSize = 13.5f
-                typeface = font(600)
-            })
-            col.addView(TextView(this@MainActivity).apply {
-                text = subtitle
-                setTextColor(Color.argb(160, 226, 232, 240))
-                textSize = 10.5f
-            })
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(ImageView(this@MainActivity).apply {
-                setImageDrawable(Ic("chev"))
-                setColorFilter(Color.argb(115, 255, 255, 255))
-            }, LinearLayout.LayoutParams(dp(12), dp(12)))
-            setOnClickListener {
-                Sfx.click()
-                onClick()
-            }
-        }
-
-    private fun showImportModsChooser() {
-        showGlassModal(
-            t("Import Mod", "Import Mods"),
-            t("Pilih jenis file yang akan dipasang", "Choose a package type to install")
-        ) { body, closeModal ->
-            val grp = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(14).toFloat()
-                    setColor(Color.argb(150, 28, 32, 42))
-                    setStroke(1, Color.argb(24, 255, 255, 255))
-                }
-            }
-            grp.addView(glassModalRow(
-                "image",
-                t("Texture Pack (.zip)", "Texture Pack (.zip)"),
-                t("Ganti tekstur HD / UI karakter", "Replace HD textures & UI"),
-                "#60A5FA"
-            ) {
-                closeModal()
-                pickTexturePack()
-            })
-            grp.addView(View(this).apply { setBackgroundColor(Color.argb(20, 255, 255, 255)) },
-                LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(54); rightMargin = dp(12) })
-            grp.addView(glassModalRow(
-                "folder",
-                t("Mod Disc (.iso)", "Mod Disc (.iso)"),
-                t("Pasang mod ISO NSUN5 tambahan", "Install NSUN5 mod ISO"),
-                "#FF8A1E"
-            ) {
-                closeModal()
-                pickModIso()
-            })
-            body.addView(grp)
-
-            body.addView(TextView(this).apply {
-                text = t("Batal", "Cancel")
-                setTextColor(Color.parseColor("#F5F7FA"))
-                textSize = 12.5f
-                typeface = font(600)
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(11).toFloat()
-                    setColor(Color.argb(24, 255, 255, 255))
-                }
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                setOnClickListener { closeModal() }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        }
-    }
-
-    private fun showModsManagerModal() {
-        val mods = runCatching { modMgr.listMods() }.getOrDefault(emptyList())
-        val packs = runCatching { texPacks.list() }.getOrDefault(emptyList())
-        showGlassModal(
-            "Mods Manager",
-            t("${mods.size} mod · ${packs.size} texture pack", "${mods.size} mods · ${packs.size} texture packs")
-        ) { body, closeModal ->
-            val grp = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(14).toFloat()
-                    setColor(Color.argb(150, 28, 32, 42))
-                    setStroke(1, Color.argb(24, 255, 255, 255))
-                }
-            }
-            if (mods.isEmpty() && packs.isEmpty()) {
-                grp.addView(TextView(this).apply {
-                    text = t("Belum ada mod atau texture terpasang.", "No mods or texture packs installed.")
-                    setTextColor(Color.argb(165, 226, 232, 240))
-                    textSize = 12f
-                    gravity = Gravity.CENTER
-                    setPadding(dp(16), dp(18), dp(16), dp(18))
-                })
-            } else {
-                var first = true
-                for (p in packs) {
-                    if (!first) grp.addView(View(this).apply { setBackgroundColor(Color.argb(20, 255, 255, 255)) },
-                        LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(54); rightMargin = dp(12) })
-                    first = false
-                    grp.addView(glassModalRow("image", p.name, t("${p.textures} tekstur", "${p.textures} textures"), "#60A5FA") {
-                        toast(p.name)
-                    })
-                }
-                for (m in mods) {
-                    if (!first) grp.addView(View(this).apply { setBackgroundColor(Color.argb(20, 255, 255, 255)) },
-                        LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(54); rightMargin = dp(12) })
-                    first = false
-                    grp.addView(glassModalRow("folder", m.name, t("Mod ISO", "Mod ISO"), "#FF8A1E") {
-                        toast(m.name)
-                    })
-                }
-            }
-            body.addView(grp)
-            body.addView(TextView(this).apply {
-                text = t("Tutup", "Close")
-                setTextColor(Color.parseColor("#F5F7FA"))
-                textSize = 12.5f
-                typeface = font(600)
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(11).toFloat()
-                    setColor(Color.argb(24, 255, 255, 255))
-                }
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                setOnClickListener { closeModal() }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        }
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
-        val uri: Uri = data?.data ?: return
-        runCatching {
-            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        when (requestCode) {
-            REQ_IMPORT_ISO -> importIso(uri)
-            REQ_IMPORT_TEX -> importTexture(uri)
-            REQ_IMPORT_MOD_ISO -> importModIso(uri)
-            REQ_IMPORT_DRIVER -> importGpuDriver(uri)
-        }
+    fun rebuild() {
+        buildUi()
+        updateGameStatus()
     }
 
     private fun importIso(uri: Uri) {
@@ -1161,31 +893,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun importGpuDriver(uri: Uri) {
-        val label = showProgress(t("Memasang Driver GPU...", "Installing GPU Driver..."))
-        scope.launch {
-            try {
-                val drv = withContext(Dispatchers.IO) {
-                    GpuDrivers(this@MainActivity, contentResolver).import(uri)
-                }
-                hideProgress()
-                if (drv != null) {
-                    GpuDrivers(this@MainActivity, contentResolver).select(drv.id)
-                    toast(t("Driver '${drv.name}' aktif!", "Driver '${drv.name}' activated!"))
-                } else {
-                    toast(t("File driver tidak valid (.zip)", "Invalid driver archive (.zip)"))
-                }
-            } catch (e: Throwable) {
-                hideProgress()
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle(t("Gagal Import Driver", "Driver Import Failed"))
-                    .setMessage(e.message ?: e.toString())
-                    .setPositiveButton("OK", null)
-                    .show()
-            }
-        }
-    }
-
     private fun showProgress(initial: String): TextView {
         hideProgress()
         val overlay = FrameLayout(this).apply {
@@ -1217,233 +924,6 @@ class MainActivity : Activity() {
     private fun hideProgress() {
         progressOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         progressOverlay = null
-    }
-
-    private fun openSettings() {
-        closeSettings()
-        val overlay = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(190, 4, 6, 10))
-            isClickable = true
-            isFocusable = true
-        }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = liquid(28, 0, Lq.T_SHEET)
-            val p = dp(20)
-            setPadding(p, dp(18), p, p)
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(10))
-        }
-        val appIcon = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(11).toFloat())
-                }
-            }
-            clipToOutline = true
-        }
-        header.addView(appIcon, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(10) })
-        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(TextView(this).apply {
-            text = t("Pengaturan NSUN5", "NSUN5 Settings")
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            typeface = font(700)
-        })
-        titleCol.addView(TextView(this).apply {
-            text = "v${Updater.currentVersion(this@MainActivity)} · arm64-v8a"
-            setTextColor(Color.argb(150, 210, 218, 232))
-            textSize = 11.5f
-        })
-        header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
-        val closeBtn = FrameLayout(this).apply {
-            background = liquid(16, 1, Lq.T_ROW)
-            val iv = ImageView(this@MainActivity).apply {
-                setImageDrawable(Ic("close"))
-                setColorFilter(Color.WHITE)
-            }
-            addView(iv, FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER))
-            setOnClickListener {
-                Sfx.back()
-                closeSettings()
-            }
-            Fx.press(this, 0.92f)
-        }
-        header.addView(closeBtn, LinearLayout.LayoutParams(dp(34), dp(34)))
-        card.addView(header)
-
-        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        body.addView(settingsSection(t("UMUM", "GENERAL")))
-        body.addView(settingsRow(
-            "globe",
-            t("Bahasa", "Language"),
-            if (pref.getInt("lang", 0) == 1) "English" else "Bahasa Indonesia",
-            t("Ganti", "Switch")
-        ) {
-            val next = if (pref.getInt("lang", 0) == 0) 1 else 0
-            pref.edit().putInt("lang", next).apply()
-            closeSettings()
-            buildUi()
-            updateGameStatus()
-            openSettings()
-        })
-
-        body.addView(settingsRow(
-            if (isPort()) "portrait" else "landscape",
-            t("Orientasi Layar", "Screen Orientation"),
-            if (isPort()) "Portrait" else "Landscape",
-            t("Ubah", "Toggle")
-        ) {
-            closeSettings()
-            toggleOrientation()
-        })
-
-        val sfxOn = pref.getBoolean("sfx", true)
-        body.addView(settingsRow(
-            "volume",
-            t("Efek Suara UI", "UI Sound Effects"),
-            if (sfxOn) t("Aktif", "Enabled") else t("Nonaktif", "Muted"),
-            if (sfxOn) "ON" else "OFF"
-        ) {
-            val next = !sfxOn
-            pref.edit().putBoolean("sfx", next).apply()
-            runCatching { if (next) Sfx.startAmbient() else Sfx.stopAmbient() }
-            openSettings()
-        })
-
-        body.addView(settingsSection(t("PEMBARUAN & BANTUAN", "UPDATES & HELP")))
-        body.addView(settingsRow(
-            "refresh",
-            t("Update Aplikasi", "App Update"),
-            t(
-                "Versi saat ini: v${Updater.currentVersion(this@MainActivity)}",
-                "Current version: v${Updater.currentVersion(this@MainActivity)}"
-            ),
-            t("Cek", "Check")
-        ) {
-            Updater.check(this@MainActivity, manual = true)
-        })
-
-        body.addView(settingsRow(
-            "info",
-            t("Tutorial NSUN5", "NSUN5 Tutorial"),
-            t("Tampilkan ulang panduan tombol launcher", "Replay the launcher button guide"),
-            t("Mulai", "Start")
-        ) {
-            closeSettings()
-            maybeStartTutorial(force = true)
-        })
-
-        body.addView(settingsRow(
-            "folder",
-            t("Ekspor Log", "Export Logs"),
-            t("Simpan nsun5.log ke folder Download", "Save nsun5.log to Download folder"),
-            t("Ekspor", "Export")
-        ) {
-            Thread {
-                runCatching {
-                    val (_, fname, size) = LogExport(this@MainActivity, paths).saveToDownloads()
-                    val kb = (size + 1023) / 1024
-                    runOnUiThread {
-                        toast(t("Log disimpan: Download/$fname (${kb} KB)", "Log saved: Download/$fname (${kb} KB)"))
-                    }
-                }.onFailure {
-                    runOnUiThread {
-                        toast(t("Gagal ekspor log: ${it.message}", "Failed to export log: ${it.message}"))
-                    }
-                }
-            }.start()
-        })
-
-        scroll.addView(body, FrameLayout.LayoutParams(-1, -2))
-        card.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-
-        overlay.addView(
-            card,
-            FrameLayout.LayoutParams(
-                -1,
-                -1,
-                Gravity.CENTER
-            ).apply {
-                val m = dp(20)
-                setMargins(m, m, m, m)
-            }
-        )
-        overlay.setOnClickListener {
-            Sfx.back()
-            closeSettings()
-        }
-        card.setOnClickListener {  }
-
-        (window.decorView as FrameLayout).addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        settingsOverlay = overlay
-        Fx.pop(card, 0)
-    }
-
-    private fun settingsSection(title: String): TextView = TextView(this).apply {
-        text = title
-        setTextColor(Color.argb(145, 200, 212, 232))
-        textSize = 10.5f
-        typeface = font(700)
-        letterSpacing = 0.08f
-        setPadding(dp(4), dp(10), dp(4), dp(6))
-    }
-
-    private fun settingsRow(icon: String, title: String, sub: String, badge: String, onClick: () -> Unit): View =
-        LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = liquid(18, 2, Lq.T_ROW)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-            val iv = ImageView(this@MainActivity).apply {
-                setImageDrawable(Ic(icon))
-                setColorFilter(Color.WHITE)
-            }
-            addView(iv, LinearLayout.LayoutParams(dp(18), dp(18)).apply { rightMargin = dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(TextView(this@MainActivity).apply {
-                text = title
-                setTextColor(Color.WHITE)
-                textSize = 14f
-                typeface = font(600)
-            })
-            col.addView(TextView(this@MainActivity).apply {
-                text = sub
-                setTextColor(Color.argb(165, 210, 218, 232))
-                textSize = 11.5f
-            })
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(this@MainActivity).apply {
-                text = badge
-                setTextColor(Color.parseColor("#0A0C12"))
-                textSize = 11f
-                typeface = font(700)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(12).toFloat()
-                    setColor(Color.WHITE)
-                }
-                setPadding(dp(11), dp(5), dp(11), dp(5))
-            })
-            setOnClickListener {
-                Sfx.click()
-                onClick()
-            }
-            Fx.press(this, 0.97f)
-        }
-
-    private fun closeSettings() {
-        settingsOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        settingsOverlay = null
     }
 
     private class RxlBackdropView(ctx: Context) : View(ctx) {

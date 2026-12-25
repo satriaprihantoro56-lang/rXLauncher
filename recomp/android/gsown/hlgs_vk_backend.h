@@ -17,6 +17,7 @@ namespace hlgs
         int32_t height = 448;
         float upscale = 1.0f;
         std::string shaderDir;
+        std::string customDriverPath;
         bool enableValidation = false;
         size_t texCacheBytes = 64u * 1024u * 1024u;
     };

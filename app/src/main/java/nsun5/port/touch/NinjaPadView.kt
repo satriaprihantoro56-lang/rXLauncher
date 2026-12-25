@@ -336,7 +336,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         return true
     }
 
-    private fun shown(e: El) = editing || e.visible
+    private fun shown(e: El) = e.ctl != Ctl.OUGI && e.ctl != Ctl.SPECIAL_UP && e.ctl != Ctl.SPECIAL_DOWN &&
+        e.ctl != Ctl.AWAKEN && (editing || e.visible)
 
     private var gDownX = 0f
     private var gDownY = 0f
