@@ -178,8 +178,9 @@ class GameActivity : Activity() {
         }
         setContentView(contentRoot)
         updateSurfaceAspect()
-        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(50, 200)).coerceIn(50, 200)
+        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(25, 200)).coerceIn(25, 200)
         TouchBridge.setResPct(savedResPct)
+        applyVideo()
         gameSurface.requestFocus()
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
         preferRefresh()
@@ -198,16 +199,15 @@ class GameActivity : Activity() {
     private fun preferRefresh() {
         runCatching {
             val esNow = EngineSettings(paths.settings)
-            val fg = esNow.get(EngineSettings.ZERO_FG, 0)
             val fpsMode = esNow.get(EngineSettings.FPS_MODE, 60).let {
-                if (it == 0 || it == 30 || it == 60 || it == 90 || it == 120 || it == 240) it else 60
+                if (it == 30 || it == 60 || it == 90 || it == 120 || it == 240) it else 60
             }
             val display = windowManager.defaultDisplay
             val now = display.mode
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             val best = when {
-                fg >= 2 || fpsMode == 0 || fpsMode >= 240 -> sameRes.maxByOrNull { it.refreshRate }
+                fpsMode >= 240 -> sameRes.maxByOrNull { it.refreshRate }
                 else -> {
                     val target = fpsMode.toFloat()
                     sameRes.filter { it.refreshRate + 0.5f >= target }.minByOrNull { it.refreshRate }
@@ -215,7 +215,7 @@ class GameActivity : Activity() {
                 }
             } ?: return
             window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
-            android.util.Log.i("nsun5", "display: zero_fg=$fg fps_mode=$fpsMode -> mode ${best.modeId} at ${best.refreshRate} Hz")
+            android.util.Log.i("nsun5", "display: fps_mode=$fpsMode -> mode ${best.modeId} at ${best.refreshRate} Hz")
         }
     }
 
@@ -556,41 +556,25 @@ class GameActivity : Activity() {
         es.set(key, value)
         when (key) {
             EngineSettings.RES_PCT -> {
-                val pct = value.coerceIn(50, 200)
-                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(2, 8))
+                val pct = value.coerceIn(25, 200)
+                es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(1, 8))
                 es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
             EngineSettings.SCALE4 -> {
-                val pct = (value * 25).coerceIn(50, 200)
+                val pct = (value * 25).coerceIn(25, 200)
                 es.set(EngineSettings.RES_PCT, pct)
                 es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
-            EngineSettings.FILTER, EngineSettings.ASPECT -> applyVideo()
+            EngineSettings.ASPECT -> applyVideo()
             EngineSettings.FPS_MODE -> {
                 applyVideo()
                 preferRefresh()
             }
             EngineSettings.VSYNC -> TouchBridge.setVsync(value != 0)
-            EngineSettings.FX_OFF -> TouchBridge.setFxOff(value)
-            EngineSettings.ZERO_FG -> {
-                TouchBridge.setZeroFg(value)
-                preferRefresh()
-            }
-            EngineSettings.METER -> meterLevel = value
-            EngineSettings.ORIENTATION -> {
-                orientation = 0
-                requestedOrientation = orientationFlag()
-            }
-            EngineSettings.SPECIAL_ONE, EngineSettings.SPECIAL_BUTTON, EngineSettings.MASH_PERCENT ->
-                TouchBridge.setAssist(
-                    0,
-                    es.get(EngineSettings.SPECIAL_BUTTON, 0x20),
-                    es.get(EngineSettings.MASH_PERCENT, 100),
-                )
             EngineSettings.RENDERER -> runCatching { Renderer.apply(es, paths) }
         }
         menu?.state?.engine = es.snapshot()
@@ -613,16 +597,18 @@ class GameActivity : Activity() {
 
     private fun applyVideo() {
         updateSurfaceAspect()
-        val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(50, 200)).coerceIn(50, 200)
-        val autoFilter = if (pct >= 100) 1 else 0
-        es.set(EngineSettings.FILTER, autoFilter)
+        val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(25, 200)).coerceIn(25, 200)
+        val fps = es.get(EngineSettings.FPS_MODE, 60).let {
+            if (it == 30 || it == 60 || it == 90 || it == 120 || it == 240) it else 60
+        }
         TouchBridge.setResPct(pct)
         TouchBridge.setVideo(
-            es.get(EngineSettings.SCALE4, 4), autoFilter,
-            es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 60),
+            (pct / 25).coerceIn(1, 8), 0,
+            es.get(EngineSettings.ASPECT, 0), fps,
         )
         TouchBridge.setVsync(es.get(EngineSettings.VSYNC, 0) != 0)
-        TouchBridge.setFxOff(es.get(EngineSettings.FX_OFF, 0))
+        TouchBridge.setFxOff(0)
+        TouchBridge.setZeroFg(0)
     }
 
     

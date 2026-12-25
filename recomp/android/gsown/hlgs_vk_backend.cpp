@@ -1762,7 +1762,7 @@ namespace hlgs
         {
             if (!swapCanTransferDst || !vk.vkCmdBlitImage || swapExtent.width == 0 || swapExtent.height == 0)
                 return false;
-            const double s = static_cast<double>(std::clamp(pct, 50, 200)) / 100.0;
+            const double s = static_cast<double>(std::clamp(pct, 25, 200)) / 100.0;
             uint32_t w = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.width) * s));
             uint32_t h = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.height) * s));
             if (w > 4096u || h > 4096u)
@@ -1838,7 +1838,7 @@ namespace hlgs
             {
                 VkImageCreateInfo pici = ici;
                 pici.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-                if (vk.vkCreateImage(device, &pici, nullptr, &prevColorImage) == VK_SUCCESS)
+                if (false && vk.vkCreateImage(device, &pici, nullptr, &prevColorImage) == VK_SUCCESS)
                 {
                     VkMemoryRequirements pmr{};
                     vk.vkGetImageMemoryRequirements(device, prevColorImage, &pmr);
@@ -2737,7 +2737,7 @@ namespace hlgs
             const int curResPct = resPct.load(std::memory_order_relaxed);
             const int curFilter = activeFilter.load(std::memory_order_relaxed);
             const int curFg = zeroFgMult.load(std::memory_order_relaxed);
-            const bool needPostPass = (curFilter >= 2 || curFg >= 2);
+            const bool needPostPass = false; (void)curFilter; (void)curFg;
             const bool useScaled = (curResPct != 100 || needPostPass) && ensureScaledTarget(curResPct);
             const VkExtent2D targetExtent = useScaled ? scaledExtent : swapExtent;
 
@@ -3127,14 +3127,14 @@ namespace hlgs
                 ppc.invTexSize[0] = 1.0f / static_cast<float>(scaledExtent.width ? scaledExtent.width : 1u);
                 ppc.invTexSize[1] = 1.0f / static_cast<float>(scaledExtent.height ? scaledExtent.height : 1u);
                 ppc.filterMode = static_cast<uint32_t>(curFilter);
-                ppc.blendPrev = (curFg >= 2 && prevColorValid) ? (curFg == 2 ? 0.35f : (curFg == 3 ? 0.45f : 0.55f)) : 0.0f;
+                ppc.blendPrev = 0.0f;
                 ppc.sharpness = 0.6f;
                 vk.vkCmdPushConstants(cmd, postPipeLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ppc), &ppc);
                 vk.vkCmdDraw(cmd, 3, 1, 0, 0);
                 vk.vkCmdEndRenderPass(cmd);
 
                 // Update prevColorImage for next frame if ZeroFG is enabled
-                if (curFg >= 2 && prevColorImage != VK_NULL_HANDLE && vk.vkCmdCopyImage != nullptr)
+                if (false && curFg >= 2 && prevColorImage != VK_NULL_HANDLE && vk.vkCmdCopyImage != nullptr)
                 {
                     VkImageMemoryBarrier cpBars[2]{};
                     cpBars[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -3883,7 +3883,7 @@ namespace hlgs
 
     void VkBackend::setFilter(int filter)
     {
-        const int clamped = std::clamp(filter, 0, 3);
+        const int clamped = 0; (void)filter;
         if (m_impl->activeFilter.exchange(clamped, std::memory_order_relaxed) != clamped)
             HLGS_VK_LOGI("filter updated: %d (0=Bilinear,1=Sharp,2=FXAA*,3=CAS*)", clamped);
     }
@@ -3891,7 +3891,7 @@ namespace hlgs
     void VkBackend::setResPct(int pct)
     {
         if (!m_impl) return;
-        const int clamped = std::clamp(pct, 50, 200);
+        const int clamped = std::clamp(pct, 25, 200);
         const int prev = m_impl->resPct.exchange(clamped, std::memory_order_relaxed);
         if (prev != clamped)
             HLGS_VK_LOGI("resPct updated: %d%% (offscreen RT + linear blit)", clamped);
@@ -3900,7 +3900,7 @@ namespace hlgs
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
-        const int clamped = (fps == 0 || fps == 30 || fps == 50 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 50;
+        const int clamped = (fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 60;
         m_impl->targetFps.store(clamped, std::memory_order_relaxed);
         HLGS_VK_LOGI("targetFps updated: %d Hz (0=unlock)", clamped);
     }
@@ -3919,7 +3919,7 @@ namespace hlgs
     void VkBackend::setZeroFg(int multiplier)
     {
         if (!m_impl) return;
-        const int eff = (multiplier >= 2 && multiplier <= 4) ? multiplier : 0;
+        const int eff = 0; (void)multiplier;
         const int prev = m_impl->zeroFgMult.exchange(eff, std::memory_order_relaxed);
         if (prev != eff)
             HLGS_VK_LOGI("zeroFg updated: %dx (post-process frame blend)", eff);
