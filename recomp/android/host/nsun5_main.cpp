@@ -513,7 +513,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
     g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
-    hl_game_set_divider(g_settings.fpsMode == 30 ? 2 : 1);
+    hl_game_set_divider(g_settings.fpsMode == 30 ? 2 : 0);
     applyVideo();
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)

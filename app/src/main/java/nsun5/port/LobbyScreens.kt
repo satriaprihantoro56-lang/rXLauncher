@@ -13,7 +13,12 @@ import nsun5.port.data.LogExport
 import nsun5.port.data.SaveManager
 import kotlin.math.roundToInt
 
-/** Mods Manager (1 menu gabungan), Import langsung (.zip/.iso), dan Pengaturan Game lobby bergaya rXL Liquid Glass. */
+/**
+ * - mods(): 1 menu gabungan Mod ISO + Texture Pack (ON/OFF + Hapus)
+ * - imports(): langsung buka browser file .zip/.iso
+ * - settings(): Pengaturan Game lengkap (terpisah dari pengaturan launcher)
+ * - systemSettings(): HANYA Bahasa & Ekspor Log (dipanggil dari icon NSUN5 kanan atas)
+ */
 internal object LobbyScreens {
 
     fun mods(act: MainActivity) {
@@ -100,11 +105,35 @@ internal object LobbyScreens {
         act.pickAnyMod()
     }
 
+    /** Khusus icon NSUN5 pojok kanan atas: HANYA Bahasa dan Ekspor Log. */
+    fun systemSettings(act: MainActivity) {
+        val screen = RxlScreen(act, "rX-LABS  ·  SYSTEM", act.t("Pengaturan", "Settings"))
+        screen.subtitle.text = "NSUN5 v${Updater.currentVersion(act)}"
+        val g = Rxl.group(act, screen.body)
+        val english = act.pref.getInt("lang", 0) == 1
+        Rxl.row(
+            act, g, "globe", act.t("Bahasa", "Language"), act.t("Bahasa tampilan launcher", "Launcher language"),
+            listOf(Rxl.choices(act, listOf("Indonesia", "English"), if (english) 1 else 0) { i ->
+                act.pref.edit().putInt("lang", i).apply()
+                screen.close()
+                act.rebuild()
+                systemSettings(act)
+            }),
+        )
+        Rxl.row(
+            act, g, "info", act.t("Ekspor Log", "Export Logs"),
+            act.t("Simpan nsun5.log ke folder Download", "Save nsun5.log to the Download folder"),
+            listOf(Rxl.pill(act, act.t("Ekspor", "Export"), primary = true) { exportLog(act) }),
+        )
+        screen.show()
+    }
+
+    /** Khusus tile Pengaturan Game di samping tile game/Mods/Import: terpisah dari Bahasa/Log. */
     fun settings(act: MainActivity) {
         val es = EngineSettings(act.paths.settings)
         val drivers = GpuDrivers(act, act.contentResolver)
-        val screen = RxlScreen(act, "NSUN5  ·  SETTINGS", act.t("Pengaturan Game", "Game Settings"))
-        screen.subtitle.text = "NSUN5 v${Updater.currentVersion(act)}"
+        val screen = RxlScreen(act, "NSUN5  ·  GAME SETTINGS", act.t("Pengaturan Game", "Game Settings"))
+        screen.subtitle.text = act.t("Grafis, Save 100%, Driver GPU, dan Orientasi", "Graphics, 100% Save, GPU Driver, and Orientation")
 
         lateinit var render: () -> Unit
 
@@ -146,7 +175,7 @@ internal object LobbyScreens {
             val rates = listOf(30, 60, 90, 120)
             Rxl.row(
                 act, gfx, null, act.t("Target Frame", "Frame Target"),
-                act.t("60+ membuka batas 30 FPS game", "60+ unlocks the 30 FPS game cap"),
+                act.t("30 = stabil di HP low-end · 60+ = mode cepat", "30 = stable on low-end · 60+ = fast mode"),
                 listOf(Rxl.choices(
                     act, rates.map { it.toString() },
                     rates.indexOf(es.get(EngineSettings.FPS_MODE, 60)).coerceAtLeast(0),
@@ -186,6 +215,14 @@ internal object LobbyScreens {
                     act, listOf("Auto", "Vulkan", "GLES"),
                     es.get(EngineSettings.RENDERER, 0).coerceIn(0, 2),
                 ) { setEng(EngineSettings.RENDERER, it) }),
+            )
+
+            Rxl.row(
+                act, gfx, null, act.t("Orientasi Layar", "Orientation"),
+                trailing = listOf(Rxl.choices(
+                    act, listOf(act.t("Lanskap", "Landscape"), act.t("Potret", "Portrait"), "Auto"),
+                    es.get(EngineSettings.ORIENTATION, 0).coerceIn(0, 2),
+                ) { setEng(EngineSettings.ORIENTATION, it) }),
             )
 
             // --- SAVE DATA ---
@@ -268,30 +305,11 @@ internal object LobbyScreens {
                 Rxl.text(
                     act,
                     act.t(
-                        "Catatan: beberapa ROM Android 15 membatasi pemuatan driver kustom langsung dari penyimpanan aplikasi; jika gagal, game otomatis memakai driver bawaan HP.",
-                        "Note: some Android 15 ROMs restrict loading custom Vulkan drivers from app storage; if loading fails, the game falls back to the system driver.",
+                        "Mendukung driver kustom Mali (PanVK) dan Adreno (Turnip) melalui AdrenoTools namespace bypass; jika driver gagal dimuat, game otomatis fallback ke driver bawaan HP.",
+                        "Supports custom Mali (PanVK) and Adreno (Turnip) drivers via AdrenoTools namespace bypass; falls back to the system driver if loading fails.",
                     ),
                     11f, Rxl.DIM,
                 ).apply { setPadding(Rxl.dp(act, 6), Rxl.dp(act, 8), Rxl.dp(act, 6), 0) }
-            )
-
-            // --- SISTEM ---
-            Rxl.section(act, body, act.t("SISTEM", "SYSTEM"))
-            val sys = Rxl.group(act, body)
-            val english = act.pref.getInt("lang", 0) == 1
-            Rxl.row(
-                act, sys, "globe", act.t("Bahasa", "Language"), act.t("Bahasa tampilan launcher", "Launcher language"),
-                listOf(Rxl.choices(act, listOf("Indonesia", "English"), if (english) 1 else 0) { i ->
-                    act.pref.edit().putInt("lang", i).apply()
-                    screen.close()
-                    act.rebuild()
-                    settings(act)
-                }),
-            )
-            Rxl.row(
-                act, sys, "info", act.t("Ekspor Log", "Export Logs"),
-                act.t("Simpan nsun5.log ke folder Download", "Save nsun5.log to the Download folder"),
-                listOf(Rxl.pill(act, act.t("Ekspor", "Export"), primary = true) { exportLog(act) }),
             )
         }
         render()

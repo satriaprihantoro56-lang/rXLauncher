@@ -360,7 +360,7 @@ class MainActivity : Activity() {
             })
             setOnClickListener {
                 Sfx.click()
-                LobbyScreens.settings(this@MainActivity)
+                LobbyScreens.systemSettings(this@MainActivity)
             }
             Fx.press(this, 0.94f)
         }

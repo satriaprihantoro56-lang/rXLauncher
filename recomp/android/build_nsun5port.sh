@@ -92,7 +92,8 @@ cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DPS2R="$PS2R" \
     -DFFMPEG="$FFMPEG" \
     -DARMSX2="$ARMSX2" \
-    -DHL_NOMINUM_DIR="$NOMINUM"
+    -DHL_NOMINUM_DIR="$NOMINUM" \
+    -DHL_ADRENOTOOLS="${ADRENOTOOLS:-}"
 
 echo "=== Building target nsun5 -> $LIB_NAME ==="
 cmake --build "$OUT" --target nsun5 -j"${JOBS:-$(nproc)}"

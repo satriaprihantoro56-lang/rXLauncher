@@ -1,4 +1,7 @@
 #include "hlgs_vk_backend.h"
+#if defined(HLGS_HAS_ADRENOTOOLS) && defined(__ANDROID__)
+#include <adrenotools/driver.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -370,9 +373,65 @@ namespace hlgs
                 return true;
             }
 
-            bool loadGlobal(const char *customDriverPath = nullptr)
+            bool tryLoadAdrenoTools(const char *driverDir, const char *driverLib, const char *hookDir)
+            {
+#if defined(HLGS_HAS_ADRENOTOOLS) && defined(__ANDROID__)
+                if (!driverDir || !driverDir[0] || !driverLib || !driverLib[0] || !hookDir || !hookDir[0])
+                    return false;
+                void *h = adrenotools_open_libvulkan(
+                    RTLD_NOW | RTLD_LOCAL,
+                    ADRENOTOOLS_DRIVER_CUSTOM,
+                    nullptr,
+                    hookDir,
+                    driverDir,
+                    driverLib,
+                    nullptr,
+                    nullptr
+                );
+                if (!h)
+                {
+                    HLGS_VK_LOGW("adrenotools_open_libvulkan(%s%s, hooks=%s) failed", driverDir, driverLib, hookDir);
+                    return false;
+                }
+                auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(h, "vkGetInstanceProcAddr"));
+                if (!gipa)
+                    gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(h, "vk_icdGetInstanceProcAddr"));
+                if (!gipa)
+                {
+                    HLGS_VK_LOGW("adrenotools handle missing vkGetInstanceProcAddr");
+                    dlclose(h);
+                    return false;
+                }
+                auto ciFn = reinterpret_cast<PFN_vkCreateInstance>(gipa(VK_NULL_HANDLE, "vkCreateInstance"));
+                if (!ciFn)
+                {
+                    HLGS_VK_LOGW("adrenotools failed to resolve vkCreateInstance");
+                    dlclose(h);
+                    return false;
+                }
+                lib = h;
+                vkGetInstanceProcAddr = gipa;
+                vkCreateInstance = ciFn;
+                usingCustomDriver = true;
+                HLGS_VK_LOGI("custom Vulkan driver loaded via adrenotools: %s%s", driverDir, driverLib);
+                return true;
+#else
+                (void)driverDir; (void)driverLib; (void)hookDir;
+                return false;
+#endif
+            }
+
+            bool loadGlobal(const char *customDriverPath = nullptr,
+                            const char *customDriverDir = nullptr,
+                            const char *customDriverLib = nullptr,
+                            const char *customHookDir = nullptr)
             {
                 if (vkCreateInstance) return true;
+                if (customDriverDir && customDriverDir[0] && customDriverLib && customDriverLib[0])
+                {
+                    if (tryLoadAdrenoTools(customDriverDir, customDriverLib, customHookDir))
+                        return true;
+                }
                 if (customDriverPath && customDriverPath[0])
                 {
                     if (tryLoadIcd(customDriverPath))
@@ -1293,7 +1352,10 @@ namespace hlgs
             return true;
         }
 
-        bool createInstance(bool validation, const std::string &customDriverPath)
+        bool createInstance(bool validation, const std::string &customDriverPath,
+                            const std::string &customDriverDir,
+                            const std::string &customDriverLib,
+                            const std::string &customHookDir)
         {
             VkApplicationInfo app{};
             app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -1317,7 +1379,10 @@ namespace hlgs
                 ci.ppEnabledLayerNames = &valLayer;
             }
             const char *customPath = customDriverPath.empty() ? nullptr : customDriverPath.c_str();
-            if (!vk.loadGlobal(customPath))
+            const char *cDir = customDriverDir.empty() ? nullptr : customDriverDir.c_str();
+            const char *cLib = customDriverLib.empty() ? nullptr : customDriverLib.c_str();
+            const char *cHook = customHookDir.empty() ? nullptr : customHookDir.c_str();
+            if (!vk.loadGlobal(customPath, cDir, cLib, cHook))
                 return false;
             VkResult res = vk.vkCreateInstance(&ci, nullptr, &instance);
             if (res != VK_SUCCESS && vk.usingCustomDriver)
@@ -3342,7 +3407,7 @@ namespace hlgs
         m_impl->pendingWidth = m_cfg.width;
         m_impl->pendingHeight = m_cfg.height;
 
-        if (!m_impl->createInstance(m_cfg.enableValidation, m_cfg.customDriverPath) ||
+        if (!m_impl->createInstance(m_cfg.enableValidation, m_cfg.customDriverPath, m_cfg.customDriverDir, m_cfg.customDriverLib, m_cfg.customHookDir) ||
             !m_impl->pickDevice() ||
             !m_impl->createSyncAndCommands() ||
             !m_impl->createSamplersAndPool())

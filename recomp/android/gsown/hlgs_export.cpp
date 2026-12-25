@@ -51,6 +51,9 @@ namespace
     std::atomic<bool> g_hold{false};
     std::atomic<bool> g_wideCamera{false};
     std::string g_customDriverPath;
+    std::string g_customDriverDir;
+    std::string g_customDriverLib;
+    std::string g_customHookDir;
     std::atomic<bool> g_liveFight{false};
     std::atomic<int> g_zeroFg{0};
     std::atomic<bool> g_dynRes{true};
@@ -383,6 +386,9 @@ namespace
             if (root && root[0])
                 cfg.shaderDir = baseRoot(root) + "/shaders";
             cfg.customDriverPath = g_customDriverPath;
+            cfg.customDriverDir = g_customDriverDir;
+            cfg.customDriverLib = g_customDriverLib;
+            cfg.customHookDir = g_customHookDir;
             cfg.enableValidation = envFlag("HL_VK_VALIDATION", false);
 
             auto vkOwned = std::make_unique<hlgs::VkBackend>(cfg);
@@ -589,10 +595,18 @@ extern "C"
             g_bootLogPath = baseRoot(a->root) + "/nsun5_boot.txt";
         }
         g_customDriverPath.clear();
+        g_customDriverDir.clear();
+        g_customDriverLib.clear();
+        g_customHookDir.clear();
         if (a->driverDir && a->driverDir[0] && a->driverLib && a->driverLib[0])
         {
-            g_customDriverPath = std::string(a->driverDir) + "/" + a->driverLib;
-            HLGS_LOGI("custom driver requested: %s", g_customDriverPath.c_str());
+            g_customDriverDir = a->driverDir;
+            if (!g_customDriverDir.empty() && g_customDriverDir.back() != '/')
+                g_customDriverDir.push_back('/');
+            g_customDriverLib = a->driverLib;
+            g_customHookDir = (a->hookDir && a->hookDir[0]) ? a->hookDir : "";
+            g_customDriverPath = g_customDriverDir + g_customDriverLib;
+            HLGS_LOGI("custom driver requested: %s (hooks=%s)", g_customDriverPath.c_str(), g_customHookDir.c_str());
         }
         bootLog("Nsun5Gsx_Run entered");
 

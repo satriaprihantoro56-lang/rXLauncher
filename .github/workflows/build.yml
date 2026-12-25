@@ -220,6 +220,10 @@ jobs:
           export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
           export ARMSX2="$RUNNER_TEMP/ARMSX2"
           export HL_NOMINUM_DIR="$RUNNER_TEMP/nominum_stub"
+          if [ ! -d "$RUNNER_TEMP/libadrenotools/.git" ]; then
+            git clone --depth 1 --recurse-submodules https://github.com/bylaws/libadrenotools.git "$RUNNER_TEMP/libadrenotools"
+          fi
+          export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
           bash recomp/android/build_nsun5port.sh
           ls -lh app/src/main/jniLibs/arm64-v8a/
 

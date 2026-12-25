@@ -18,6 +18,9 @@ namespace hlgs
         float upscale = 1.0f;
         std::string shaderDir;
         std::string customDriverPath;
+        std::string customDriverDir;
+        std::string customDriverLib;
+        std::string customHookDir;
         bool enableValidation = false;
         size_t texCacheBytes = 64u * 1024u * 1024u;
     };
