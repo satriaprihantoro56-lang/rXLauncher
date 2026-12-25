@@ -440,10 +440,18 @@ class MainActivity : Activity() {
 
         val modTile = stripActionTile("plus", t("Import Mods", "Import Mods")) {
             Sfx.click()
-            LobbyScreens.imports(this)
+            pickAnyMod()
         }
         modBtnRef = modTile
         stripRow.addView(modTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
+            leftMargin = dp(if (port) 10 else 12)
+        })
+
+        val settingsTile = stripActionTile("sliders", t("Pengaturan", "Settings")) {
+            Sfx.click()
+            LobbyScreens.settings(this)
+        }
+        stripRow.addView(settingsTile, LinearLayout.LayoutParams(tileSize, tileSize).apply {
             leftMargin = dp(if (port) 10 else 12)
         })
 
@@ -809,6 +817,21 @@ class MainActivity : Activity() {
             return
         }
         RxlBrowser.open(this, t("Pilih Mod ISO", "Pick a mod ISO"), setOf("iso")) { importModIso(Uri.fromFile(it)) }
+    }
+
+    fun pickAnyMod() {
+        RxlBrowser.open(this, t("Pilih Mod / Texture (.zip / .iso)", "Pick Mod / Texture (.zip / .iso)"), setOf("zip", "iso")) { file ->
+            val ext = file.extension.lowercase()
+            if (ext == "iso") {
+                if (!isIsoInstalled()) {
+                    toast(t("Import ISO base dulu sebelum menambah Mod ISO.", "Import the base ISO first before adding a Mod ISO."))
+                    return@open
+                }
+                importModIso(Uri.fromFile(file))
+            } else {
+                importTexture(Uri.fromFile(file))
+            }
+        }
     }
 
     fun refreshStatus() = updateGameStatus()

@@ -323,11 +323,20 @@ namespace hlgs
             bool tryLoadIcd(const char *path)
             {
                 if (!path || !path[0]) return false;
+                dlerror(); // clear stale error
                 void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
                 if (!h)
                 {
-                    HLGS_VK_LOGW("custom driver dlopen(%s) failed: %s", path, dlerror());
-                    return false;
+                    const char *e1 = dlerror();
+                    HLGS_VK_LOGW("custom driver dlopen(LOCAL %s) failed: %s", path, e1 ? e1 : "unknown");
+                    dlerror();
+                    h = dlopen(path, RTLD_NOW | RTLD_GLOBAL);
+                    if (!h)
+                    {
+                        const char *e2 = dlerror();
+                        HLGS_VK_LOGW("custom driver dlopen(GLOBAL %s) failed: %s", path, e2 ? e2 : "unknown");
+                        return false;
+                    }
                 }
                 using PFN_Neg = VkResult (*)(uint32_t *);
                 auto neg = reinterpret_cast<PFN_Neg>(dlsym(h, "vk_icdNegotiateLoaderICDInterfaceVersion"));
@@ -3627,8 +3636,8 @@ namespace hlgs
             const bool isFullWidthBar = (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
             const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
                                      (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
-            // The white screen clear must be squeezed with the 2D picture, or it shows as white side bars.
-            if (isWhiteClear || (!isFullBg && !isFullWidthBar && !isFmvStrip))
+            // Full-screen white fades/clears must fill the entire viewport (never squeeze into centered box with black sidebars).
+            if (!isWhiteClear && !isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)

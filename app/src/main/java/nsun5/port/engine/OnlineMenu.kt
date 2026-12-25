@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
@@ -23,6 +22,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import nsun5.port.Ic
+import nsun5.port.Lq
+import nsun5.port.Rxl
 import nsun5.port.data.Lan
 import nsun5.port.data.LobbyState
 import nsun5.port.data.OnlineLobby
@@ -30,6 +31,7 @@ import kotlin.math.roundToInt
 
 enum class OnlinePage { MAIN, CODE, LAN, RANKED, LOBBY }
 
+/** Menu online ringkas bergaya iOS Liquid Glass (Hidden Leaf style). */
 class OnlineMenuHost(
     context: Context,
     private val lobby: OnlineLobby,
@@ -49,66 +51,36 @@ class OnlineMenuHost(
     private val accentOrange = Color.parseColor("#FF8A1E")
     private val accentGold = Color.parseColor("#FFC857")
     private val accentGreen = Color.parseColor("#34D399")
-    private val dangerRed = Color.parseColor("#FF453A")
+    private val dangerRed = Color.parseColor("#FF5E57")
     private val textPrimary = Color.parseColor("#F5F7FA")
-    private val textSecondary = Color.argb(165, 226, 232, 240)
-    private val surfacePanel = Color.argb(226, 14, 16, 22)
-    private val surfaceGroup = Color.argb(150, 26, 30, 40)
-    private val borderSubtle = Color.argb(30, 255, 255, 255)
-    private val dividerColor = Color.argb(20, 255, 255, 255)
+    private val textSecondary = Color.argb(170, 226, 232, 240)
 
     private val panel: LinearLayout
-    private val content = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-    }
-    private val statusDot = View(context).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(accentOrange)
-        }
-    }
+    private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val statusDot = View(context)
     private val statusText = TextView(context).apply {
         setTextColor(textSecondary)
         textSize = 11f
     }
     private val footerBtn = TextView(context).apply {
-        textSize = 12f
-        typeface = Typeface.DEFAULT_BOLD
+        textSize = 12.5f
+        typeface = Rxl.font(context, 700)
         gravity = Gravity.CENTER
-        setPadding(dp(14), dp(9), dp(14), dp(9))
+        setPadding(dp(14), dp(10), dp(14), dp(10))
         isFocusable = true
     }
     private var firstFocusView: View? = null
 
     init {
-        setBackgroundColor(Color.argb(68, 4, 6, 10))
+        setBackgroundColor(Color.argb(115, 4, 6, 12))
         isClickable = true
         isFocusable = true
 
         panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = LayerDrawable(
-                arrayOf(
-                    GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dpf(22f)
-                        setColor(surfacePanel)
-                        setStroke(1, borderSubtle)
-                    },
-                    GradientDrawable(
-                        GradientDrawable.Orientation.LEFT_RIGHT,
-                        intArrayOf(accentOrange, accentGold, Color.TRANSPARENT)
-                    ).apply {
-                        cornerRadius = dpf(2f)
-                    }
-                )
-            ).apply {
-                setLayerInset(1, dp(16), 0, dp(16), 0)
-                setLayerGravity(1, Gravity.TOP)
-                setLayerHeight(1, dp(2))
-            }
-            elevation = dpf(14f)
-            setPadding(dp(16), dp(16), dp(16), dp(14))
+            background = Rxl.liquid(context, 26, 0, Lq.T_CARD)
+            elevation = dpf(18f)
+            setPadding(dp(18), dp(16), dp(18), dp(14))
         }
 
         val header = LinearLayout(context).apply {
@@ -118,29 +90,21 @@ class OnlineMenuHost(
         }
         val titleStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         titleStack.addView(TextView(context).apply {
-            text = "NSUN5 ONLINE"
-            setTextColor(textPrimary)
-            textSize = 16.5f
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.04f
+            text = "NSUN5 · ONLINE"
+            setTextColor(accentOrange)
+            textSize = 9.5f
+            typeface = Rxl.font(context, 700)
+            letterSpacing = 0.14f
         })
         val playerName = lobby.prefs.state.value.name.ifBlank { "Ninja" }
         titleStack.addView(TextView(context).apply {
             text = playerName
-            setTextColor(accentGold)
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(1), 0, 0)
+            setTextColor(textPrimary)
+            textSize = 19f
+            typeface = Rxl.font(context, 700)
         })
         header.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(FrameLayout(context).apply {
-            background = pillBg(Color.argb(24, 255, 255, 255), 14)
-            addView(ImageView(context).apply {
-                setImageDrawable(Ic("close"))
-                setColorFilter(textPrimary)
-            }, LayoutParams(dp(12), dp(12), Gravity.CENTER))
-            setOnClickListener { back() }
-        }, LinearLayout.LayoutParams(dp(28), dp(28)))
+        header.addView(Rxl.iconButton(context, "close") { back() }, LinearLayout.LayoutParams(dp(34), dp(34)))
         panel.addView(header)
 
         val scroll = ScrollView(context).apply {
@@ -152,9 +116,9 @@ class OnlineMenuHost(
         val statusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = pillBg(Color.argb(20, 255, 255, 255), 10)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            addView(statusDot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { rightMargin = dp(8) })
+            background = pillBg(Color.argb(26, 255, 255, 255), 12)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(statusDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(8) })
             addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
         }
         panel.addView(statusRow, LinearLayout.LayoutParams(-1, -2).apply {
@@ -163,11 +127,8 @@ class OnlineMenuHost(
         })
         panel.addView(footerBtn, LinearLayout.LayoutParams(-1, -2))
 
-        val panelW = (context.resources.displayMetrics.widthPixels * 0.34f).roundToInt().coerceIn(dp(264), dp(328))
-        val lp = LayoutParams(panelW, LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL).apply {
-            setMargins(dp(14), dp(20), 0, dp(20))
-        }
-        addView(panel, lp)
+        val panelW = (context.resources.displayMetrics.widthPixels * 0.42f).roundToInt().coerceIn(dp(290), dp(400))
+        addView(panel, LayoutParams(panelW, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         setOnClickListener { back() }
         panel.setOnClickListener { }
@@ -176,9 +137,10 @@ class OnlineMenuHost(
         lobby.checkService(fp)
 
         alpha = 0f
-        panel.translationX = -dpf(22f)
-        animate().alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
-        panel.animate().translationX(0f).setDuration(240).setInterpolator(DecelerateInterpolator(1.3f)).start()
+        panel.scaleX = 0.94f
+        panel.scaleY = 0.94f
+        animate().alpha(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
+        panel.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(DecelerateInterpolator(1.4f)).start()
 
         scope.launch {
             lobby.state.collectLatest { st ->
@@ -206,19 +168,14 @@ class OnlineMenuHost(
 
     private fun groupBox(): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpf(14f)
-            setColor(surfaceGroup)
-            setStroke(1, borderSubtle)
-        }
+        background = Rxl.liquid(context, 18, 0, Lq.T_ROW)
     }
 
     private fun divider(parent: LinearLayout) {
         parent.addView(View(context).apply {
-            setBackgroundColor(dividerColor)
+            setBackgroundColor(Color.argb(22, 255, 255, 255))
         }, LinearLayout.LayoutParams(-1, 1).apply {
-            leftMargin = dp(42)
+            leftMargin = dp(46)
             rightMargin = dp(12)
         })
     }
@@ -235,29 +192,29 @@ class OnlineMenuHost(
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
             isClickable = true
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
             setOnClickListener { onClick() }
         }
         val iconWrap = FrameLayout(context).apply {
-            background = pillBg(Color.argb(30, Color.red(accent), Color.green(accent), Color.blue(accent)), 8)
+            background = pillBg(Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent)), 10)
             addView(ImageView(context).apply {
                 setImageDrawable(Ic(iconName))
                 setColorFilter(accent)
-            }, LayoutParams(dp(14), dp(14), Gravity.CENTER))
+            }, LayoutParams(dp(15), dp(15), Gravity.CENTER))
         }
-        row.addView(iconWrap, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(10) })
+        row.addView(iconWrap, LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(10) })
 
         val txt = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         txt.addView(TextView(context).apply {
             text = title
             setTextColor(textPrimary)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 13.5f
+            typeface = Rxl.font(context, 600)
         })
         txt.addView(TextView(context).apply {
             text = subtitle
             setTextColor(textSecondary)
-            textSize = 10f
+            textSize = 10.5f
         })
         row.addView(txt, LinearLayout.LayoutParams(0, -2, 1f))
 
@@ -275,10 +232,10 @@ class OnlineMenuHost(
             text = title
             setTextColor(if (primary) Color.parseColor("#0B0D12") else textPrimary)
             textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Rxl.font(context, 700)
             gravity = Gravity.CENTER
-            background = pillBg(if (primary) accentOrange else Color.argb(26, 255, 255, 255), 11)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = pillBg(if (primary) Color.WHITE else Color.argb(30, 255, 255, 255), 14)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             isFocusable = true
             setOnClickListener { onClick() }
         }
@@ -330,12 +287,7 @@ class OnlineMenuHost(
                     letterSpacing = 0.2f
                     inputType = InputType.TYPE_CLASS_NUMBER
                     filters = arrayOf(InputFilter.LengthFilter(6))
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.RECTANGLE
-                        cornerRadius = dpf(12f)
-                        setColor(Color.argb(32, 255, 255, 255))
-                        setStroke(1, borderSubtle)
-                    }
+                    background = pillBg(Color.argb(36, 255, 255, 255), 14)
                     setPadding(dp(12), dp(12), dp(12), dp(12))
                 }
                 content.addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
@@ -412,7 +364,7 @@ class OnlineMenuHost(
         val busy = isBusy(st)
         footerBtn.text = if (busy) "Batal" else if (page == OnlinePage.MAIN) "Tutup" else "Kembali"
         footerBtn.setTextColor(if (busy) dangerRed else textPrimary)
-        footerBtn.background = pillBg(if (busy) Color.argb(40, 255, 69, 58) else Color.argb(24, 255, 255, 255), 11)
+        footerBtn.background = pillBg(if (busy) Color.argb(44, 255, 94, 87) else Color.argb(28, 255, 255, 255), 14)
         footerBtn.setOnClickListener {
             if (busy) lobby.cancel() else back()
         }
