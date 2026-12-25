@@ -15,8 +15,11 @@ import nsun5.port.Rxl
 import nsun5.port.RxlBrowser
 import nsun5.port.data.EngineSettings
 import nsun5.port.data.GpuDrivers
+import nsun5.port.touch.PadMap
+import nsun5.port.touch.TouchMode
+import kotlin.math.roundToInt
 
-/** Menu jeda di dalam game: hanya pengaturan inti (Grafis & Driver). */
+/** Menu jeda di dalam game, layar penuh 5 tab lengkap bergaya rXL. */
 class GameMenuHost(
     context: Context,
     val state: GameMenuState,
@@ -29,7 +32,7 @@ class GameMenuHost(
     private val content = Rxl.column(context)
     private var activeTab = 0
 
-    private val tabs = listOf("Grafis", "Driver")
+    private val tabs = listOf("Grafis", "Kontrol", "Online", "Driver", "Sistem")
 
     init {
         setBackgroundColor(Color.argb(236, 7, 9, 14))
@@ -51,10 +54,6 @@ class GameMenuHost(
         names.addView(Rxl.text(context, "Pengaturan", 23f, Rxl.TEXT, 700))
         names.addView(subtitle)
         head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(
-            Rxl.pill(context, "Keluar", primary = false) { actions.quit() },
-            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) },
-        )
         head.addView(Rxl.pill(context, "Lanjutkan", primary = true) { actions.resume() })
         page.addView(head)
 
@@ -137,57 +136,100 @@ class GameMenuHost(
         }
         content.removeAllViews()
         subtitle.text = "Renderer: ${state.rendererInUse}"
-        if (activeTab == 0) graphics() else driver()
+        when (activeTab) {
+            0 -> graphics()
+            1 -> controls()
+            2 -> online()
+            3 -> driver()
+            else -> system()
+        }
     }
 
     private fun graphics() {
-        val g = Rxl.group(context, content)
-
-        val curRen = if (state.get(EngineSettings.RENDERER, 1) == 2) 1 else 0
-        Rxl.row(
-            context, g, null, "Render", "Berlaku setelah game dibuka ulang",
-            listOf(Rxl.choices(context, listOf("Vulkan", "OpenGL ES"), curRen) { idx ->
-                setEng(EngineSettings.RENDERER, if (idx == 1) 2 else 1)
-            }),
-        )
-
-        val curRes = state.get(
-            EngineSettings.RES_PCT,
-            (state.get(EngineSettings.SCALE4, 4) * 25).coerceIn(25, 200),
-        ).coerceIn(25, 200)
-        slider(g, "Resolusi", 25, 200, curRes, 5, { "$it%" }) { v ->
-            setEng(EngineSettings.RES_PCT, v)
+        val pct = state.get(EngineSettings.RES_PCT, (state.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(25, 200)
+        val dm = context.resources.displayMetrics
+        val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
+        val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
+        fun size(p: Int): String {
+            val w = ((baseW * p / 100.0).roundToInt().coerceIn(160, 4096) / 2) * 2
+            val h = ((baseH * p / 100.0).roundToInt().coerceIn(90, 4096) / 2) * 2
+            return "$p% · ${w}×${h}"
         }
 
-        val aspects = listOf(0, 1333, 1778, 2222)
-        val curAspect = aspects.indexOf(state.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0)
-        Rxl.row(
-            context, g, null, "Layar",
-            trailing = listOf(Rxl.choices(context, listOf("Full", "4:3", "16:9", "Wide"), curAspect) { idx ->
-                setEng(EngineSettings.ASPECT, aspects[idx])
-            }),
-        )
+        val g = Rxl.group(context, content)
+        slider(g, "Resolusi", 25, 200, pct, 5, ::size) { setEng(EngineSettings.RES_PCT, it) }
 
-        val fpsSteps = listOf(30, 60, 90, 120, 240)
-        val rawFps = state.get(EngineSettings.FPS_MODE, 60)
-        val curFpsIdx = fpsSteps.indexOf(rawFps).let { if (it >= 0) it else 1 }
-        Rxl.row(
-            context, g, null, "FPS Limit",
-            trailing = listOf(Rxl.choices(context, listOf("30", "60", "90", "120", "240"), curFpsIdx) { idx ->
-                setEng(EngineSettings.FPS_MODE, fpsSteps[idx])
-            }),
-        )
+        val aspects = listOf(0, 1333, 1778, 2389)
+        Rxl.row(context, g, null, "Layar", trailing = listOf(Rxl.choices(
+            context, listOf("Full", "4:3", "16:9", "Wide"),
+            aspects.indexOf(state.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
+        ) { setEng(EngineSettings.ASPECT, aspects[it]) }))
 
-        Rxl.row(
-            context, g, null, "VSync",
-            trailing = listOf(Rxl.toggle(context, state.get(EngineSettings.VSYNC, 0) != 0) { on ->
+        val rates = listOf(30, 60, 90, 120, 240)
+        Rxl.row(context, g, null, "FPS Limit", trailing = listOf(Rxl.choices(
+            context, rates.map { it.toString() },
+            rates.indexOf(state.get(EngineSettings.FPS_MODE, 60)).let { if (it >= 0) it else 1 },
+        ) { setEng(EngineSettings.FPS_MODE, rates[it]) }))
+
+        Rxl.row(context, g, null, "VSync", trailing = listOf(
+            Rxl.toggle(context, state.get(EngineSettings.VSYNC, 0) == 1) { on ->
                 setEng(EngineSettings.VSYNC, if (on) 1 else 0)
-            }),
+            }
+        ))
+
+        val curRen = if (state.get(EngineSettings.RENDERER, 1) == 2) 1 else 0
+        Rxl.row(context, g, null, "Render", "Berlaku setelah game dibuka ulang", listOf(Rxl.choices(
+            context, listOf("Vulkan", "OpenGL ES"),
+            curRen,
+        ) { idx -> setEng(EngineSettings.RENDERER, if (idx == 1) 2 else 1) }))
+    }
+
+    private fun controls() {
+        val tc = state.touch
+        val g = Rxl.group(context, content)
+        Rxl.row(context, g, null, "Kontrol Sentuh", trailing = listOf(Rxl.toggle(context, tc.mode != TouchMode.OFF) { on ->
+            val next = state.touch.copy(mode = if (on) TouchMode.AUTO else TouchMode.OFF)
+            state.touch = next
+            actions.touch(next)
+            rerender()
+        }))
+        slider(g, "Opasitas Tombol", 0, 100, tc.opacity.coerceIn(0, 100), 1, { "$it%" }) { v ->
+            val next = state.touch.copy(opacity = v)
+            state.touch = next
+            actions.touch(next)
+        }
+        slider(g, "Ukuran Tombol", 60, 150, (tc.scale * 100f).roundToInt().coerceIn(60, 150), 1, { "$it%" }) { v ->
+            val next = state.touch.copy(scale = v / 100f)
+            state.touch = next
+            actions.touch(next)
+        }
+
+        Rxl.section(context, content, "TATA LETAK & GAMEPAD")
+        val more = Rxl.group(context, content)
+        Rxl.row(context, more, "target", "Edit Posisi Tombol", "Geser dan atur ukuran tiap tombol") { actions.editLayout() }
+        Rxl.row(
+            context, more, "sliders", "Reset Mapping Gamepad",
+            if (state.controllers.isEmpty()) "Tidak ada gamepad terhubung" else state.controllers.joinToString(),
+        ) {
+            val map = PadMap()
+            state.padMap = map
+            actions.padMap(map)
+            toast("Mapping gamepad di-reset")
+        }
+    }
+
+    private fun online() {
+        val blocked = actions.onlineBlocked()
+        val g = Rxl.group(context, content)
+        Rxl.row(
+            context, g, "globe", "Mode Online",
+            blocked ?: "Main lawan pemain lain lewat internet atau Wi-Fi",
+            if (blocked == null) listOf(Rxl.pill(context, "Buka", primary = true) { actions.openOnline() }) else emptyList(),
         )
     }
 
     private fun driver() {
-        Rxl.section(context, content, "DRIVER CUSTOM")
+        Rxl.section(context, content, "DRIVER GPU")
         val g = Rxl.group(context, content)
         val selected = drivers.selected()
         Rxl.row(
@@ -222,11 +264,28 @@ class GameMenuHost(
                 }
             }
         }
+        content.addView(
+            Rxl.text(
+                context,
+                "Mendukung driver kustom Mali (PanVK) dan Adreno (Turnip) melalui AdrenoTools namespace bypass; jika driver gagal dimuat, game otomatis fallback ke driver bawaan HP.",
+                11.5f, Rxl.DIM,
+            ).apply { setPadding(dp(6), dp(10), dp(6), 0) }
+        )
     }
 
     private fun pickDriver(id: String?) {
         drivers.select(id)
         rerender()
+    }
+
+    private fun system() {
+        val g = Rxl.group(context, content)
+        Rxl.row(context, g, null, "Orientasi Layar", trailing = listOf(Rxl.choices(
+            context, listOf("Lanskap", "Potret", "Auto"),
+            state.get(EngineSettings.ORIENTATION, 0).coerceIn(0, 2),
+        ) { setEng(EngineSettings.ORIENTATION, it) }))
+        Rxl.row(context, g, "playfill", "Lanjutkan Game") { actions.resume() }
+        Rxl.row(context, g, "close", "Keluar ke Lobby", "Progres yang belum disimpan akan hilang") { actions.quit() }
     }
 
     private fun slider(
@@ -248,7 +307,7 @@ class GameMenuHost(
         box.addView(top)
         val seek = SeekBar(context)
         seek.max = (max - min) / step
-        seek.progress = ((current - min) / step).coerceIn(0, seek.max)
+        seek.progress = (current - min) / step
         seek.progressTintList = android.content.res.ColorStateList.valueOf(Rxl.ORANGE)
         seek.thumb = GradientDrawable().apply {
             shape = GradientDrawable.OVAL

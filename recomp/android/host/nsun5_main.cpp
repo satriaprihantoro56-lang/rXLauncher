@@ -191,7 +191,7 @@ namespace
         if (!fp)
             return;
         char line[128];
-        // Only read the 6 core settings: Render, Resolution (25-200%), Screen Aspect, FPS (30-240), VSync, Driver.
+        bool skipIntro = true, nativeRender = false;
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -201,31 +201,49 @@ namespace
             *eq = '\0';
             const int v = std::atoi(eq + 1);
             if (!std::strcmp(line, "scale4"))
-                g_settings.scale4 = (v < 1) ? 1 : (v > 8 ? 8 : v);
+                g_settings.scale4 = v;
+            else if (!std::strcmp(line, "filter"))
+                g_settings.filter = v;
             else if (!std::strcmp(line, "aspect_milli"))
-                g_settings.aspectMilli = (v == 0 || v == 1333 || v == 1778 || v == 2222) ? v : 0;
+                g_settings.aspectMilli = v;
             else if (!std::strcmp(line, "res_pct"))
-                g_settings.resPct = (v < 25) ? 25 : (v > 200 ? 200 : v);
+                g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
+            else if (!std::strcmp(line, "fx_off"))
+                g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
+            else if (!std::strcmp(line, "zero_fg"))
+                g_settings.zeroFg = (v == 2 || v == 3 || v == 4) ? v : 0;
+            else if (!std::strcmp(line, "dr_unlock_all"))
+                hl_game::g_unlockAll = v != 0;
+            else if (!std::strcmp(line, "special_one"))
+                hl_game::g_specialOn = false;
+            else if (!std::strcmp(line, "special_button"))
+                hl_game::g_specialMask = static_cast<uint32_t>(v);
+            else if (!std::strcmp(line, "mash_percent"))
+                hl_game::g_mashPercent = v;
+            else if (!std::strcmp(line, "skip_intro"))
+                skipIntro = v != 0;
+            else if (!std::strcmp(line, "native_render"))
+                nativeRender = v != 0;
+            else if (!std::strcmp(line, "light_mode"))
+                g_lightMode = v != 0;
             else if (!std::strcmp(line, "gpu_api"))
                 gpuApi = v;
         }
         std::fclose(fp);
-        g_settings.filter = 0;
-        g_settings.zeroFg = 0;
-        g_settings.fxOff = 0;
-        g_lightMode = false;
-        setenv("HL_SKIP_INTRO", "0", 1);
-        setenv("HL_LIGHT_MODE", "0", 1);
-        setenv("HL_NATIVE", "0", 1);
+        if (skipIntro && std::getenv("HL_PADROUTE") == nullptr)
+            setenv("HL_SKIP_INTRO", "1", 0);
+        if (!nativeRender)
+            setenv("HL_NATIVE", "0", 0);
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         if (std::getenv("HL_VBLANK_US") == nullptr)
         {
-            setenv("HL_VBLANK_US", g_settings.fpsMode == 30 ? "33333" : "16667", 0);
+            if (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60)
+                setenv("HL_VBLANK_US", "16667", 0);
         }
         if (std::getenv("HL_GFX_DIV") == nullptr)
         {
@@ -281,7 +299,7 @@ namespace
         FILE *f = std::fopen(path.c_str(), "w");
         if (!f)
             return;
-        const bool zeroFgOn = false;
+        const bool zeroFgOn = !hl_online::active() && g_settings.zeroFg >= 2;
         std::fprintf(f,
                      "; Ultimate Ninja 5 on PCSX2's GS: written by the game at every start\n"
                      "[EmuCore/GS]\n"
@@ -496,7 +514,7 @@ extern "C" void hl_game_set_divider(int div);
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVideo(JNIEnv *, jclass, jint scale4, jint filter, jint aspectMilli, jint fpsMode)
 {
     g_settings.scale4 = scale4;
-    g_settings.filter = 0;
+    g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
     g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
     hl_game_set_divider(g_settings.fpsMode == 30 ? 2 : 1);
@@ -511,7 +529,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZe
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetResPct(JNIEnv *, jclass, jint pct)
 {
-    g_settings.resPct = (pct < 50) ? 50 : (pct > 200 ? 200 : pct);
+    g_settings.resPct = (pct < 20) ? 20 : (pct > 200 ? 200 : pct);
     if (g_gsxSetResPct)
         g_gsxSetResPct(g_settings.resPct);
 }

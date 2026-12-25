@@ -10,11 +10,17 @@ import kotlinx.coroutines.launch
 import nsun5.port.data.EngineSettings
 import nsun5.port.data.GpuDrivers
 import nsun5.port.data.LogExport
+import nsun5.port.data.SaveManager
+import nsun5.port.touch.PadMap
+import nsun5.port.touch.PadMapStore
+import nsun5.port.touch.TouchMode
+import nsun5.port.touch.TouchStore
+import kotlin.math.roundToInt
 
 /**
  * - mods(): 1 menu gabungan Mod ISO + Texture Pack (ON/OFF + Hapus)
  * - imports(): langsung buka browser file .zip/.iso
- * - settings(): hanya pengaturan inti (Grafis & Driver)
+ * - settings(): Pengaturan Game 5 tab lengkap (sama seperti menu jeda di dalam game)
  * - systemSettings(): HANYA Bahasa & Ekspor Log (dipanggil dari icon NSUN5 kanan atas)
  */
 internal object LobbyScreens {
@@ -126,12 +132,20 @@ internal object LobbyScreens {
         screen.show()
     }
 
-    /** Pengaturan Game minimal: hanya Grafis (Render, Resolusi, Layar, FPS, VSync) dan Driver Custom. */
+    /** Khusus tile Pengaturan Game di samping tile game/Mods/Import: 5 tab lengkap sama seperti di dalam game. */
     fun settings(act: MainActivity) {
         val es = EngineSettings(act.paths.settings)
+        val touchStore = TouchStore(act.paths.root)
+        val padStore = PadMapStore(act.paths.root)
         val drivers = GpuDrivers(act, act.contentResolver)
         val screen = RxlScreen(act, "NSUN5  ·  GAME SETTINGS", act.t("Pengaturan Game", "Game Settings"))
-        val tabs = listOf(act.t("Grafis", "Graphics"), "Driver")
+        val tabs = listOf(
+            act.t("Grafis", "Graphics"),
+            act.t("Kontrol", "Controls"),
+            "Save",
+            "Driver",
+            act.t("Sistem", "System"),
+        )
         var activeTab = 0
 
         lateinit var render: () -> Unit
@@ -145,10 +159,12 @@ internal object LobbyScreens {
             val body = screen.body
             body.removeAllViews()
 
-            val rName = if (es.get(EngineSettings.RENDERER, 1) == 2) "OpenGL ES" else "Vulkan"
-            val fpsSteps = listOf(30, 60, 90, 120, 240)
-            val fpsVal = es.get(EngineSettings.FPS_MODE, 60).let { if (it in fpsSteps) it else 60 }
-            screen.subtitle.text = "Render: $rName · FPS: $fpsVal"
+            val rName = when (es.get(EngineSettings.RENDERER, 0)) {
+                1 -> "Vulkan"
+                2 -> "GLES"
+                else -> "Auto"
+            }
+            screen.subtitle.text = "Renderer: $rName · Frame: ${es.get(EngineSettings.FPS_MODE, 60)} Hz"
 
             val tabBar = Rxl.line(act)
             tabs.forEachIndexed { i, label ->
@@ -164,102 +180,206 @@ internal object LobbyScreens {
                 bottomMargin = Rxl.dp(act, 12)
             })
 
-            if (activeTab == 0) {
-                val g = Rxl.group(act, body)
+            when (activeTab) {
+                0 -> {
+                    val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(25, 200)
+                    val dm = act.resources.displayMetrics
+                    val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
+                    val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
+                    fun sizeLabel(p: Int): String {
+                        val w = ((baseW * p / 100.0).roundToInt().coerceIn(160, 4096) / 2) * 2
+                        val h = ((baseH * p / 100.0).roundToInt().coerceIn(90, 4096) / 2) * 2
+                        return "$p% · ${w}×${h}"
+                    }
 
-                val curRen = if (es.get(EngineSettings.RENDERER, 1) == 2) 1 else 0
-                Rxl.row(
-                    act, g, null, "Render",
-                    act.t("Berlaku setelah game dibuka ulang", "Applies on next game launch"),
-                    listOf(Rxl.choices(
-                        act, listOf("Vulkan", "OpenGL ES"), curRen,
-                    ) { idx -> setEng(EngineSettings.RENDERER, if (idx == 1) 2 else 1) }),
-                )
+                    val g = Rxl.group(act, body)
+                    sliderRow(act, g, act.t("Resolusi", "Resolution"), 25, 200, pct, 5, ::sizeLabel) {
+                        setEng(EngineSettings.RES_PCT, it)
+                    }
 
-                val curRes = es.get(
-                    EngineSettings.RES_PCT,
-                    (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(25, 200),
-                ).coerceIn(25, 200)
-                sliderRow(act, g, act.t("Resolusi", "Resolution"), 25, 200, curRes, 5, { "$it%" }) { v ->
-                    es.set(EngineSettings.RES_PCT, v)
-                    es.set(EngineSettings.SCALE4, (v / 25).coerceIn(1, 8))
-                    es.set(EngineSettings.SCALE, maxOf(1, (v + 50) / 100))
-                    screen.keepScroll(render)
-                }
-
-                val aspects = listOf(0, 1333, 1778, 2222)
-                Rxl.row(
-                    act, g, null, act.t("Layar", "Screen"),
-                    trailing = listOf(Rxl.choices(
-                        act, listOf("Full", "4:3", "16:9", "Wide"),
-                        aspects.indexOf(es.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
-                    ) { setEng(EngineSettings.ASPECT, aspects[it]) }),
-                )
-
-                Rxl.row(
-                    act, g, null, "FPS Limit",
-                    trailing = listOf(Rxl.choices(
-                        act, listOf("30", "60", "90", "120", "240"),
-                        fpsSteps.indexOf(fpsVal).coerceAtLeast(1),
-                    ) { idx -> setEng(EngineSettings.FPS_MODE, fpsSteps[idx]) }),
-                )
-
-                Rxl.row(
-                    act, g, null, "VSync",
-                    trailing = listOf(Rxl.toggle(act, es.get(EngineSettings.VSYNC, 0) != 0) { on ->
-                        setEng(EngineSettings.VSYNC, if (on) 1 else 0)
-                    }),
-                )
-            } else {
-                Rxl.section(act, body, "DRIVER CUSTOM")
-                val drvGrp = Rxl.group(act, body)
-                val selected = drivers.selected()
-                Rxl.row(
-                    act, drvGrp, "bolt", act.t("Driver Bawaan HP", "System Driver"),
-                    act.t("Driver Vulkan dari sistem Android", "Default Android Vulkan driver"),
-                    listOf(Rxl.toggle(act, selected == null) {
-                        drivers.select(null)
-                        screen.keepScroll(render)
-                    }),
-                )
-                for (d in drivers.list()) {
-                    val remove = Rxl.iconButton(act, "trash", Rxl.RED) {
-                        Rxl.confirm(
-                            act,
-                            act.t("Hapus ${d.name}?", "Delete ${d.name}?"),
-                            act.t("Driver ini dihapus dari NSUN5.", "This driver will be removed from NSUN5."),
-                            act.t("Hapus", "Delete"),
-                        ) {
-                            drivers.delete(d)
-                            screen.keepScroll(render)
-                        }
-                    }.apply { layoutParams = LinearLayout.LayoutParams(Rxl.dp(act, 36), Rxl.dp(act, 36)) }
+                    val aspects = listOf(0, 1333, 1778, 2389)
                     Rxl.row(
-                        act, drvGrp, "bolt", d.name, "${d.version} ${d.library}".trim(),
-                        listOf(
-                            Rxl.toggle(act, selected?.id == d.id) {
-                                drivers.select(d.id)
-                                screen.keepScroll(render)
-                            },
-                            remove,
-                        ),
+                        act, g, null, act.t("Rasio Aspek", "Aspect Ratio"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("Full", "4:3", "16:9", "Wide"),
+                            aspects.indexOf(es.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
+                        ) { setEng(EngineSettings.ASPECT, aspects[it]) }),
+                    )
+
+                    val rates = listOf(30, 60, 90, 120, 240)
+                    Rxl.row(
+                        act, g, null, "Frame",
+                        trailing = listOf(Rxl.choices(
+                            act, rates.map { it.toString() },
+                            rates.indexOf(es.get(EngineSettings.FPS_MODE, 60)).coerceAtLeast(0),
+                        ) { setEng(EngineSettings.FPS_MODE, rates[it]) }),
+                    )
+
+                    val fxMask = EngineSettings.FX_OFF_PARTICLES or EngineSettings.FX_OFF_GLOW
+                    val fxOff = (es.get(EngineSettings.FX_OFF, 0) and fxMask) != 0
+                    Rxl.row(
+                        act, g, null, act.t("Partikel Efek", "Particle Effects"),
+                        trailing = listOf(Rxl.toggle(act, !fxOff) { on ->
+                            setEng(EngineSettings.FX_OFF, if (on) 0 else fxMask)
+                        }),
+                    )
+
+                    Rxl.row(
+                        act, g, null, "VSync",
+                        trailing = listOf(Rxl.toggle(act, es.get(EngineSettings.VSYNC, 0) == 1) { on ->
+                            setEng(EngineSettings.VSYNC, if (on) 1 else 0)
+                        }),
+                    )
+
+                    val meter = es.get(EngineSettings.METER, 0)
+                    Rxl.row(
+                        act, g, null, "Perf Overlay",
+                        trailing = listOf(Rxl.choices(
+                            act, listOf("Off", "FPS", "Full"),
+                            if (meter <= 0) 0 else if (meter == 1) 1 else 2,
+                        ) { setEng(EngineSettings.METER, listOf(0, 1, 3)[it]) }),
+                    )
+
+                    Rxl.row(
+                        act, g, null, "Renderer",
+                        act.t("Berlaku setelah game dibuka ulang", "Applies on next game launch"),
+                        listOf(Rxl.choices(
+                            act, listOf("Auto", "Vulkan", "GLES"),
+                            es.get(EngineSettings.RENDERER, 0).coerceIn(0, 2),
+                        ) { setEng(EngineSettings.RENDERER, it) }),
                     )
                 }
-                Rxl.row(
-                    act, drvGrp, "plus",
-                    act.t("Import Driver (.zip / .adpkg)", "Import Driver (.zip / .adpkg)"),
-                    act.t("Pilih lewat browser NSUN5", "Pick via NSUN5 file browser"),
-                ) {
-                    RxlBrowser.open(act, act.t("Pilih Driver GPU", "Pick GPU Driver"), setOf("zip", "adpkg")) { file ->
-                        val drv = runCatching { drivers.import(Uri.fromFile(file)) }.getOrNull()
-                        if (drv == null) {
-                            act.toast(act.t("File driver tidak valid", "Invalid driver package"))
-                        } else {
-                            drivers.select(drv.id)
-                            act.toast(act.t("Driver '${drv.name}' tersimpan", "Driver '${drv.name}' saved"))
+
+                1 -> {
+                    val tc = touchStore.load()
+                    val g = Rxl.group(act, body)
+                    Rxl.row(
+                        act, g, null, act.t("Kontrol Sentuh", "Touch Controls"),
+                        trailing = listOf(Rxl.toggle(act, tc.mode != TouchMode.OFF) { on ->
+                            touchStore.save(tc.copy(mode = if (on) TouchMode.AUTO else TouchMode.OFF))
                             screen.keepScroll(render)
+                        }),
+                    )
+                    sliderRow(act, g, act.t("Opasitas Tombol", "Button Opacity"), 0, 100, tc.opacity.coerceIn(0, 100), 1, { "$it%" }) { v ->
+                        touchStore.save(touchStore.load().copy(opacity = v))
+                    }
+                    sliderRow(act, g, act.t("Ukuran Tombol", "Button Size"), 60, 150, (tc.scale * 100f).roundToInt().coerceIn(60, 150), 1, { "$it%" }) { v ->
+                        touchStore.save(touchStore.load().copy(scale = v / 100f))
+                    }
+
+                    Rxl.section(act, body, act.t("TATA LETAK & GAMEPAD", "LAYOUT & GAMEPAD"))
+                    val more = Rxl.group(act, body)
+                    Rxl.row(
+                        act, more, "target", act.t("Edit Posisi Tombol", "Edit Button Layout"),
+                        act.t("Posisi tiap tombol diatur lewat menu jeda di dalam game", "Button positions are edited from the in-game pause menu"),
+                    )
+                    Rxl.row(
+                        act, more, "sliders", act.t("Reset Mapping Gamepad", "Reset Gamepad Mapping"),
+                        act.t("Kembalikan tombol gamepad ke bawaan", "Restore default gamepad bindings"),
+                    ) {
+                        padStore.save(PadMap())
+                        act.toast(act.t("Mapping gamepad di-reset", "Gamepad mapping reset"))
+                    }
+                }
+
+                2 -> {
+                    Rxl.section(act, body, "SAVE DATA")
+                    val saveGrp = Rxl.group(act, body)
+                    Rxl.row(
+                        act, saveGrp, "star", act.t("Pasang Save 100%", "Install 100% Save"),
+                        act.t("Buka semua karakter & mode (save lama di-backup otomatis)", "Unlock all characters & modes (old save is auto-backed up)"),
+                        listOf(Rxl.pill(act, act.t("Pasang", "Install"), primary = true) {
+                            Rxl.confirm(
+                                act,
+                                act.t("Pasang Save 100%?", "Install 100% Save?"),
+                                act.t("Save saat ini akan di-backup dulu lalu diganti save 100%.", "Your current save will be backed up and replaced with the 100% save."),
+                                act.t("Pasang", "Install"),
+                            ) {
+                                act.scope.launch {
+                                    val res = runCatching { SaveManager(act, act.paths).install100PercentSave() }
+                                    res.onSuccess {
+                                        act.toast(act.t("Save 100% berhasil dipasang!", "100% save installed!"))
+                                    }.onFailure {
+                                        act.toast(act.t("Gagal pasang save: ${it.message}", "Failed to install save: ${it.message}"))
+                                    }
+                                }
+                            }
+                        }),
+                    )
+                }
+
+                3 -> {
+                    Rxl.section(act, body, "DRIVER GPU")
+                    val drvGrp = Rxl.group(act, body)
+                    val selected = drivers.selected()
+                    Rxl.row(
+                        act, drvGrp, "bolt", act.t("Driver Bawaan HP", "System Driver"),
+                        act.t("Driver Vulkan dari sistem Android", "Default Android Vulkan driver"),
+                        listOf(Rxl.toggle(act, selected == null) {
+                            drivers.select(null)
+                            screen.keepScroll(render)
+                        }),
+                    )
+                    for (d in drivers.list()) {
+                        val remove = Rxl.iconButton(act, "trash", Rxl.RED) {
+                            Rxl.confirm(
+                                act,
+                                act.t("Hapus ${d.name}?", "Delete ${d.name}?"),
+                                act.t("Driver ini dihapus dari NSUN5.", "This driver will be removed from NSUN5."),
+                                act.t("Hapus", "Delete"),
+                            ) {
+                                drivers.delete(d)
+                                screen.keepScroll(render)
+                            }
+                        }.apply { layoutParams = LinearLayout.LayoutParams(Rxl.dp(act, 36), Rxl.dp(act, 36)) }
+                        Rxl.row(
+                            act, drvGrp, "bolt", d.name, "${d.version} ${d.library}".trim(),
+                            listOf(
+                                Rxl.toggle(act, selected?.id == d.id) {
+                                    drivers.select(d.id)
+                                    screen.keepScroll(render)
+                                },
+                                remove,
+                            ),
+                        )
+                    }
+                    Rxl.row(
+                        act, drvGrp, "plus",
+                        act.t("Import Driver (.zip / .adpkg)", "Import Driver (.zip / .adpkg)"),
+                        act.t("Pilih lewat browser NSUN5", "Pick via NSUN5 file browser"),
+                    ) {
+                        RxlBrowser.open(act, act.t("Pilih Driver GPU", "Pick GPU Driver"), setOf("zip", "adpkg")) { file ->
+                            val drv = runCatching { drivers.import(Uri.fromFile(file)) }.getOrNull()
+                            if (drv == null) {
+                                act.toast(act.t("File driver tidak valid", "Invalid driver package"))
+                            } else {
+                                drivers.select(drv.id)
+                                act.toast(act.t("Driver '${drv.name}' tersimpan", "Driver '${drv.name}' saved"))
+                                screen.keepScroll(render)
+                            }
                         }
                     }
+                    body.addView(
+                        Rxl.text(
+                            act,
+                            act.t(
+                                "Mendukung driver kustom Mali (PanVK) dan Adreno (Turnip) melalui AdrenoTools namespace bypass; jika driver gagal dimuat, game otomatis fallback ke driver bawaan HP.",
+                                "Supports custom Mali (PanVK) and Adreno (Turnip) drivers via AdrenoTools namespace bypass; falls back to the system driver if loading fails.",
+                            ),
+                            11.5f, Rxl.DIM,
+                        ).apply { setPadding(Rxl.dp(act, 6), Rxl.dp(act, 10), Rxl.dp(act, 6), 0) }
+                    )
+                }
+
+                else -> {
+                    val g = Rxl.group(act, body)
+                    Rxl.row(
+                        act, g, null, act.t("Orientasi Layar", "Screen Orientation"),
+                        trailing = listOf(Rxl.choices(
+                            act, listOf(act.t("Lanskap", "Landscape"), act.t("Potret", "Portrait"), "Auto"),
+                            es.get(EngineSettings.ORIENTATION, 0).coerceIn(0, 2),
+                        ) { setEng(EngineSettings.ORIENTATION, it) }),
+                    )
                 }
             }
         }
@@ -287,7 +407,7 @@ internal object LobbyScreens {
         box.addView(top)
         val seek = SeekBar(act)
         seek.max = (max - min) / step
-        seek.progress = ((current - min) / step).coerceIn(0, seek.max)
+        seek.progress = (current - min) / step
         seek.progressTintList = android.content.res.ColorStateList.valueOf(Rxl.ORANGE)
         seek.thumb = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
