@@ -194,6 +194,7 @@ jobs:
                 "$RUNNER_TEMP/nominum_stub/core/vu1/vu_fast.cpp" \
                 "$RUNNER_TEMP/nominum_stub/core/vu1/rec_none.cpp"
           cat > recomp/android/host/hl_nominum_vu1.cpp << 'STUBEOF'
+          #include <cstdio>
           namespace hl_nominum_vu1 { void setup() { std::fprintf(stderr, "[nvu1] stubbed (PS2Recomp VU1/VIF1)\n"); } }
           STUBEOF
 
