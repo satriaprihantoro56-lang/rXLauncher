@@ -755,6 +755,12 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         g_gfxRenderer->setVideo(hl::gfx::VideoConfig{v->upscale, v->filter, v->aspect, v->hudScale, v->fpsMode});
     };
     g_gsxSetZeroFg = +[](int m) { g_gfxRenderer->setZeroFg(m); };
+    g_gsxSetResPct = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetResPct"));
+    g_gsxSetVsync = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetVsync"));
+    g_gsxSetFxOff = reinterpret_cast<void (*)(uint32_t)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetFxOff"));
+    if (g_gsxSetResPct) g_gsxSetResPct(g_settings.resPct);
+    if (g_gsxSetVsync) g_gsxSetVsync(g_settings.vsync);
+    if (g_gsxSetFxOff) g_gsxSetFxOff(g_settings.fxOff);
     g_gsxPresentRate = +[]() { return g_gfxRenderer->presentRate(); };
     {
         const hl::gfx::HostCallbacks cb = g_gfxRenderer->callbacks();
