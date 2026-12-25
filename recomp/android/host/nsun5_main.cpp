@@ -228,6 +228,8 @@ namespace
         std::fclose(fp);
         setenv("HL_SKIP_INTRO", "0", 1);
         setenv("HL_NATIVE", "0", 0);
+        // Pin EE (GameThread) and VU1 (VuWorker) each to their own dedicated big core instead of sharing cpu 6,7.
+        setenv("HL_PIN", "x", 0);
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         if (std::getenv("HL_VBLANK_US") == nullptr)

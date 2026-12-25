@@ -2071,27 +2071,8 @@ namespace hlgs
                     ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
                     : caps.currentTransform;
 
+            // Keep FIFO on Android to prevent BLASTBufferQueue NO_BUFFER_AVAILABLE stalls seen with MAILBOX on PanVK/MT6789.
             VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
-            if (!vsyncEnabled.load(std::memory_order_relaxed) && vk.vkGetPhysicalDeviceSurfacePresentModesKHR)
-            {
-                uint32_t pmCount = 0;
-                vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, nullptr);
-                if (pmCount > 0)
-                {
-                    std::vector<VkPresentModeKHR> pms(pmCount);
-                    vk.vkGetPhysicalDeviceSurfacePresentModesKHR(phys, surface, &pmCount, pms.data());
-                    for (auto m : pms)
-                    {
-                        if (m == VK_PRESENT_MODE_IMMEDIATE_KHR)
-                        {
-                            presentMode = m;
-                            break;
-                        }
-                        if (m == VK_PRESENT_MODE_MAILBOX_KHR && presentMode == VK_PRESENT_MODE_FIFO_KHR)
-                            presentMode = m;
-                    }
-                }
-            }
 
             VkSwapchainCreateInfoKHR sci{};
             sci.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
