@@ -68,7 +68,7 @@ object AppUpdates {
         val html = Net.getText("https://github.com/$REPO/releases/expanded_assets/$encodedTag")
         val href = Regex("""href="(/${Regex.escape(REPO)}/releases/download/[^"]+\.apk)"""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1) ?: return null
-        return Candidate(name, tag, "", "https:
+        return Candidate(name, tag, "", "https://github.com$href", 0L, false)
     }
 
     internal fun parseAtomTags(xml: String): List<String> {

@@ -1149,23 +1149,6 @@ class GameActivity : Activity() {
             return if (fromPad) true else super.dispatchKeyEvent(event)
         }
         onlineMenu?.let { return onlineMenuKey(it, event) }
-        graphicsMenu?.let { host ->
-            val down = event.action == KeyEvent.ACTION_DOWN
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER ->
-                    return super.dispatchKeyEvent(KeyEvent(event.downTime, event.eventTime, event.action, KeyEvent.KEYCODE_DPAD_CENTER, event.repeatCount))
-                KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> {
-                    if (!down) host.back()
-                    return true
-                }
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent.KEYCODE_DPAD_CENTER -> {
-                    host.focus()
-                    return super.dispatchKeyEvent(event)
-                }
-            }
-            return true
-        }
         val m = menu
         if (m != null && m.isShowing) return menuKey(m, event, fromPad)
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_MODE) {
