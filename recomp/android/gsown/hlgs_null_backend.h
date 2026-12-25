@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <vector>
 #include "hlgs_backend.h"
-#include "../gsx/hl_survey.h"
+#include "hl_survey.h"
 
 namespace hlgs
 {
