@@ -3593,6 +3593,13 @@ namespace hlgs
             return;
         }
 
+        const uint32_t earlyFxOff = m_impl->fxOffMask.load(std::memory_order_relaxed);
+        if ((earlyFxOff & 8u) != 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
+            (p.frame.fbp == 384u || p.frame.fbp == 448u || p.frame.fbp == 480u || p.frame.fbp == 488u))
+        {
+            ++m_impl->statSkippedOffscreen;
+            return;
+        }
         m_tex.markRenderTarget(p.frame.fbp);
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) { ++m_impl->statEarlyEmptyVerts; return; }
