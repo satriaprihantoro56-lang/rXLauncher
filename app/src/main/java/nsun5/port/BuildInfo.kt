@@ -1,8 +1,8 @@
 package nsun5.port
 
 object BuildInfo {
-    const val VERSION_NAME = "1.0-v25-fixed61-claude"
-    const val VERSION_CODE = 61
+    const val VERSION_NAME = "1.0-v25-fixed62-claude"
+    const val VERSION_CODE = 62
     const val APP_NAME = "NSUN5"
     const val PACKAGE_NAME = "nsun5.port"
 }

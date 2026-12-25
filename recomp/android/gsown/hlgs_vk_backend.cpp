@@ -1735,7 +1735,7 @@ namespace hlgs
         {
             if (!swapCanTransferDst || !vk.vkCmdBlitImage || swapExtent.width == 0 || swapExtent.height == 0)
                 return false;
-            const double s = static_cast<double>(std::clamp(pct, 20, 200)) / 100.0;
+            const double s = static_cast<double>(std::clamp(pct, 50, 200)) / 100.0;
             uint32_t w = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.width) * s));
             uint32_t h = static_cast<uint32_t>(std::lround(static_cast<double>(swapExtent.height) * s));
             if (w > 4096u || h > 4096u)
@@ -1744,8 +1744,8 @@ namespace hlgs
                 w = static_cast<uint32_t>(std::lround(static_cast<double>(w) * k));
                 h = static_cast<uint32_t>(std::lround(static_cast<double>(h) * k));
             }
-            w = std::max(160u, w & ~1u);
-            h = std::max(90u, h & ~1u);
+            w = std::max(320u, w & ~1u);
+            h = std::max(180u, h & ~1u);
             const bool wantDepth = (depthView != VK_NULL_HANDLE && depthFormat != VK_FORMAT_UNDEFINED);
             if (scaledFb != VK_NULL_HANDLE && scaledRenderPass != VK_NULL_HANDLE &&
                 scaledExtent.width == w && scaledExtent.height == h &&
@@ -3543,7 +3543,7 @@ namespace hlgs
     void VkBackend::setResPct(int pct)
     {
         if (!m_impl) return;
-        const int clamped = std::clamp(pct, 20, 200);
+        const int clamped = std::clamp(pct, 50, 200);
         const int prev = m_impl->resPct.exchange(clamped, std::memory_order_relaxed);
         if (prev != clamped)
             HLGS_VK_LOGI("resPct updated: %d%% (offscreen RT + linear blit)", clamped);

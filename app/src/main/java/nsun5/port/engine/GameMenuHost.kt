@@ -146,7 +146,7 @@ class GameMenuHost(
     }
 
     private fun graphics() {
-        val pct = state.get(EngineSettings.RES_PCT, (state.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(20, 200)
+        val pct = state.get(EngineSettings.RES_PCT, (state.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(50, 200)
         val dm = context.resources.displayMetrics
         val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
         val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
@@ -157,7 +157,7 @@ class GameMenuHost(
         }
 
         val g = Rxl.group(context, content)
-        slider(g, "Resolusi", 20, 200, pct, 5, ::size) { setEng(EngineSettings.RES_PCT, it) }
+        slider(g, "Resolusi", 50, 200, pct, 5, ::size) { setEng(EngineSettings.RES_PCT, it) }
 
         val aspects = listOf(0, 1333, 1778, 2389)
         Rxl.row(context, g, null, "Rasio Aspek", trailing = listOf(Rxl.choices(
@@ -291,10 +291,7 @@ class GameMenuHost(
 
     private fun system() {
         val g = Rxl.group(context, content)
-        Rxl.row(context, g, null, "Orientasi Layar", trailing = listOf(Rxl.choices(
-            context, listOf("Lanskap", "Potret", "Auto"),
-            state.get(EngineSettings.ORIENTATION, 0).coerceIn(0, 2),
-        ) { setEng(EngineSettings.ORIENTATION, it) }))
+        Rxl.row(context, g, null, "Orientasi", "Terkunci di Lanskap")
         Rxl.row(context, g, "playfill", "Lanjutkan Game") { actions.resume() }
         Rxl.row(context, g, "close", "Keluar ke Lobby", "Progres yang belum disimpan akan hilang") { actions.quit() }
     }

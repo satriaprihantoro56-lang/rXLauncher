@@ -156,23 +156,7 @@ class MainActivity : Activity() {
     }
 
     private fun applySavedOrientation() {
-        val land = pref.getBoolean("ui_landscape", true)
-        requestedOrientation = if (land) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
-    }
-
-    private fun toggleOrientation() {
-        Sfx.click()
-        val nextLand = isPort()
-        pref.edit().putBoolean("ui_landscape", nextLand).apply()
-        requestedOrientation = if (nextLand) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -326,14 +310,6 @@ class MainActivity : Activity() {
         }
         musicBtnRef = musicBtn
         topBar.addView(musicBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
-
-        val orientBtn = circleIconButton(if (port) "landscape" else "portrait") {
-            toggleOrientation()
-        }
-        orientBtnRef = orientBtn
-        topBar.addView(orientBtn, LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-            leftMargin = dp(8)
-        })
 
         val settingsPill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -738,16 +714,6 @@ class MainActivity : Activity() {
                 t(
                     "Putar musik favorit sambil mengatur NSUN5 di launcher.",
                     "Play background music while browsing NSUN5."
-                )
-            ))
-        }
-        orientBtnRef?.let {
-            steps.add(TutorialOverlay.Step(
-                it,
-                t("Orientasi Layar", "Screen Orientation"),
-                t(
-                    "Ganti tampilan launcher antara mode landscape dan portrait dengan satu ketukan.",
-                    "Switch the launcher between landscape and portrait with one tap."
                 )
             ))
         }

@@ -182,7 +182,7 @@ internal object LobbyScreens {
 
             when (activeTab) {
                 0 -> {
-                    val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(20, 200)
+                    val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25)).coerceIn(50, 200)
                     val dm = act.resources.displayMetrics
                     val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
                     val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
@@ -193,7 +193,7 @@ internal object LobbyScreens {
                     }
 
                     val g = Rxl.group(act, body)
-                    sliderRow(act, g, act.t("Resolusi", "Resolution"), 20, 200, pct, 5, ::sizeLabel) {
+                    sliderRow(act, g, act.t("Resolusi", "Resolution"), 50, 200, pct, 5, ::sizeLabel) {
                         setEng(EngineSettings.RES_PCT, it)
                     }
 
@@ -374,11 +374,8 @@ internal object LobbyScreens {
                 else -> {
                     val g = Rxl.group(act, body)
                     Rxl.row(
-                        act, g, null, act.t("Orientasi Layar", "Screen Orientation"),
-                        trailing = listOf(Rxl.choices(
-                            act, listOf(act.t("Lanskap", "Landscape"), act.t("Potret", "Portrait"), "Auto"),
-                            es.get(EngineSettings.ORIENTATION, 0).coerceIn(0, 2),
-                        ) { setEng(EngineSettings.ORIENTATION, it) }),
+                        act, g, null, act.t("Orientasi", "Orientation"),
+                        act.t("Terkunci di Lanskap", "Locked to Landscape"),
                     )
                 }
             }

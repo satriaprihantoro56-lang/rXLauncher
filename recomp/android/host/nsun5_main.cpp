@@ -191,7 +191,7 @@ namespace
         if (!fp)
             return;
         char line[128];
-        bool skipIntro = true, nativeRender = false;
+        // Only read settings exposed in the app UI (no automatic skip intro or hidden overrides).
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -207,7 +207,7 @@ namespace
             else if (!std::strcmp(line, "aspect_milli"))
                 g_settings.aspectMilli = v;
             else if (!std::strcmp(line, "res_pct"))
-                g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
+                g_settings.resPct = (v < 50) ? 50 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
                 g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
@@ -218,26 +218,16 @@ namespace
                 g_settings.zeroFg = (v == 2 || v == 3 || v == 4) ? v : 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
-            else if (!std::strcmp(line, "special_one"))
-                hl_game::g_specialOn = false;
             else if (!std::strcmp(line, "special_button"))
                 hl_game::g_specialMask = static_cast<uint32_t>(v);
             else if (!std::strcmp(line, "mash_percent"))
                 hl_game::g_mashPercent = v;
-            else if (!std::strcmp(line, "skip_intro"))
-                skipIntro = v != 0;
-            else if (!std::strcmp(line, "native_render"))
-                nativeRender = v != 0;
-            else if (!std::strcmp(line, "light_mode"))
-                g_lightMode = v != 0;
             else if (!std::strcmp(line, "gpu_api"))
                 gpuApi = v;
         }
         std::fclose(fp);
-        if (skipIntro && std::getenv("HL_PADROUTE") == nullptr)
-            setenv("HL_SKIP_INTRO", "1", 0);
-        if (!nativeRender)
-            setenv("HL_NATIVE", "0", 0);
+        setenv("HL_SKIP_INTRO", "0", 1);
+        setenv("HL_NATIVE", "0", 0);
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         if (std::getenv("HL_VBLANK_US") == nullptr)
@@ -529,7 +519,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZe
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetResPct(JNIEnv *, jclass, jint pct)
 {
-    g_settings.resPct = (pct < 20) ? 20 : (pct > 200 ? 200 : pct);
+    g_settings.resPct = (pct < 50) ? 50 : (pct > 200 ? 200 : pct);
     if (g_gsxSetResPct)
         g_gsxSetResPct(g_settings.resPct);
 }

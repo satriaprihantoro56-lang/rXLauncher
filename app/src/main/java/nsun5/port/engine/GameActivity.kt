@@ -147,7 +147,7 @@ class GameActivity : Activity() {
             refreshRendererLabel()
             val lang = 0
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
-            orientation = es.get(EngineSettings.ORIENTATION, 0)
+            orientation = 0
         }
         requestedOrientation = orientationFlag()
         store = TouchStore(paths.root)
@@ -178,7 +178,7 @@ class GameActivity : Activity() {
         }
         setContentView(contentRoot)
         updateSurfaceAspect()
-        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(20, 200)).coerceIn(20, 200)
+        val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(50, 200)).coerceIn(50, 200)
         TouchBridge.setResPct(savedResPct)
         gameSurface.requestFocus()
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
@@ -222,11 +222,8 @@ class GameActivity : Activity() {
     
     private var orientation = 0
 
-    private fun orientationFlag(): Int = when (orientation) {
-        1 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        2 -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
-        else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-    }
+    private fun orientationFlag(): Int =
+        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
     
     private var meterLevel = 0
@@ -559,7 +556,7 @@ class GameActivity : Activity() {
         es.set(key, value)
         when (key) {
             EngineSettings.RES_PCT -> {
-                val pct = value.coerceIn(20, 200)
+                val pct = value.coerceIn(50, 200)
                 es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(1, 8))
                 es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
                 es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
@@ -567,7 +564,7 @@ class GameActivity : Activity() {
                 applyVideo()
             }
             EngineSettings.SCALE4 -> {
-                val pct = (value * 25).coerceIn(20, 200)
+                val pct = (value * 25).coerceIn(50, 200)
                 es.set(EngineSettings.RES_PCT, pct)
                 es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
                 es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
@@ -587,7 +584,7 @@ class GameActivity : Activity() {
             }
             EngineSettings.METER -> meterLevel = value
             EngineSettings.ORIENTATION -> {
-                orientation = value.coerceIn(0, 2)
+                orientation = 0
                 requestedOrientation = orientationFlag()
             }
             EngineSettings.SPECIAL_ONE, EngineSettings.SPECIAL_BUTTON, EngineSettings.MASH_PERCENT ->
@@ -618,7 +615,7 @@ class GameActivity : Activity() {
 
     private fun applyVideo() {
         updateSurfaceAspect()
-        val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(20, 200)).coerceIn(20, 200)
+        val pct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(50, 200)).coerceIn(50, 200)
         val autoFilter = if (pct >= 100) 1 else 0
         es.set(EngineSettings.FILTER, autoFilter)
         TouchBridge.setResPct(pct)
