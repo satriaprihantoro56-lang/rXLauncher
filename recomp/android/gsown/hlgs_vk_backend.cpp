@@ -326,7 +326,7 @@ namespace hlgs
             bool tryLoadIcd(const char *path)
             {
                 if (!path || !path[0]) return false;
-                dlerror(); // clear stale error
+                dlerror();
                 void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
                 if (!h)
                 {
@@ -3001,8 +3001,7 @@ namespace hlgs
             if (sbCurWide && !sbPrevWide)
                 sbWideOnFrame = frameCounter;
             sbPrevWide = sbCurWide;
-            static const bool s_diagSb = std::getenv("HL_VK_DIAG") != nullptr;
-            if (s_diagSb && sbWideOnFrame > 0u && frameCounter >= sbWideOnFrame + 15u && frameCounter <= sbWideOnFrame + 240u &&
+            if (sbWideOnFrame > 0u && frameCounter >= sbWideOnFrame + 15u && frameCounter <= sbWideOnFrame + 240u &&
                 sbFightDiagFrames < 2u && (sbFightDiagFrames == 0u || frameCounter >= sbFightDiagLastFrame + 25u) &&
                 pendingDraws.size() >= 25u)
             {
@@ -3630,7 +3629,6 @@ namespace hlgs
             }
         }
 
-        bool isWhiteClear = false;
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
         if (zScale != 1.0f)
         {
@@ -3680,10 +3678,7 @@ namespace hlgs
                     wAllOpaqueZ0 = false;
             }
             if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
-            {
                 d.key.depthWrite = true;
-                isWhiteClear = true;
-            }
         }
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
@@ -3698,12 +3693,12 @@ namespace hlgs
                 if (vv.y < bMinY) bMinY = vv.y;
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
-            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
-            const bool isFullWidthBar = (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
+            const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
+            const bool isFullBg = !isSolidWhiteBg && (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
+            const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
             const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
                                      (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
-            // Full-screen white fades/clears must fill the entire viewport (never squeeze into centered box with black sidebars).
-            if (!isWhiteClear && !isFullBg && !isFullWidthBar && !isFmvStrip)
+            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)
@@ -3788,8 +3783,7 @@ namespace hlgs
                              static_cast<double>(x2), static_cast<double>(y2));
                 }
             }
-            static const bool s_diagWhite = std::getenv("HL_VK_DIAG") != nullptr;
-            if (s_diagWhite && m_impl->whiteLoggedCount < 24u)
+            if (m_impl->whiteLoggedCount < 24u)
             {
                 ++m_impl->whiteLoggedCount;
                 HLGS_VK_LOGI("whiteDraw: fbp=%u zbp=%u kind=%u verts=%u rgba=(%.0f,%.0f,%.0f,%.0f) blend=%d op=%u src=%u dst=%u at=%d afail=%u zop=%u zw=%d sc=(%d,%d)-(%d,%d) mask=%d%d%d%d",
@@ -3804,8 +3798,7 @@ namespace hlgs
                              p.key.maskR ? 1 : 0, p.key.maskG ? 1 : 0, p.key.maskB ? 1 : 0, p.key.maskA ? 1 : 0);
             }
         }
-        static const bool s_diagBlack = std::getenv("HL_VK_DIAG") != nullptr;
-        if (s_diagBlack && p.frame.fbp == 0u && m_impl->blackBoxLoggedCount < 8u && m_impl->pendingDraws.size() >= 300u &&
+        if (p.frame.fbp == 0u && m_impl->blackBoxLoggedCount < 8u && m_impl->pendingDraws.size() >= 300u &&
             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f &&
             p.scissor.x0 <= 4 && p.scissor.y0 <= 4 && p.scissor.x1 >= 200 && p.scissor.y1 >= 180)
         {

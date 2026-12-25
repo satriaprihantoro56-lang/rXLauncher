@@ -213,9 +213,9 @@ namespace
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "fx_off"))
-                g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
+                g_settings.fxOff = 0; // ignored: removed from Grafis settings
             else if (!std::strcmp(line, "zero_fg"))
-                g_settings.zeroFg = (v == 2 || v == 3 || v == 4) ? v : 0;
+                g_settings.zeroFg = 0; // ignored: removed from Grafis settings
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
             else if (!std::strcmp(line, "special_one"))
@@ -225,11 +225,11 @@ namespace
             else if (!std::strcmp(line, "mash_percent"))
                 hl_game::g_mashPercent = v;
             else if (!std::strcmp(line, "skip_intro"))
-                skipIntro = v != 0;
+                (void)v; // ignored: keep default
             else if (!std::strcmp(line, "native_render"))
-                nativeRender = v != 0;
+                (void)v; // ignored: keep default
             else if (!std::strcmp(line, "light_mode"))
-                g_lightMode = v != 0;
+                g_lightMode = false; // ignored: removed from Grafis settings
             else if (!std::strcmp(line, "gpu_api"))
                 gpuApi = v;
         }
@@ -244,10 +244,6 @@ namespace
         {
             if (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60)
                 setenv("HL_VBLANK_US", "16667", 0);
-        }
-        if (std::getenv("HL_GFX_DIV") == nullptr)
-        {
-            setenv("HL_GFX_DIV", g_settings.fpsMode == 30 ? "2" : "1", 0);
         }
         std::fprintf(stderr, "nsun5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
@@ -517,7 +513,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.filter = filter;
     g_settings.aspectMilli = aspectMilli;
     g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
-    hl_game_set_divider(g_settings.fpsMode == 30 ? 2 : 1);
+    hl_game_set_divider(0);
     applyVideo();
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetZeroFg(JNIEnv *, jclass, jint multiplier)
