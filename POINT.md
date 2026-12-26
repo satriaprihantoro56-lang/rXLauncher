@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.16). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.20). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -70,6 +70,10 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.14 | Mengubah arti 100% jadi 448 baris (**ditolak pemilik, jangan dipakai**); latar putih penuh tidak dipersempit; rekam program VU1 (`HL_VUCENSUS`) | |
 | v1.15 | 100% kembali = resolusi asli HP; perbaikan v1.14 lainnya tetap | Belum dikonfirmasi |
 | v1.16 | Fragment shader jadi varian per pipeline (specialization constant); `discard` hanya ada di pipeline yang butuh alpha test | Belum di-compile, belum dites |
+| v1.17 | Export log menyertakan semua program VU1 (sebelumnya hanya 24 pertama) | Belum di-compile |
+| v1.18 | VU1: rantai matriks (MULAx+MADDAy+MADDAz+MADDw) jadi satu op NEON (`patches/0113`) | Logika diuji di x86 (400 ribu kasus, sama persis); belum di-build untuk ARM, belum dites di HP |
+| v1.19 | CI ikut build `libnsun5port_v80.so` (HP ARMv8.0; sebelumnya tidak pernah di-build); perekam VU1 mati secara default | Belum di-compile, belum dites |
+| v1.20 | VU1 native untuk `27d901fa3e8d04bc` dan `4d6733dafb975924` (`patches/0114`, `HL_VUNATIVE=0` mematikan) | x86: hasil identik dengan v1.19 pada input acak, 1,8x dan 1,4x lebih cepat. Belum di-build ARM, belum dites di HP |
 
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
@@ -84,7 +88,28 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 - Belum ada perbandingan PanVK vs Driver Bawaan HP. Belum ada data fight di resolusi tinggi.
 - `saves/` berisi 7 file, tapi belum dikonfirmasi save 100% terbaca di game.
 
+## Hasil tes v1.16 (log 26 Des 17:20, Driver Bawaan HP)
+- Free battle di resolusi native playable (laporan pemilik). Master Mode belum dites; biasanya sekitar 10 fps.
+- **Angka `fps` di baris `[perf]` adalah vsync per detik (kecepatan game), bukan jumlah gambar.**
+  Di dalam game `gfx divider 2`: 1 gambar tiap 2 vsync, jadi meter 30. Catatan lama "fight 38-61 FPS" salah dibaca.
+- Fight 25% / 100% / 200%: median 52 / 53 / 49 vsync/s, `waitGS` 0. Bottleneck CPU, bukan GPU.
+- Waktu per vsync saat fight: VU1 sekitar 15 ms, GS sekitar 9 ms. Per gambar kira-kira dua kalinya,
+  jadi **60 gambar/detik belum mungkin** sebelum VU1 jauh lebih cepat.
+- Sensus VU1: 62 program. `27d901fa3e8d04bc` 48% dan `4d6733dafb975924` 27% dari siklus.
+
 ## Langkah berikutnya
+### Sekarang
+- [ ] v1.19: pastikan log Actions tidak berisi `v80 build FAILED` dan APK berisi dua `.so`. Tes di HP ARMv8.0 kalau ada.
+- [ ] Sebelum rilis publik: keluarkan `keystore/` (file kunci + password) dari repo, pindahkan ke GitHub Secrets; matikan `HL_PERF`.
+- [ ] Tes v1.20: log harus berisi `[vunative] block pc ... runs compiled`; bandingkan `VU1` di `[perf]` dengan v1.19 di fight yang sama.
+- [ ] Regenerasi/uji blok native: `tools/vu_native/` (butuh source PS2Recomp + microcode dari log).
+- [ ] `ps2_vu_native_*.inc` di patch 0114 diturunkan dari microcode game: pertimbangkan sebelum repo dipublikkan.
+- [x] Langkah awal: gabungkan rantai matriks di jalur cepat VU (v1.18). `HL_VUFUSE=0` mematikan.
+- [ ] Ukur `VU1` di `[perf]`: v1.17 vs v1.18 pada fight yang sama. Log harus berisi `matrix chain(s) fused`.
+- [ ] Setiap versi yang di-push harus berisi perbaikan nyata, bukan hanya log (build sekitar 20 menit).
+- [x] VU1 native untuk dua program terberat (v1.20).
+- [ ] Log Master Mode (cek apakah penyebabnya sama dengan fight atau lain).
+
 ### Sekarang: tes v1.16 di 100%
 - [ ] Actions hijau (shader di-compile `glslc` di sana).
 - [ ] Log berisi `frag shader: varian per pipeline (v1.16)`; gambar sama seperti v1.15 (cek rambut, daun, HUD, efek).

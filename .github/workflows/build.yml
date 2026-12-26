@@ -225,6 +225,10 @@ jobs:
           fi
           export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
           bash recomp/android/build_nsun5port.sh
+          rm -rf build/android-nsun5port # already copied to jniLibs; frees disk
+          # ARMv8.0 phones (no LSE atomics / RDM): EngineBridge loads libnsun5port_v80.so there
+          HL_V80=1 bash recomp/android/build_nsun5port.sh || echo "::warning::v80 build FAILED: this APK will not run on ARMv8.0 phones"
+          rm -rf build/android-nsun5port-v80
           ls -lh app/src/main/jniLibs/arm64-v8a/
 
       - name: Save compile cache

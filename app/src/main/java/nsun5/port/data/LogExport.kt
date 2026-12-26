@@ -76,7 +76,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             appendLine("===== $name ($label, ${f.length()} bytes, ${java.text.DateFormat.getDateTimeInstance().format(Date(f.lastModified()))}) =====")
             append(headAndTail(f, headBytes = 8_192, tailBytes = 65_536))
         }
-        File(paths.root, "vucensus").listFiles()?.filter { it.name.endsWith(".bin") }?.sortedBy { it.name }?.take(24)?.forEach { f ->
+        File(paths.root, "vucensus").listFiles()?.filter { it.name.endsWith(".bin") }?.sortedBy { it.name }?.take(128)?.forEach { f ->
             appendLine()
             appendLine("===== vucensus/${f.name} (${f.length()} bytes, base64 of gzip) =====")
             runCatching {
