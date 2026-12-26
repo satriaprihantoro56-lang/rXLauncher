@@ -25,3 +25,5 @@ Engine 1.8: `recomp/` (patches, runtime, overlays.py) dan `tools/nsun5.py` diamb
 Engine 1.9: workflow `core.yml` membuat kode C++ inti game. Belum pernah dijalankan.
 
 Engine 1.10: `Link.h` (penampung frame game ke render). Dites di `tests/link_test.cpp`, belum dipakai APK.
+
+Engine 1.11: `core.yml` juga meng-compile kode game ke arm64. Belum pernah dijalankan.

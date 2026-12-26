@@ -7,7 +7,7 @@ on:
 jobs:
   core:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 240
     permissions:
       contents: read
     steps:
@@ -104,6 +104,27 @@ jobs:
           cp "$B_GEN"/output/*.h "$rt/include/"
           cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
           cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
+
+      - name: Compile game code for arm64
+        run: |
+          rt="$PWD/build/PS2Recomp/ps2xRuntime"
+          ndk="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
+          export CXX="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++"
+          git clone -q --depth 1 --branch v1.9.1 https://github.com/DLTcollab/sse2neon.git build/sse2neon
+          git clone -q --depth 1 --branch 5.5 https://github.com/raysan5/raylib.git build/raylib
+          export FLAGS="-std=c++20 -O1 -fPIC -ferror-limit=3 -ffp-contract=off -DPS2X_HEADLESS_HOST=1 -DUSE_SSE2NEON -I$rt/include -I$rt/src/runner -I$rt/src/lib/Kernel -I$rt/src/lib/gs -I$PWD/build/sse2neon -I$PWD/build/raylib/src -I$PWD/build/PS2Recomp/ps2xIOP/include"
+          skip="main.cpp $(cd recomp/runtime && echo *.cpp)"
+          mkdir -p build/obj
+          for f in "$rt"/src/runner/*.cpp; do
+            case " $skip " in *" $(basename "$f") "*) continue ;; esac
+            echo "$f"
+          done > build/files.txt
+          echo "files: $(wc -l < build/files.txt)"
+          status=0
+          xargs -P "$(nproc)" -I{} sh -c '"$CXX" $FLAGS -c "$1" -o "build/obj/$(basename "$1" .cpp).o" 2>&1' _ {} < build/files.txt > build/gen/compile.log || status=1
+          echo "objects: $(ls build/obj | wc -l)"
+          grep -m 40 'error:' build/gen/compile.log || true
+          exit $status
 
       # Hanya log yang diunggah. Kode hasil recomp berasal dari game, jangan dipublikasikan.
       - uses: actions/upload-artifact@v4
