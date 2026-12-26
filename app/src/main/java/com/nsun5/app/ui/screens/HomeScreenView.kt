@@ -1,0 +1,221 @@
+package com.nsun5.app.ui.screens
+
+import android.content.Context
+import android.text.TextUtils
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.nsun5.app.R
+import com.nsun5.app.localization.AppStrings
+import com.nsun5.app.ui.components.ControllerGlyph
+import com.nsun5.app.ui.components.ControllerHintView
+import com.nsun5.app.ui.components.FocusHighlightView
+import com.nsun5.app.ui.components.SocialGlyph
+import com.nsun5.app.ui.components.SocialIconView
+import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.dp
+import com.nsun5.app.ui.theme.styleText
+
+enum class HomeMenuItem {
+    PLAY,
+    MANAGER,
+    SETTINGS,
+}
+
+class HomeScreenView(
+    context: Context,
+    private val onFocusItem: (HomeMenuItem) -> Unit,
+    private val onActivateItem: (HomeMenuItem) -> Unit,
+    private val onSocialClick: (SocialGlyph) -> Unit,
+) : FrameLayout(context) {
+
+    private val menuRows = linkedMapOf<HomeMenuItem, Pair<FocusHighlightView, TextView>>()
+    private val descriptionText: TextView
+    private val navHint: ControllerHintView
+    private val selectHint: ControllerHintView
+    private var musicIconView: SocialIconView? = null
+    private var currentFocused: HomeMenuItem = HomeMenuItem.PLAY
+    private var currentStrings: AppStrings? = null
+
+    init {
+        setPadding(0, context.dp(22), 0, context.dp(22))
+
+        // Top bar: game logo (left) + music & social icons (right)
+        val topBar = FrameLayout(context).apply {
+            setPadding(context.dp(34), 0, context.dp(34), 0)
+        }
+
+        val logo = ImageView(context).apply {
+            setImageResource(R.drawable.game_logo)
+            scaleType = ImageView.ScaleType.FIT_START
+            adjustViewBounds = true
+            contentDescription = "Naruto Shippuden: Ultimate Ninja 5"
+        }
+        topBar.addView(
+            logo,
+            LayoutParams(context.dp(265), context.dp(114), Gravity.TOP or Gravity.START),
+        )
+
+        val socialsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, context.dp(6), 0, 0)
+        }
+        SocialGlyph.entries.forEachIndexed { index, glyph ->
+            val icon = SocialIconView(context, glyph) { onSocialClick(glyph) }
+            if (glyph == SocialGlyph.MUSIC) {
+                musicIconView = icon
+            }
+            socialsRow.addView(
+                icon,
+                LinearLayout.LayoutParams(context.dp(34), context.dp(34)).apply {
+                    if (index > 0) marginStart = context.dp(10)
+                },
+            )
+        }
+        topBar.addView(
+            socialsRow,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END),
+        )
+        addView(
+            topBar,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP),
+        )
+
+        // Left vertical menu list positioned directly below the game logo
+        val menuList = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        HomeMenuItem.entries.forEachIndexed { index, item ->
+            val row = FocusHighlightView(context, gradientEndFraction = 0.96f).apply {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    // 1st click moves highlight here; 2nd click enters the selected menu
+                    if (currentFocused == item) {
+                        onActivateItem(item)
+                    } else {
+                        onFocusItem(item)
+                    }
+                }
+            }
+            val label = TextView(context).apply {
+                setPadding(context.dp(20), 0, context.dp(16), 0)
+                gravity = Gravity.CENTER_VERTICAL
+                styleText(sizeSp = 18f, color = Colors.TextSecondary, bold = true, letterSpacingEm = 0.055f)
+            }
+            row.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            menuRows[item] = row to label
+            menuList.addView(
+                row,
+                LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, context.dp(50)).apply {
+                    if (index > 0) topMargin = context.dp(2)
+                },
+            )
+        }
+        addView(
+            menuList,
+            LayoutParams(context.dp(520), LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                marginStart = context.dp(26)
+                topMargin = context.dp(124)
+            },
+        )
+
+        // Bottom bar: dynamic description (left) + gamepad button hints (right)
+        val bottomBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(36), 0, context.dp(36), 0)
+        }
+
+        descriptionText = TextView(context).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            styleText(
+                sizeSp = 12f,
+                color = Colors.withAlpha(Colors.TextSecondary, 0.78f),
+                bold = false,
+                letterSpacingEm = 0.015f,
+            )
+        }
+        bottomBar.addView(
+            descriptionText,
+            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = context.dp(16)
+            },
+        )
+
+        navHint = ControllerHintView(context, ControllerGlyph.DPAD, "")
+        selectHint = ControllerHintView(context, ControllerGlyph.CROSS, "") {
+            onActivateItem(currentFocused)
+        }
+        bottomBar.addView(
+            navHint,
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = context.dp(14)
+            },
+        )
+        bottomBar.addView(
+            selectHint,
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+        )
+
+        addView(
+            bottomBar,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+        )
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Match ~72% width for the menu highlight bar across all landscape screen widths
+        val targetMenuWidth = (w * 0.72f).toInt().coerceAtLeast(context.dp(280))
+        val menuList = getChildAt(1) ?: return
+        val lp = menuList.layoutParams
+        if (lp.width != targetMenuWidth) {
+            lp.width = targetMenuWidth
+            menuList.layoutParams = lp
+        }
+    }
+
+    fun setAmbientMuted(muted: Boolean) {
+        musicIconView?.setMuted(muted)
+    }
+
+    fun refreshTheme() {
+        menuRows.values.forEach { (row, _) -> row.refreshTheme() }
+        musicIconView?.invalidate()
+    }
+
+    fun bind(strings: AppStrings, focusedItem: HomeMenuItem, animate: Boolean = true) {
+        currentStrings = strings
+        currentFocused = focusedItem
+
+        menuRows.forEach { (item, pair) ->
+            val (row, label) = pair
+            val isFocused = item == focusedItem
+            label.text = when (item) {
+                HomeMenuItem.PLAY -> strings.menuPlay
+                HomeMenuItem.MANAGER -> strings.menuManager
+                HomeMenuItem.SETTINGS -> strings.menuSettings
+            }
+            label.styleText(
+                sizeSp = 18f,
+                color = if (isFocused) Colors.TextPrimary else Colors.withAlpha(Colors.TextSecondary, 0.85f),
+                bold = true,
+                letterSpacingEm = 0.055f,
+            )
+            row.setFocusedHighlight(isFocused, animate = animate)
+        }
+
+        descriptionText.text = when (focusedItem) {
+            HomeMenuItem.PLAY -> strings.descPlay
+            HomeMenuItem.MANAGER -> strings.descManager
+            HomeMenuItem.SETTINGS -> strings.descSettings
+        }
+        navHint.setLabel(strings.hintNavigate)
+        selectHint.setLabel(strings.hintSelect)
+    }
+}

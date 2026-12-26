@@ -1,0 +1,503 @@
+package com.nsun5.app
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.MediaPlayer
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.FrameLayout
+import com.nsun5.app.data.PreferencesStore
+import com.nsun5.app.localization.AppLanguage
+import com.nsun5.app.localization.strings
+import com.nsun5.app.ui.components.LauncherBackgroundView
+import com.nsun5.app.ui.components.NoticeBannerView
+import com.nsun5.app.ui.components.SocialGlyph
+import com.nsun5.app.ui.screens.AdvancedRow
+import com.nsun5.app.ui.screens.HomeMenuItem
+import com.nsun5.app.ui.screens.HomeScreenView
+import com.nsun5.app.ui.screens.ManagerScreenView
+import com.nsun5.app.ui.screens.SettingsScreenView
+import com.nsun5.app.ui.screens.SettingsTab
+import com.nsun5.app.ui.theme.AppTheme
+import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.dp
+
+enum class LauncherDestination {
+    HOME,
+    MANAGER,
+    SETTINGS,
+}
+
+class MainActivity : Activity() {
+    private lateinit var preferencesStore: PreferencesStore
+    private lateinit var backgroundView: LauncherBackgroundView
+    private lateinit var homeView: HomeScreenView
+    private lateinit var managerView: ManagerScreenView
+    private lateinit var settingsView: SettingsScreenView
+    private lateinit var noticeBanner: NoticeBannerView
+
+    private var ambientPlayer: MediaPlayer? = null
+    private var ambientMuted: Boolean = false
+
+    private var currentLanguage: AppLanguage = AppLanguage.INDONESIAN
+    private var currentTheme: AppTheme = AppTheme.BLUE
+    private var destination: LauncherDestination = LauncherDestination.HOME
+    private var focusedHomeItem: HomeMenuItem = HomeMenuItem.PLAY
+    private var activeSettingsTab: SettingsTab = SettingsTab.DISPLAY
+    private var focusedAdvancedRow: AdvancedRow = AdvancedRow.LANGUAGE
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        preferencesStore = PreferencesStore(applicationContext)
+        currentLanguage = preferencesStore.loadLanguage()
+        currentTheme = preferencesStore.loadTheme()
+        ambientMuted = preferencesStore.loadAmbientMuted()
+        Colors.applyTheme(currentTheme)
+
+        val root = FrameLayout(this)
+
+        backgroundView = LauncherBackgroundView(this)
+        root.addView(backgroundView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        ))
+
+        homeView = HomeScreenView(
+            context = this,
+            onFocusItem = { item ->
+                focusedHomeItem = item
+                homeView.bind(currentLanguage.strings(), focusedHomeItem, animate = true)
+            },
+            onActivateItem = { item -> activateHomeItem(item) },
+            onSocialClick = { glyph -> handleSocialClick(glyph) },
+        )
+
+        managerView = ManagerScreenView(
+            context = this,
+            onBack = { navigateTo(LauncherDestination.HOME) },
+            onPlaceholderAction = { noticeBanner.show(currentLanguage.strings().noticeUiOnlyFeature) },
+        )
+
+        settingsView = SettingsScreenView(
+            context = this,
+            onSelectTab = { tab ->
+                activeSettingsTab = tab
+                settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+            },
+            onSelectAdvancedRow = { row ->
+                focusedAdvancedRow = row
+                settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+            },
+            onLanguageChange = { switchLanguage(it) },
+            onThemeChange = { switchTheme(it) },
+            onBack = { navigateTo(LauncherDestination.HOME) },
+            onPlaceholderAction = { noticeBanner.show(currentLanguage.strings().noticeUiOnlyFeature) },
+        )
+
+        root.addView(homeView, fullMatch())
+        root.addView(managerView, fullMatch())
+        root.addView(settingsView, fullMatch())
+
+        noticeBanner = NoticeBannerView(this)
+        root.addView(
+            noticeBanner,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ).apply {
+                bottomMargin = dp(58)
+            },
+        )
+
+        setContentView(root)
+        hideSystemBars()
+
+        homeView.setAmbientMuted(ambientMuted)
+        bindAll(animate = false)
+        navigateTo(LauncherDestination.HOME, animate = false)
+        initAmbientPlayer()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!ambientMuted) {
+            startAmbientPlayback()
+        }
+    }
+
+    override fun onPause() {
+        pauseAmbientPlayback()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        releaseAmbientPlayer()
+        super.onDestroy()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideSystemBars()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (destination != LauncherDestination.HOME) {
+            navigateTo(LauncherDestination.HOME)
+        } else {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (handleKeyDown(event.keyCode)) {
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleKeyDown(keyCode: Int): Boolean {
+        return when (destination) {
+            LauncherDestination.HOME -> {
+                val items = HomeMenuItem.entries
+                val idx = items.indexOf(focusedHomeItem)
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        focusedHomeItem = items[(idx - 1 + items.size) % items.size]
+                        homeView.bind(currentLanguage.strings(), focusedHomeItem, animate = true)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        focusedHomeItem = items[(idx + 1) % items.size]
+                        homeView.bind(currentLanguage.strings(), focusedHomeItem, animate = true)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_BUTTON_A -> {
+                        activateHomeItem(focusedHomeItem)
+                        true
+                    }
+                    else -> false
+                }
+            }
+
+            LauncherDestination.MANAGER -> {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_ESCAPE -> {
+                        navigateTo(LauncherDestination.HOME)
+                        true
+                    }
+                    else -> false
+                }
+            }
+
+            LauncherDestination.SETTINGS -> {
+                val tabs = SettingsTab.entries
+                val idx = tabs.indexOf(activeSettingsTab)
+                val advRows = AdvancedRow.entries
+                val advIdx = advRows.indexOf(focusedAdvancedRow)
+                when (keyCode) {
+                    KeyEvent.KEYCODE_BUTTON_L1 -> {
+                        activeSettingsTab = tabs[(idx - 1 + tabs.size) % tabs.size]
+                        settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                        true
+                    }
+                    KeyEvent.KEYCODE_BUTTON_R1 -> {
+                        activeSettingsTab = tabs[(idx + 1) % tabs.size]
+                        settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (activeSettingsTab == SettingsTab.ADVANCED) {
+                            focusedAdvancedRow = advRows[(advIdx - 1 + advRows.size) % advRows.size]
+                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (activeSettingsTab == SettingsTab.ADVANCED) {
+                            focusedAdvancedRow = advRows[(advIdx + 1) % advRows.size]
+                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (activeSettingsTab == SettingsTab.ADVANCED) {
+                            when (focusedAdvancedRow) {
+                                AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.previous())
+                                AdvancedRow.THEME -> switchTheme(currentTheme.previous())
+                            }
+                        } else {
+                            activeSettingsTab = tabs[(idx - 1 + tabs.size) % tabs.size]
+                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (activeSettingsTab == SettingsTab.ADVANCED) {
+                            when (focusedAdvancedRow) {
+                                AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.next())
+                                AdvancedRow.THEME -> switchTheme(currentTheme.next())
+                            }
+                        } else {
+                            activeSettingsTab = tabs[(idx + 1) % tabs.size]
+                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                        }
+                        true
+                    }
+                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    KeyEvent.KEYCODE_ENTER,
+                    KeyEvent.KEYCODE_BUTTON_A -> {
+                        if (activeSettingsTab == SettingsTab.ADVANCED) {
+                            when (focusedAdvancedRow) {
+                                AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.next())
+                                AdvancedRow.THEME -> switchTheme(currentTheme.next())
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    KeyEvent.KEYCODE_BUTTON_B,
+                    KeyEvent.KEYCODE_ESCAPE -> {
+                        navigateTo(LauncherDestination.HOME)
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+    }
+
+    private fun handleSocialClick(glyph: SocialGlyph) {
+        when (glyph) {
+            SocialGlyph.MUSIC -> toggleAmbientSound()
+            SocialGlyph.YOUTUBE -> openExternalUrl(YOUTUBE_URL)
+            SocialGlyph.TELEGRAM -> openExternalUrl(TELEGRAM_URL)
+            SocialGlyph.GITHUB -> openExternalUrl(GITHUB_URL)
+            SocialGlyph.COFFEE -> noticeBanner.show(currentLanguage.strings().noticeUiOnlyFeature)
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            startActivity(intent)
+        } catch (_: Exception) {
+            noticeBanner.show(currentLanguage.strings().noticeLinkUnavailable)
+        }
+    }
+
+    private fun initAmbientPlayer() {
+        releaseAmbientPlayer()
+        try {
+            ambientPlayer = MediaPlayer.create(this, R.raw.ambient_calm)?.apply {
+                isLooping = true
+                setVolume(AMBIENT_VOLUME, AMBIENT_VOLUME)
+            }
+            if (!ambientMuted) {
+                startAmbientPlayback()
+            }
+        } catch (_: Exception) {
+            ambientPlayer = null
+        }
+    }
+
+    private fun startAmbientPlayback() {
+        try {
+            ambientPlayer?.let { player ->
+                if (!player.isPlaying) {
+                    player.start()
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore transient media errors
+        }
+    }
+
+    private fun pauseAmbientPlayback() {
+        try {
+            ambientPlayer?.let { player ->
+                if (player.isPlaying) {
+                    player.pause()
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore transient media errors
+        }
+    }
+
+    private fun releaseAmbientPlayer() {
+        try {
+            ambientPlayer?.release()
+        } catch (_: Exception) {
+            // Ignore release errors
+        }
+        ambientPlayer = null
+    }
+
+    private fun toggleAmbientSound() {
+        ambientMuted = !ambientMuted
+        preferencesStore.saveAmbientMuted(ambientMuted)
+        homeView.setAmbientMuted(ambientMuted)
+        if (ambientMuted) {
+            pauseAmbientPlayback()
+            noticeBanner.show(currentLanguage.strings().noticeAmbientOff)
+        } else {
+            if (ambientPlayer == null) {
+                initAmbientPlayer()
+            } else {
+                startAmbientPlayback()
+            }
+            noticeBanner.show(currentLanguage.strings().noticeAmbientOn)
+        }
+    }
+
+    private fun activateHomeItem(item: HomeMenuItem) {
+        when (item) {
+            HomeMenuItem.PLAY -> noticeBanner.show(currentLanguage.strings().noticeUiOnlyPlay)
+            HomeMenuItem.MANAGER -> navigateTo(LauncherDestination.MANAGER)
+            HomeMenuItem.SETTINGS -> navigateTo(LauncherDestination.SETTINGS)
+        }
+    }
+
+    private fun switchLanguage(language: AppLanguage) {
+        if (language != currentLanguage) {
+            currentLanguage = language
+            preferencesStore.saveLanguage(language)
+            bindAll(animate = false)
+            noticeBanner.show(language.strings().noticeLanguageChanged)
+        }
+    }
+
+    private fun switchTheme(theme: AppTheme) {
+        if (theme != currentTheme) {
+            currentTheme = theme
+            preferencesStore.saveTheme(theme)
+            Colors.applyTheme(theme)
+            homeView.refreshTheme()
+            noticeBanner.refreshTheme()
+            bindAll(animate = false)
+            applyLauncherIcon(theme)
+
+            val strings = currentLanguage.strings()
+            noticeBanner.show(
+                when (theme) {
+                    AppTheme.BLUE -> strings.noticeThemeChangedBlue
+                    AppTheme.ORANGE -> strings.noticeThemeChangedOrange
+                },
+            )
+        }
+    }
+
+    private fun applyLauncherIcon(theme: AppTheme) {
+        val pm = packageManager
+        val blueAlias = ComponentName(this, "$packageName.MainActivityBlue")
+        val orangeAlias = ComponentName(this, "$packageName.MainActivityOrange")
+
+        val blueState = if (theme == AppTheme.BLUE) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+        val orangeState = if (theme == AppTheme.ORANGE) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        } else {
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        }
+
+        if (pm.getComponentEnabledSetting(blueAlias) != blueState) {
+            pm.setComponentEnabledSetting(blueAlias, blueState, PackageManager.DONT_KILL_APP)
+        }
+        if (pm.getComponentEnabledSetting(orangeAlias) != orangeState) {
+            pm.setComponentEnabledSetting(orangeAlias, orangeState, PackageManager.DONT_KILL_APP)
+        }
+    }
+
+    private fun bindAll(animate: Boolean) {
+        val strings = currentLanguage.strings()
+        homeView.bind(strings, focusedHomeItem, animate = animate)
+        managerView.bind(strings)
+        settingsView.bind(strings, currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+    }
+
+    private fun navigateTo(target: LauncherDestination, animate: Boolean = true) {
+        destination = target
+        backgroundView.setDimmed(target != LauncherDestination.HOME, animate = animate)
+
+        setScreenVisibility(homeView, target == LauncherDestination.HOME, animate)
+        setScreenVisibility(managerView, target == LauncherDestination.MANAGER, animate)
+        setScreenVisibility(settingsView, target == LauncherDestination.SETTINGS, animate)
+    }
+
+    private fun setScreenVisibility(view: View, visible: Boolean, animate: Boolean) {
+        view.animate().cancel()
+        if (!animate) {
+            view.alpha = if (visible) 1f else 0f
+            view.visibility = if (visible) View.VISIBLE else View.GONE
+            return
+        }
+        if (visible) {
+            view.alpha = 0f
+            view.visibility = View.VISIBLE
+            view.animate().alpha(1f).setDuration(180L).start()
+        } else if (view.visibility == View.VISIBLE) {
+            view.animate().alpha(0f).setDuration(140L).withEndAction {
+                if (view.alpha == 0f) view.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun fullMatch() = FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams.MATCH_PARENT,
+        FrameLayout.LayoutParams.MATCH_PARENT,
+    )
+
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let { controller ->
+                controller.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    or View.SYSTEM_UI_FLAG_FULLSCREEN
+                )
+        }
+    }
+
+    private companion object {
+        const val AMBIENT_VOLUME = 0.42f
+        const val YOUTUBE_URL = "https://youtube.com/@strprhntr?si=tK-2OHOAROQszLfA"
+        const val TELEGRAM_URL = "https://t.me/strlav2"
+        const val GITHUB_URL = "https://github.com/satriaprihantoro56-lang"
+    }
+}

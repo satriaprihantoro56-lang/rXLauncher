@@ -1,0 +1,75 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master, nsun5-ui ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Obfuscate res/ paths (flatten & shorten filenames)
+        run: |
+          BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          AAPT2="$BUILD_TOOLS_DIR/aapt2"
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+
+          SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          OPT_APK="app/build/outputs/apk/debug/app-debug-opt.apk"
+          ALIGNED_APK="app/build/outputs/apk/debug/app-debug-aligned.apk"
+          OUT_APK="app/build/outputs/apk/debug/NSUN5-obfuscated-debug.apk"
+
+          "$AAPT2" optimize --shorten-resource-paths -o "$OPT_APK" "$SRC_APK"
+          "$ZIPALIGN" -f -p 4 "$OPT_APK" "$ALIGNED_APK"
+
+          DEBUG_KS="$HOME/.android/debug.keystore"
+          if [ ! -f "$DEBUG_KS" ]; then
+            mkdir -p "$HOME/.android"
+            keytool -genkeypair -v -keystore "$DEBUG_KS" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          "$APKSIGNER" sign \
+            --ks "$DEBUG_KS" \
+            --ks-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --key-pass pass:android \
+            --out "$OUT_APK" \
+            "$ALIGNED_APK"
+
+          rm -f "$OPT_APK" "$ALIGNED_APK"
+          echo "=== Preview isi folder res/ di dalam APK ==="
+          unzip -l "$OUT_APK" | grep " res/" | head -n 40
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NSUN5-UI-Debug-APK
+          path: app/build/outputs/apk/debug/NSUN5-obfuscated-debug.apk
+          retention-days: 30
