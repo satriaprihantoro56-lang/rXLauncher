@@ -130,7 +130,7 @@ class GameActivity : Activity() {
             val ui = getSharedPreferences("nsun5_migrate", MODE_PRIVATE)
             if (!ui.getBoolean("full_v1", false)) {
                 ui.edit().putBoolean("full_v1", true).apply()
-                es.set(EngineSettings.ASPECT, 0)
+                es.set(EngineSettings.ASPECT, 2333)
             }
             if ((totalRamGb in 1..4 || isMali) && es.get(EngineSettings.SCALE4, -1) == -1) {
                 es.set(EngineSettings.SCALE4, 2)

@@ -3695,35 +3695,7 @@ namespace hlgs
         }
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
-        {
-            float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
-            float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
-            for (const auto &vv : m_verts)
-            {
-                if (vv.x < bMinX) bMinX = vv.x;
-                if (vv.x > bMaxX) bMaxX = vv.x;
-                if (vv.y < bMinY) bMinY = vv.y;
-                if (vv.y > bMaxY) bMaxY = vv.y;
-            }
-            const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            const bool isFullBg = !isSolidWhiteBg && (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
-            const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
-            const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
-                                     (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
-            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
-            {
-                constexpr float kCx = 256.0f;
-                for (auto &vv : m_verts)
-                    vv.x = kCx + (vv.x - kCx) * hs;
-                if (d.scissorX0 > 2 || d.scissorX1 < 509)
-                {
-                    d.scissorX0 = static_cast<int32_t>(std::floor(kCx + (static_cast<float>(d.scissorX0) - kCx) * hs));
-                    d.scissorX1 = static_cast<int32_t>(std::ceil(kCx + (static_cast<float>(d.scissorX1) - kCx) * hs));
-                }
-            }
-        }
-        else if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
+        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
                  (m_verts.size() == 4u || m_verts.size() == 6u))
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;

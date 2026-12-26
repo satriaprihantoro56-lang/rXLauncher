@@ -498,16 +498,21 @@ class GameMenuHost(
             return "$p% · ${w}x${h}"
         }
 
-        sectionLabel("PRESET PERFORMA")
+        sectionLabel("PRESET")
         val pg = glassGroup()
-        addRow(pg, "bolt", "Hemat", "HP kentang: 50%, 30 FPS, efek mati") { applyPreset(50, 30, 11, 0) }
-        addRow(pg, "sliders", "Seimbang", "75%, 60 FPS, glow mati") { applyPreset(75, 60, 8, 1) }
-        addRow(pg, "star", "HD", "100%, 60 FPS, semua efek") { applyPreset(100, 60, 0, 1) }
-        addRow(pg, "star", "Ultra Tajam", "150%, 60 FPS, untuk HP kencang") { applyPreset(150, 60, 0, 1) }
-
-        sectionLabel("HUD")
-        val hg = glassGroup()
-        addRow(hg, "target", "Ubah Posisi HUD", "Geser tombol sentuh sesuka lo") { actions.editLayout() }
+        val presets = listOf(Triple(50, 30, 11), Triple(75, 60, 8), Triple(100, 60, 0), Triple(150, 60, 0))
+        val current = Triple(pct, state.get(EngineSettings.FPS_MODE, 60), state.get(EngineSettings.FX_OFF, 0))
+        addRow(
+            pg, null, "Kualitas", null,
+            trailing = listOf(
+                makeSegments(listOf("Hemat", "Seimbang", "HD", "Ultra"), presets.indexOf(current)) {
+                    val (res, fps, off) = presets[it]
+                    setEng(EngineSettings.RES_PCT, res)
+                    setEng(EngineSettings.FPS_MODE, fps)
+                    setEng(EngineSettings.FX_OFF, off)
+                }
+            ),
+        )
 
         sectionLabel("EFEK")
         val fg = glassGroup()
@@ -522,8 +527,8 @@ class GameMenuHost(
             )
         }
         addRow(
-            fg, null, "Tekstur Akurat", "Coba nyalakan kalau ada bagian karakter yang hilang",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.ACCURATE, 1) != 0) { on ->
+            fg, null, "Tekstur Akurat", "Untuk bagian karakter hilang, lebih berat",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.ACCURATE, 0) != 0) { on ->
                 setEng(EngineSettings.ACCURATE, if (on) 1 else 0, "Tekstur Akurat")
             }),
         )
@@ -537,18 +542,6 @@ class GameMenuHost(
             }),
         )
         addSlider(g, "Resolusi Internal", 25, 200, pct, 5, ::resLabel) { setEng(EngineSettings.RES_PCT, it) }
-
-        val aspects = listOf(0, 1333, 1778, 2333)
-        val aspect = state.get(EngineSettings.ASPECT, 0)
-        addRow(
-            g, null, "Rasio Layar", null,
-            trailing = listOf(
-                makeSegments(
-                    listOf("Fullscreen", "4:3", "Widescreen", "Ultrawide"),
-                    if (aspect >= 2000) 3 else aspects.indexOf(aspect).coerceAtLeast(0),
-                ) { setEng(EngineSettings.ASPECT, aspects[it]) }
-            ),
-        )
 
         val meters = listOf(0, 1, 3)
         addRow(
@@ -572,26 +565,6 @@ class GameMenuHost(
             ),
         )
 
-        addRow(
-            g, null, "VSync", "Sinkronisasi refresh rate layar",
-            trailing = listOf(
-                makeSwitch(state.get(EngineSettings.VSYNC, 1) == 1) { on ->
-                    setEng(EngineSettings.VSYNC, if (on) 1 else 0)
-                }
-            ),
-        )
-
-        sectionLabel("API RENDER")
-        val g2 = glassGroup()
-        val curRen = if (state.get(EngineSettings.RENDERER, 1) == 2) 1 else 0
-        addRow(
-            g2, "bolt", "Backend Render", "Perubahan aktif setelah restart game",
-            trailing = listOf(
-                makeSegments(listOf("Vulkan", "GLES"), curRen) { idx ->
-                    setEng(EngineSettings.RENDERER, if (idx == 1) 2 else 1, restartReason = "Renderer")
-                }
-            ),
-        )
     }
 
     private fun buildControlsTab() {
@@ -747,15 +720,6 @@ class GameMenuHost(
         }
     }
 
-    private fun applyPreset(res: Int, fps: Int, fxOff: Int, accurate: Int) {
-        setEng(EngineSettings.RES_PCT, res)
-        setEng(EngineSettings.FPS_MODE, fps)
-        setEng(EngineSettings.FX_OFF, fxOff)
-        val changed = state.get(EngineSettings.ACCURATE, 1) != accurate
-        setEng(EngineSettings.ACCURATE, accurate, if (changed) "Tekstur Akurat" else null)
-        toast("Preset diterapkan")
-    }
-
     private fun buildSystemTab() {
         sectionLabel("GAMEPLAY")
         val gg = glassGroup()
@@ -887,7 +851,7 @@ class GameMenuHost(
     ) {
         addDivider(g)
         val r = hLine()
-        r.setPadding(dp(14), dp(10), dp(14), dp(10))
+        r.setPadding(dp(14), dp(7), dp(14), dp(7))
         if (iconName != null) {
             val badge = FrameLayout(context).apply {
                 background = makeGlassSurfaceDrawable(dp(9).toFloat(), alphaFill = 0x22, alphaStroke = 0x2E)

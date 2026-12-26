@@ -175,7 +175,7 @@ namespace
     {
         int scale4 = 4;
         int filter = 0;
-        int aspectMilli = 0;
+        int aspectMilli = 2333;
         int resPct = 100;
         int fpsMode = 60;
         int vsync = 0;
@@ -191,7 +191,7 @@ namespace
         if (!fp)
             return;
         char line[128];
-        bool skipIntro = true, nativeRender = false, accurate = true;
+        bool skipIntro = true, nativeRender = false, accurate = false;
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -205,7 +205,7 @@ namespace
             else if (!std::strcmp(line, "filter"))
                 g_settings.filter = v;
             else if (!std::strcmp(line, "aspect_milli"))
-                g_settings.aspectMilli = v;
+                g_settings.aspectMilli = 2333;
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
@@ -509,7 +509,8 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
 {
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
-    g_settings.aspectMilli = aspectMilli;
+    (void)aspectMilli;
+    g_settings.aspectMilli = 2333;
     g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
     hl_game_set_divider(0);
     applyVideo();
