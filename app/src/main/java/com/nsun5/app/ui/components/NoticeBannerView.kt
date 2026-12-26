@@ -9,12 +9,13 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.Motion
 import com.nsun5.app.ui.theme.dp
 import com.nsun5.app.ui.theme.dpF
 import com.nsun5.app.ui.theme.styleText
 
 /**
- * Subtle transient pill banner for preview notices, theme/language changes, and ambient toggles.
+ * Subtle transient pill banner with smooth iOS-style spring pop-in animation.
  */
 class NoticeBannerView(context: Context) : FrameLayout(context) {
     private val textView = TextView(context).apply {
@@ -22,7 +23,7 @@ class NoticeBannerView(context: Context) : FrameLayout(context) {
     }
     private val bgDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = context.dpF(6f)
+        cornerRadius = context.dpF(10f)
         setColor(Colors.NoticeBg)
         setStroke(context.dp(1), Colors.NoticeBorder)
     }
@@ -31,6 +32,7 @@ class NoticeBannerView(context: Context) : FrameLayout(context) {
 
     init {
         background = bgDrawable
+        elevation = context.dpF(6f)
         setPadding(context.dp(18), context.dp(9), context.dp(18), context.dp(9))
         addView(textView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
@@ -50,11 +52,17 @@ class NoticeBannerView(context: Context) : FrameLayout(context) {
         textView.text = message
         animate().cancel()
         visibility = View.VISIBLE
-        translationY = context.dpF(10f)
+        alpha = 0f
+        scaleX = 0.90f
+        scaleY = 0.90f
+        translationY = context.dpF(14f)
         animate()
             .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
             .translationY(0f)
-            .setDuration(180L)
+            .setDuration(260L)
+            .setInterpolator(Motion.SoftSpring)
             .start()
         handler.postDelayed(hideRunnable, 2100L)
     }
@@ -63,8 +71,11 @@ class NoticeBannerView(context: Context) : FrameLayout(context) {
         animate().cancel()
         animate()
             .alpha(0f)
+            .scaleX(0.94f)
+            .scaleY(0.94f)
             .translationY(context.dpF(10f))
-            .setDuration(180L)
+            .setDuration(190L)
+            .setInterpolator(Motion.FluidEaseInOut)
             .withEndAction { visibility = View.GONE }
             .start()
     }

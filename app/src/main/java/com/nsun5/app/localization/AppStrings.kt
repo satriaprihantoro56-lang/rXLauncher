@@ -41,6 +41,7 @@ data class AppStrings(
     // Music player strings
     val musicSearchHint: String,
     val musicSearchAction: String,
+    val musicHomeTab: String,
     val musicResultsTab: String,
     val musicQueueTab: String,
     val musicLyricsTab: String,
@@ -61,7 +62,7 @@ data class AppStrings(
     val hintDelete: String,
     val hintToggle: String,
 
-    // Non-blocking UI preview notices
+    // Non-blocking UI notices
     val noticeUiOnlyPlay: String,
     val noticeUiOnlyFeature: String,
     val noticeLanguageChanged: String,
@@ -69,6 +70,7 @@ data class AppStrings(
     val noticeThemeChangedOrange: String,
     val noticeAmbientOn: String,
     val noticeAmbientOff: String,
+    val noticeSettingsReset: String,
     val noticeLinkUnavailable: String,
 )
 
@@ -107,7 +109,8 @@ private val IndonesianStrings = AppStrings(
 
     musicSearchHint = "Cari lagu, artis, atau OST Naruto...",
     musicSearchAction = "CARI",
-    musicResultsTab = "HASIL CARI",
+    musicHomeTab = "BERANDA",
+    musicResultsTab = "HASIL",
     musicQueueTab = "ANTREAN",
     musicLyricsTab = "LIRIK",
     musicEmptyResults = "Ketik judul lagu lalu tekan CARI",
@@ -133,6 +136,7 @@ private val IndonesianStrings = AppStrings(
     noticeThemeChangedOrange = "Tema & ikon aplikasi diubah ke Oranye (PS2)",
     noticeAmbientOn = "Suara ambient aktif",
     noticeAmbientOff = "Suara ambient dimatikan",
+    noticeSettingsReset = "Pengaturan dikembalikan ke bawaan",
     noticeLinkUnavailable = "Tidak dapat membuka tautan di perangkat ini.",
 )
 
@@ -171,6 +175,7 @@ private val EnglishStrings = AppStrings(
 
     musicSearchHint = "Search songs, artists, or Naruto OST...",
     musicSearchAction = "SEARCH",
+    musicHomeTab = "HOME",
     musicResultsTab = "RESULTS",
     musicQueueTab = "QUEUE",
     musicLyricsTab = "LYRICS",
@@ -197,6 +202,7 @@ private val EnglishStrings = AppStrings(
     noticeThemeChangedOrange = "Theme & app icon switched to Orange (PS2)",
     noticeAmbientOn = "Ambient sound enabled",
     noticeAmbientOff = "Ambient sound muted",
+    noticeSettingsReset = "Settings reset to defaults",
     noticeLinkUnavailable = "Unable to open this link on your device.",
 )
 

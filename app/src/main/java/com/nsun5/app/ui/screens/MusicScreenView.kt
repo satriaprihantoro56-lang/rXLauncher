@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -25,13 +26,17 @@ import com.nsun5.app.ui.components.ControllerHintView
 import com.nsun5.app.ui.components.FocusHighlightView
 import com.nsun5.app.ui.components.HeaderActionIconView
 import com.nsun5.app.ui.components.HeaderGlyph
+import com.nsun5.app.ui.components.MediaGlyph
+import com.nsun5.app.ui.components.MediaVectorIconView
 import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.Motion
 import com.nsun5.app.ui.theme.dp
 import com.nsun5.app.ui.theme.dpF
 import com.nsun5.app.ui.theme.styleText
 import java.util.Locale
 
 private enum class MusicPaneTab {
+    HOME,
     RESULTS,
     QUEUE,
     LYRICS,
@@ -39,7 +44,9 @@ private enum class MusicPaneTab {
 
 /**
  * Custom music player screen built strictly on OnlineMusic + MusicService,
- * styled identically to the NSUN5 launcher UI (supports dynamic Blue / PS2 Orange themes).
+ * styled identically to the NSUN5 launcher UI.
+ * ZERO emojis — uses pure Canvas vector icons only.
+ * Includes a Home/FYP feed featuring popular artists (Justin Bieber, Taylor Swift, etc.).
  */
 class MusicScreenView(
     context: Context,
@@ -51,23 +58,27 @@ class MusicScreenView(
     private val titleView: TextView
     private val searchInput: EditText
     private val searchBtn: TextView
+    private val tabHome: TextView
     private val tabResults: TextView
     private val tabQueue: TextView
     private val tabLyrics: TextView
     private val tabUnderlines = mutableMapOf<MusicPaneTab, View>()
+    private val fypChipsScroll: HorizontalScrollView
+    private val fypChipsRow: LinearLayout
     private val listContainer: LinearLayout
     private val emptyStateText: TextView
 
-    // Now playing right pane
+    // Now playing right pane (vector icons only — zero emojis!)
     private val nowArtView: ImageView
     private val nowTitleView: TextView
     private val nowArtistView: TextView
     private val seekBar: SeekBar
     private val timeCurView: TextView
     private val timeDurView: TextView
-    private val btnPrev: TextView
-    private val btnPlayPause: TextView
-    private val btnNext: TextView
+    private val btnPrev: FrameLayout
+    private val btnPlayPause: FrameLayout
+    private val playPauseIcon: MediaVectorIconView
+    private val btnNext: FrameLayout
     private val btnRepeat: TextView
     private val statusTextView: TextView
     private val backHint: ControllerHintView
@@ -79,11 +90,25 @@ class MusicScreenView(
     private val chipBg = GradientDrawable()
     private val artBg = GradientDrawable()
 
+    private val fypArtists = listOf(
+        "Pop Hits" to "Justin Bieber Taylor Swift top hits",
+        "Justin Bieber" to "Justin Bieber popular songs",
+        "Taylor Swift" to "Taylor Swift popular songs",
+        "The Weeknd" to "The Weeknd top hits",
+        "Bruno Mars" to "Bruno Mars popular songs",
+        "Naruto OST" to "Naruto Shippuden OST",
+        "Lo-Fi Chill" to "lofi chill beats",
+    )
+    private var activeFypLabel: String = "Pop Hits"
+    private val fypChipViews = mutableMapOf<String, Pair<TextView, GradientDrawable>>()
+
     private var currentStrings: AppStrings? = null
-    private var activeTab: MusicPaneTab = MusicPaneTab.RESULTS
+    private var activeTab: MusicPaneTab = MusicPaneTab.HOME
+    private var homeTracks: List<OnlineMusic.Track> = emptyList()
     private var searchResults: List<OnlineMusic.Track> = emptyList()
     private var lyricsLines: List<OnlineMusic.LyricLine> = emptyList()
     private var lastLyricsTrackId: String = ""
+    private var isLoadingHome = false
     private var isSearching = false
     private var isUserSeeking = false
     private var lastArtTrackId: String = ""
@@ -116,12 +141,14 @@ class MusicScreenView(
             gravity = Gravity.CENTER_VERTICAL
         }
         val backBtn = HeaderActionIconView(context, HeaderGlyph.BACK_ARROW, onBack)
-        val resetBtn = HeaderActionIconView(context, HeaderGlyph.RESET) {
+        Motion.attachPressFeedback(backBtn, 0.88f)
+        val stopBtn = HeaderActionIconView(context, HeaderGlyph.RESET) {
             MusicService.send(context, "stop", 0)
             onMusicStateChanged()
         }
+        Motion.attachPressFeedback(stopBtn, 0.88f)
         actionsRow.addView(backBtn, LayoutParams(context.dp(36), context.dp(36)))
-        actionsRow.addView(resetBtn, LayoutParams(context.dp(36), context.dp(36)).apply { marginStart = context.dp(8) })
+        actionsRow.addView(stopBtn, LayoutParams(context.dp(36), context.dp(36)).apply { marginStart = context.dp(8) })
         header.addView(
             actionsRow,
             FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END),
@@ -135,7 +162,7 @@ class MusicScreenView(
         }
         searchBg.apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = context.dpF(4f)
+            cornerRadius = context.dpF(6f)
             setColor(Colors.MidnightPanel)
             setStroke(context.dp(1), Colors.PanelBorder)
         }
@@ -160,7 +187,7 @@ class MusicScreenView(
 
         searchBtnBg.apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = context.dpF(4f)
+            cornerRadius = context.dpF(6f)
             setColor(Colors.AccentTabUnderline)
         }
         searchBtn = TextView(context).apply {
@@ -172,6 +199,7 @@ class MusicScreenView(
             isFocusable = true
             setOnClickListener { performSearch() }
         }
+        Motion.attachPressFeedback(searchBtn, 0.94f)
         searchRow.addView(searchBtn, LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(38)).apply {
             marginStart = context.dp(10)
         })
@@ -180,11 +208,12 @@ class MusicScreenView(
             bottomMargin = context.dp(10)
         })
 
-        // Main split panel (Left: tabs + list, Right: Now Playing card)
+        // Main split panel (Left: tabs + FYP chips + list, Right: Now Playing card)
         val mainSplit = LinearLayout(context).apply {
             orientation = HORIZONTAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
+                cornerRadius = context.dpF(4f)
                 setColor(Colors.MidnightPanel)
                 setStroke(context.dp(1), Colors.PanelBorder)
             }
@@ -199,18 +228,56 @@ class MusicScreenView(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(14), context.dp(6), context.dp(14), 0)
         }
+        tabHome = buildPaneTab(MusicPaneTab.HOME, tabBar)
         tabResults = buildPaneTab(MusicPaneTab.RESULTS, tabBar)
         tabQueue = buildPaneTab(MusicPaneTab.QUEUE, tabBar)
         tabLyrics = buildPaneTab(MusicPaneTab.LYRICS, tabBar)
         leftPane.addView(tabBar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         leftPane.addView(View(context).apply { setBackgroundColor(Colors.RowDivider) }, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
 
+        // FYP popular artist chips row (visible in HOME tab)
+        fypChipsScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(4))
+        }
+        fypChipsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fypArtists.forEachIndexed { idx, (label, query) ->
+            val bg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = context.dpF(12f)
+            }
+            val chip = TextView(context).apply {
+                text = label
+                background = bg
+                setPadding(context.dp(11), context.dp(4), context.dp(11), context.dp(4))
+                styleText(sizeSp = 10f, color = Colors.TextPrimary, bold = true, letterSpacingEm = 0.03f)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    activeFypLabel = label
+                    refreshFypChipStyles()
+                    Motion.popValue(this)
+                    loadFypFeed(query)
+                }
+            }
+            Motion.attachPressFeedback(chip, 0.92f)
+            fypChipViews[label] = chip to bg
+            fypChipsRow.addView(chip, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                if (idx > 0) marginStart = context.dp(6)
+            })
+        }
+        fypChipsScroll.addView(fypChipsRow)
+        leftPane.addView(fypChipsScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
         val scroll = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
         }
         listContainer = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(0, context.dp(4), 0, context.dp(6))
+            setPadding(0, context.dp(2), 0, context.dp(6))
         }
         emptyStateText = TextView(context).apply {
             gravity = Gravity.CENTER
@@ -219,7 +286,7 @@ class MusicScreenView(
         }
         scroll.addView(listContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         leftPane.addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        mainSplit.addView(leftPane, LayoutParams(0, LayoutParams.MATCH_PARENT, 1.35f))
+        mainSplit.addView(leftPane, LayoutParams(0, LayoutParams.MATCH_PARENT, 1.38f))
 
         // Vertical divider
         mainSplit.addView(View(context).apply { setBackgroundColor(Colors.RowDivider) }, LayoutParams(context.dp(1), LayoutParams.MATCH_PARENT))
@@ -232,7 +299,7 @@ class MusicScreenView(
         }
         artBg.apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = context.dpF(6f)
+            cornerRadius = context.dpF(8f)
             setColor(Color.parseColor("#33000000"))
             setStroke(context.dp(1), Colors.PanelBorder)
         }
@@ -241,7 +308,7 @@ class MusicScreenView(
             scaleType = ImageView.ScaleType.CENTER_CROP
             clipToOutline = true
         }
-        rightPane.addView(nowArtView, LayoutParams(context.dp(92), context.dp(92)))
+        rightPane.addView(nowArtView, LayoutParams(context.dp(88), context.dp(88)))
 
         nowTitleView = TextView(context).apply {
             gravity = Gravity.CENTER
@@ -304,35 +371,48 @@ class MusicScreenView(
         timeRow.addView(timeDurView, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.END))
         rightPane.addView(timeRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        // Controls row: Prev | Play/Pause | Next
+        // Controls row: pure Canvas vector buttons (zero emojis!)
         val ctrlRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
         }
-        btnPrev = buildControlButton("⏮", false) {
+        btnPrev = buildVectorControlButton(MediaGlyph.PREV, false) {
             if (MusicService.queue.isNotEmpty()) {
                 MusicService.send(context, "prev", 0)
                 onMusicStateChanged()
             }
         }
-        btnPlayPause = buildControlButton("▶", true) {
-            if (MusicService.queue.isNotEmpty()) {
-                MusicService.send(context, "toggle", 0)
-                onMusicStateChanged()
+        playPauseIcon = MediaVectorIconView(context, MediaGlyph.PLAY, Colors.TextPrimary)
+        btnPlayPause = FrameLayout(context).apply {
+            background = playBtnBg.apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = context.dpF(8f)
+                setColor(Colors.AccentTabUnderline)
             }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (MusicService.queue.isNotEmpty()) {
+                    MusicService.send(context, "toggle", 0)
+                    onMusicStateChanged()
+                }
+            }
+            addView(playPauseIcon, FrameLayout.LayoutParams(context.dp(17), context.dp(17), Gravity.CENTER))
         }
-        btnNext = buildControlButton("⏭", false) {
+        Motion.attachPressFeedback(btnPlayPause, 0.90f)
+
+        btnNext = buildVectorControlButton(MediaGlyph.NEXT, false) {
             if (MusicService.queue.isNotEmpty()) {
                 MusicService.send(context, "next", 0)
                 onMusicStateChanged()
             }
         }
-        ctrlRow.addView(btnPrev, LayoutParams(context.dp(36), context.dp(32)))
-        ctrlRow.addView(btnPlayPause, LayoutParams(context.dp(46), context.dp(34)).apply {
+        ctrlRow.addView(btnPrev, LayoutParams(context.dp(38), context.dp(34)))
+        ctrlRow.addView(btnPlayPause, LayoutParams(context.dp(48), context.dp(36)).apply {
             marginStart = context.dp(10)
             marginEnd = context.dp(10)
         })
-        ctrlRow.addView(btnNext, LayoutParams(context.dp(36), context.dp(32)))
+        ctrlRow.addView(btnNext, LayoutParams(context.dp(38), context.dp(34)))
         rightPane.addView(ctrlRow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = context.dp(6)
         })
@@ -340,23 +420,27 @@ class MusicScreenView(
         // Repeat One chip
         chipBg.apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = context.dpF(4f)
+            cornerRadius = context.dpF(6f)
             setColor(Color.TRANSPARENT)
             setStroke(context.dp(1), Colors.PanelBorder)
         }
         btnRepeat = TextView(context).apply {
             background = chipBg
-            setPadding(context.dp(10), context.dp(4), context.dp(10), context.dp(4))
+            setPadding(context.dp(12), context.dp(4), context.dp(12), context.dp(4))
             styleText(sizeSp = 10f, color = Colors.TextSecondary, bold = true, letterSpacingEm = 0.04f)
             isClickable = true
             isFocusable = true
-            setOnClickListener { MusicService.toggleRepeatOne() }
+            setOnClickListener {
+                MusicService.toggleRepeatOne()
+                Motion.popValue(this)
+            }
         }
+        Motion.attachPressFeedback(btnRepeat, 0.92f)
         rightPane.addView(btnRepeat, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = context.dp(6)
         })
 
-        mainSplit.addView(rightPane, LayoutParams(0, LayoutParams.MATCH_PARENT, 0.9f))
+        mainSplit.addView(rightPane, LayoutParams(0, LayoutParams.MATCH_PARENT, 0.88f))
         addView(mainSplit, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
             bottomMargin = context.dp(10)
         })
@@ -376,7 +460,9 @@ class MusicScreenView(
             MusicService.send(context, "stop", 0)
             onMusicStateChanged()
         }
+        Motion.attachPressFeedback(stopHint, 0.92f)
         backHint = ControllerHintView(context, ControllerGlyph.CIRCLE, "", onBack)
+        Motion.attachPressFeedback(backHint, 0.92f)
         hintsRow.addView(stopHint, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         hintsRow.addView(backHint, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = context.dp(14) })
         footer.addView(hintsRow, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
@@ -405,8 +491,10 @@ class MusicScreenView(
                 if (tab == MusicPaneTab.LYRICS) loadLyricsIfNeeded()
                 refreshTabStyles()
                 renderActivePane()
+                Motion.popValue(this)
             }
         }
+        Motion.attachPressFeedback(col, 0.92f)
         val label = TextView(context).apply {
             setPadding(0, context.dp(4), 0, context.dp(5))
             styleText(sizeSp = 11f, color = Colors.TextSecondary, bold = true, letterSpacingEm = 0.06f)
@@ -418,32 +506,26 @@ class MusicScreenView(
         col.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         col.addView(underline, LayoutParams(context.dp(48), context.dpF(2f).toInt().coerceAtLeast(2)))
         container.addView(col, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            if (tab != MusicPaneTab.RESULTS) marginStart = context.dp(14)
+            if (tab != MusicPaneTab.HOME) marginStart = context.dp(14)
         })
         return label
     }
 
-    private fun buildControlButton(symbol: String, primary: Boolean, onClick: () -> Unit): TextView = TextView(context).apply {
-        text = symbol
-        gravity = Gravity.CENTER
-        background = if (primary) {
-            playBtnBg.apply {
+    private fun buildVectorControlButton(glyph: MediaGlyph, primary: Boolean, onClick: () -> Unit): FrameLayout {
+        val btn = FrameLayout(context).apply {
+            background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = context.dpF(6f)
-                setColor(Colors.AccentTabUnderline)
+                cornerRadius = context.dpF(8f)
+                setColor(if (primary) Colors.AccentTabUnderline else Color.TRANSPARENT)
+                if (!primary) setStroke(context.dp(1), Colors.PanelBorder)
             }
-        } else {
-            GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = context.dpF(6f)
-                setColor(Color.TRANSPARENT)
-                setStroke(context.dp(1), Colors.PanelBorder)
-            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            addView(MediaVectorIconView(context, glyph, Colors.TextPrimary), FrameLayout.LayoutParams(context.dp(15), context.dp(15), Gravity.CENTER))
         }
-        styleText(sizeSp = 14f, color = Colors.TextPrimary, bold = true)
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { onClick() }
+        Motion.attachPressFeedback(btn, 0.90f)
+        return btn
     }
 
     fun bind(strings: AppStrings) {
@@ -451,6 +533,7 @@ class MusicScreenView(
         titleView.text = strings.musicTitle
         searchInput.hint = strings.musicSearchHint
         searchBtn.text = strings.musicSearchAction
+        tabHome.text = strings.musicHomeTab
         tabResults.text = strings.musicResultsTab
         tabQueue.text = strings.musicQueueTab
         tabLyrics.text = strings.musicLyricsTab
@@ -466,12 +549,16 @@ class MusicScreenView(
         searchBtnBg.setColor(Colors.AccentTabUnderline)
         playBtnBg.setColor(Colors.AccentTabUnderline)
         refreshTabStyles()
+        refreshFypChipStyles()
         syncNowPlayingUi()
         renderActivePane()
     }
 
     fun onScreenShown() {
         OnlineMusic.warmVisitorData()
+        if (homeTracks.isEmpty() && !isLoadingHome) {
+            loadFypFeed(fypArtists.first().second)
+        }
         syncNowPlayingUi()
         renderActivePane()
         restartProgressLoop()
@@ -490,6 +577,7 @@ class MusicScreenView(
 
     private fun refreshTabStyles() {
         val map = mapOf(
+            MusicPaneTab.HOME to tabHome,
             MusicPaneTab.RESULTS to tabResults,
             MusicPaneTab.QUEUE to tabQueue,
             MusicPaneTab.LYRICS to tabLyrics,
@@ -499,12 +587,39 @@ class MusicScreenView(
             view.setTextColor(if (selected) Colors.TextPrimary else Colors.withAlpha(Colors.TextSecondary, 0.78f))
             tabUnderlines[tab]?.setBackgroundColor(if (selected) Colors.AccentTabUnderline else Color.TRANSPARENT)
         }
+        fypChipsScroll.visibility = if (activeTab == MusicPaneTab.HOME) View.VISIBLE else View.GONE
+    }
+
+    private fun refreshFypChipStyles() {
+        fypChipViews.forEach { (label, pair) ->
+            val (tv, bg) = pair
+            val active = label == activeFypLabel
+            bg.setColor(if (active) Colors.AccentTabUnderline else Color.parseColor("#24FFFFFF"))
+            bg.setStroke(context.dp(1), if (active) Colors.AccentCyanEdge else Colors.PanelBorder)
+            tv.setTextColor(if (active) Colors.TextPrimary else Colors.TextSecondary)
+        }
+    }
+
+    private fun loadFypFeed(query: String) {
+        isLoadingHome = true
+        if (activeTab == MusicPaneTab.HOME) renderActivePane()
+        Thread {
+            val found = try {
+                OnlineMusic.search(query)
+            } catch (_: Exception) {
+                emptyList()
+            }
+            handler.post {
+                isLoadingHome = false
+                homeTracks = found
+                if (activeTab == MusicPaneTab.HOME) renderActivePane()
+            }
+        }.start()
     }
 
     private fun performSearch() {
         val q = searchInput.text.toString().trim()
         if (q.isEmpty() || isSearching) return
-        // Hide soft keyboard cleanly
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(searchInput.windowToken, 0)
 
@@ -554,6 +669,27 @@ class MusicScreenView(
         val s = currentStrings ?: return
 
         when (activeTab) {
+            MusicPaneTab.HOME -> {
+                if (isLoadingHome) {
+                    emptyStateText.text = s.musicLoading
+                    listContainer.addView(emptyStateText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                    return
+                }
+                if (homeTracks.isEmpty()) {
+                    emptyStateText.text = s.musicEmptyResults
+                    listContainer.addView(emptyStateText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                    return
+                }
+                homeTracks.forEachIndexed { idx, tr ->
+                    listContainer.addView(buildTrackRow(tr, isCurrent = tr.id == MusicService.currentId && !tr.id.isNullOrEmpty()) {
+                        MusicService.queue.clear()
+                        MusicService.queue.addAll(homeTracks)
+                        MusicService.send(context, "play", idx)
+                        onMusicStateChanged()
+                    }, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(50)))
+                }
+            }
+
             MusicPaneTab.RESULTS -> {
                 if (isSearching) {
                     emptyStateText.text = s.musicLoading
@@ -615,6 +751,7 @@ class MusicScreenView(
             setFocusedHighlight(isCurrent, animate = false)
             setOnClickListener { onClick() }
         }
+        Motion.attachPressFeedback(row, 0.97f)
         val inner = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -688,12 +825,12 @@ class MusicScreenView(
             seekBar.progress = 0
             timeCurView.text = "00:00"
             timeDurView.text = "00:00"
-            btnPlayPause.text = "▶"
+            playPauseIcon.setGlyph(MediaGlyph.PLAY)
             statusTextView.text = "${MusicService.queue.size} ${s.musicQueueTab}"
         } else {
             nowTitleView.text = tr.title ?: "-"
             nowArtistView.text = tr.artist ?: ""
-            btnPlayPause.text = if (MusicService.isPlaying) "⏸" else "▶"
+            playPauseIcon.setGlyph(if (MusicService.isPlaying) MediaGlyph.PAUSE else MediaGlyph.PLAY)
             val pos = MusicService.currentPosMs()
             val dur = MusicService.currentDurMs().coerceAtLeast(tr.durationMs.toInt())
             if (!isUserSeeking) {
@@ -722,7 +859,7 @@ class MusicScreenView(
             statusTextView.text = when {
                 MusicService.isLoading -> s.musicLoading.uppercase(Locale.US)
                 MusicService.lastError.isNotEmpty() -> MusicService.lastError
-                else -> "${MusicService.currentIndex + 1}/${MusicService.queue.size} • ${tr.title ?: ""}"
+                else -> "${MusicService.currentIndex + 1}/${MusicService.queue.size} | ${tr.title ?: ""}"
             }
         }
 

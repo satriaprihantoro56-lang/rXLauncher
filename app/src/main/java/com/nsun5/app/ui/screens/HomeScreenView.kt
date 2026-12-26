@@ -15,6 +15,7 @@ import com.nsun5.app.ui.components.FocusHighlightView
 import com.nsun5.app.ui.components.SocialGlyph
 import com.nsun5.app.ui.components.SocialIconView
 import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.Motion
 import com.nsun5.app.ui.theme.dp
 import com.nsun5.app.ui.theme.styleText
 
@@ -64,6 +65,7 @@ class HomeScreenView(
         }
         SocialGlyph.entries.forEachIndexed { index, glyph ->
             val icon = SocialIconView(context, glyph) { onSocialClick(glyph) }
+            Motion.attachPressFeedback(icon, 0.86f)
             socialsRow.addView(
                 icon,
                 LinearLayout.LayoutParams(context.dp(34), context.dp(34)).apply {
@@ -97,6 +99,7 @@ class HomeScreenView(
                     }
                 }
             }
+            Motion.attachPressFeedback(row, 0.96f)
             val label = TextView(context).apply {
                 setPadding(context.dp(20), 0, context.dp(16), 0)
                 gravity = Gravity.CENTER_VERTICAL
@@ -143,10 +146,16 @@ class HomeScreenView(
             },
         )
 
-        navHint = ControllerHintView(context, ControllerGlyph.DPAD, "")
+        navHint = ControllerHintView(context, ControllerGlyph.DPAD, "") {
+            val items = HomeMenuItem.entries
+            val next = items[(items.indexOf(currentFocused) + 1) % items.size]
+            onFocusItem(next)
+        }
+        Motion.attachPressFeedback(navHint, 0.92f)
         selectHint = ControllerHintView(context, ControllerGlyph.CROSS, "") {
             onActivateItem(currentFocused)
         }
+        Motion.attachPressFeedback(selectHint, 0.92f)
         bottomBar.addView(
             navHint,
             LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
@@ -166,7 +175,6 @@ class HomeScreenView(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // Match ~72% width for the menu highlight bar across all landscape screen widths
         val targetMenuWidth = (w * 0.72f).toInt().coerceAtLeast(context.dp(280))
         val menuList = getChildAt(1) ?: return
         val lp = menuList.layoutParams
@@ -181,6 +189,7 @@ class HomeScreenView(
     }
 
     fun bind(strings: AppStrings, focusedItem: HomeMenuItem, animate: Boolean = true) {
+        val changed = focusedItem != currentFocused
         currentStrings = strings
         currentFocused = focusedItem
 
@@ -205,6 +214,10 @@ class HomeScreenView(
             HomeMenuItem.PLAY -> strings.descPlay
             HomeMenuItem.MANAGER -> strings.descManager
             HomeMenuItem.SETTINGS -> strings.descSettings
+        }
+        if (animate && changed) {
+            descriptionText.alpha = 0f
+            descriptionText.animate().alpha(1f).setDuration(180L).setInterpolator(Motion.FluidEaseOut).start()
         }
         navHint.setLabel(strings.hintNavigate)
         selectHint.setLabel(strings.hintSelect)

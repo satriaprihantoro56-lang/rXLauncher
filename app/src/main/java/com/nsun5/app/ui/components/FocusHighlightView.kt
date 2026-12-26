@@ -7,14 +7,14 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.Motion
 import com.nsun5.app.ui.theme.dpF
 
 /**
  * Container rendering the glowing themed horizontal focus highlight bar
- * (cyan-blue in BLUE theme, golden-orange in ORANGE PS2 theme).
+ * with silky 120fps slide-and-fade interpolation like a PS5 console menu.
  */
 class FocusHighlightView(
     context: Context,
@@ -40,14 +40,21 @@ class FocusHighlightView(
         animator?.cancel()
         if (!animate) {
             highlightAlpha = target
+            translationX = 0f
             invalidate()
             return
         }
+        val startOffset = if (focused) -context.dpF(8f) else translationX
         animator = ValueAnimator.ofFloat(highlightAlpha, target).apply {
-            duration = 150L
-            interpolator = DecelerateInterpolator()
+            duration = Motion.DURATION_FOCUS
+            interpolator = Motion.FluidEaseOut
             addUpdateListener {
                 highlightAlpha = it.animatedValue as Float
+                if (focused) {
+                    translationX = startOffset * (1f - highlightAlpha)
+                } else {
+                    translationX = 0f
+                }
                 invalidate()
             }
             start()

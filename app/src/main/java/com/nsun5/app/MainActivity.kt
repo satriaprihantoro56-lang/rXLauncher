@@ -18,6 +18,7 @@ import com.nsun5.app.data.PreferencesStore
 import com.nsun5.app.localization.AppLanguage
 import com.nsun5.app.localization.strings
 import com.nsun5.app.music.MusicService
+import com.nsun5.app.ui.components.DynamicIslandView
 import com.nsun5.app.ui.components.LauncherBackgroundView
 import com.nsun5.app.ui.components.NoticeBannerView
 import com.nsun5.app.ui.components.SocialGlyph
@@ -30,7 +31,9 @@ import com.nsun5.app.ui.screens.SettingsScreenView
 import com.nsun5.app.ui.screens.SettingsTab
 import com.nsun5.app.ui.theme.AppTheme
 import com.nsun5.app.ui.theme.Colors
+import com.nsun5.app.ui.theme.Motion
 import com.nsun5.app.ui.theme.dp
+import com.nsun5.app.ui.theme.dpF
 
 enum class LauncherDestination {
     HOME,
@@ -46,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var managerView: ManagerScreenView
     private lateinit var settingsView: SettingsScreenView
     private lateinit var musicView: MusicScreenView
+    private lateinit var dynamicIsland: DynamicIslandView
     private lateinit var noticeBanner: NoticeBannerView
 
     private var ambientPlayer: MediaPlayer? = null
@@ -55,11 +59,13 @@ class MainActivity : Activity() {
     private var currentTheme: AppTheme = AppTheme.BLUE
     private var destination: LauncherDestination = LauncherDestination.HOME
     private var focusedHomeItem: HomeMenuItem = HomeMenuItem.PLAY
-    private var activeSettingsTab: SettingsTab = SettingsTab.DISPLAY
+    private var activeSettingsTab: SettingsTab = SettingsTab.ADVANCED
     private var focusedAdvancedRow: AdvancedRow = AdvancedRow.LANGUAGE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableHighRefreshRate()
+
         preferencesStore = PreferencesStore(applicationContext)
         currentLanguage = preferencesStore.loadLanguage()
         currentTheme = preferencesStore.loadTheme()
@@ -69,10 +75,7 @@ class MainActivity : Activity() {
         val root = FrameLayout(this)
 
         backgroundView = LauncherBackgroundView(this)
-        root.addView(backgroundView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT,
-        ))
+        root.addView(backgroundView, fullMatch())
 
         homeView = HomeScreenView(
             context = this,
@@ -103,20 +106,48 @@ class MainActivity : Activity() {
             onLanguageChange = { switchLanguage(it) },
             onThemeChange = { switchTheme(it) },
             onAmbientToggle = { toggleAmbientSound() },
+            onResetDefaults = { resetSettingsToDefault() },
             onBack = { navigateTo(LauncherDestination.HOME) },
-            onPlaceholderAction = { noticeBanner.show(currentLanguage.strings().noticeUiOnlyFeature) },
         )
 
         musicView = MusicScreenView(
             context = this,
             onBack = { navigateTo(LauncherDestination.HOME) },
-            onMusicStateChanged = { syncAmbientWithMusic() },
+            onMusicStateChanged = {
+                syncAmbientWithMusic()
+                dynamicIsland.syncState()
+            },
         )
 
         root.addView(homeView, fullMatch())
         root.addView(managerView, fullMatch())
         root.addView(settingsView, fullMatch())
         root.addView(musicView, fullMatch())
+
+        // In-app Dynamic Island (zero overlay permission needed!)
+        dynamicIsland = DynamicIslandView(
+            context = this,
+            onOpenMusic = { navigateTo(LauncherDestination.MUSIC) },
+            onMusicAction = {
+                syncAmbientWithMusic()
+                dynamicIsland.syncState()
+            },
+        )
+        root.addView(
+            dynamicIsland,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            ).apply {
+                topMargin = dp(12)
+            },
+        )
+
+        MusicService.onIslandUpdate = Runnable {
+            dynamicIsland.syncState()
+            syncAmbientWithMusic()
+        }
 
         noticeBanner = NoticeBannerView(this)
         root.addView(
@@ -135,12 +166,34 @@ class MainActivity : Activity() {
 
         bindAll(animate = false)
         navigateTo(LauncherDestination.HOME, animate = false)
+        dynamicIsland.syncState()
         initAmbientPlayer()
+    }
+
+    private fun enableHighRefreshRate() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val modes = display?.supportedModes ?: return
+                val current = display?.mode
+                val best = modes
+                    .filter { current == null || (it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight) }
+                    .maxByOrNull { it.refreshRate }
+                    ?: modes.maxByOrNull { it.refreshRate }
+                if (best != null) {
+                    val attrs = window.attributes
+                    attrs.preferredDisplayModeId = best.modeId
+                    window.attributes = attrs
+                }
+            }
+        } catch (_: Exception) {
+            // Gracefully ignore on devices that don't expose display modes
+        }
     }
 
     override fun onResume() {
         super.onResume()
         backgroundView.startMotion()
+        dynamicIsland.syncState()
         syncAmbientWithMusic()
     }
 
@@ -357,7 +410,6 @@ class MainActivity : Activity() {
                 }
             }
         } catch (_: Exception) {
-            // Ignore transient media errors
         }
     }
 
@@ -369,7 +421,6 @@ class MainActivity : Activity() {
                 }
             }
         } catch (_: Exception) {
-            // Ignore transient media errors
         }
     }
 
@@ -377,7 +428,6 @@ class MainActivity : Activity() {
         try {
             ambientPlayer?.release()
         } catch (_: Exception) {
-            // Ignore release errors
         }
         ambientPlayer = null
     }
@@ -391,6 +441,25 @@ class MainActivity : Activity() {
             if (ambientMuted) currentLanguage.strings().noticeAmbientOff
             else currentLanguage.strings().noticeAmbientOn,
         )
+    }
+
+    private fun resetSettingsToDefault() {
+        currentLanguage = AppLanguage.INDONESIAN
+        currentTheme = AppTheme.BLUE
+        ambientMuted = false
+        preferencesStore.saveLanguage(currentLanguage)
+        preferencesStore.saveTheme(currentTheme)
+        preferencesStore.saveAmbientMuted(false)
+        Colors.applyTheme(currentTheme)
+        backgroundView.refreshTheme()
+        homeView.refreshTheme()
+        musicView.refreshTheme()
+        dynamicIsland.refreshTheme()
+        noticeBanner.refreshTheme()
+        applyLauncherIcon(currentTheme)
+        bindAll(animate = false)
+        syncAmbientWithMusic()
+        noticeBanner.show(currentLanguage.strings().noticeSettingsReset)
     }
 
     private fun activateHomeItem(item: HomeMenuItem) {
@@ -418,6 +487,7 @@ class MainActivity : Activity() {
             backgroundView.refreshTheme()
             homeView.refreshTheme()
             musicView.refreshTheme()
+            dynamicIsland.refreshTheme()
             noticeBanner.refreshTheme()
             bindAll(animate = false)
             applyLauncherIcon(theme)
@@ -476,36 +546,64 @@ class MainActivity : Activity() {
     }
 
     private fun navigateTo(target: LauncherDestination, animate: Boolean = true) {
+        val goingForward = target != LauncherDestination.HOME && destination == LauncherDestination.HOME
         destination = target
         backgroundView.setDimmed(target != LauncherDestination.HOME, animate = animate)
 
-        setScreenVisibility(homeView, target == LauncherDestination.HOME, animate)
-        setScreenVisibility(managerView, target == LauncherDestination.MANAGER, animate)
-        setScreenVisibility(settingsView, target == LauncherDestination.SETTINGS, animate)
-        setScreenVisibility(musicView, target == LauncherDestination.MUSIC, animate)
+        setScreenVisibility(homeView, target == LauncherDestination.HOME, animate, goingForward)
+        setScreenVisibility(managerView, target == LauncherDestination.MANAGER, animate, goingForward)
+        setScreenVisibility(settingsView, target == LauncherDestination.SETTINGS, animate, goingForward)
+        setScreenVisibility(musicView, target == LauncherDestination.MUSIC, animate, goingForward)
 
         if (target == LauncherDestination.MUSIC) {
             musicView.onScreenShown()
         } else {
             musicView.onScreenHidden()
         }
+        dynamicIsland.syncState()
     }
 
-    private fun setScreenVisibility(view: View, visible: Boolean, animate: Boolean) {
+    private fun setScreenVisibility(view: View, visible: Boolean, animate: Boolean, goingForward: Boolean) {
         view.animate().cancel()
         if (!animate) {
             view.alpha = if (visible) 1f else 0f
+            view.scaleX = 1f
+            view.scaleY = 1f
+            view.translationX = 0f
+            view.translationY = 0f
             view.visibility = if (visible) View.VISIBLE else View.GONE
             return
         }
+        val slide = dpF(28f)
         if (visible) {
             view.alpha = 0f
+            view.scaleX = 0.965f
+            view.scaleY = 0.965f
+            view.translationX = if (goingForward) slide else -slide
+            view.translationY = 0f
             view.visibility = View.VISIBLE
-            view.animate().alpha(1f).setDuration(180L).start()
+            view.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationX(0f)
+                .setDuration(Motion.DURATION_SCREEN_IN)
+                .setInterpolator(Motion.FluidEaseOut)
+                .withLayer()
+                .start()
         } else if (view.visibility == View.VISIBLE) {
-            view.animate().alpha(0f).setDuration(140L).withEndAction {
-                if (view.alpha == 0f) view.visibility = View.GONE
-            }.start()
+            view.animate()
+                .alpha(0f)
+                .scaleX(0.975f)
+                .scaleY(0.975f)
+                .translationX(if (goingForward) -slide * 0.65f else slide * 0.65f)
+                .setDuration(Motion.DURATION_SCREEN_OUT)
+                .setInterpolator(Motion.FluidEaseInOut)
+                .withLayer()
+                .withEndAction {
+                    if (view.alpha == 0f) view.visibility = View.GONE
+                }
+                .start()
         }
     }
 
