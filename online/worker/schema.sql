@@ -1,5 +1,5 @@
--- Hidden Leaf Online (worker.js): run once in the D1 database
--- (wrangler d1 execute hiddenleaf-online --remote --file schema.sql, or paste it in the database's Console).
+-- NSUN5 Online (worker.js): run once in the D1 database
+-- (wrangler d1 execute nsun5-online --remote --file schema.sql, or paste it in the database's Console).
 CREATE TABLE IF NOT EXISTS hl_rooms (
     code TEXT PRIMARY KEY,
     v INTEGER NOT NULL,

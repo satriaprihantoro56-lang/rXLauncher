@@ -5,7 +5,7 @@ index 0000000..d8e2f8c
 +++ b/ps2xIOP/src/emulator/core/iop_blocks.h
 @@ -0,0 +1,546 @@
 +#pragma once
-+// Hidden Leaf: the IOP's block cache. The IOP interpreter decodes and checks every instruction on its own
++// NSUN5: the IOP's block cache. The IOP interpreter decodes and checks every instruction on its own
 +// (IopEmulator::Impl::step: the interrupt test, the import test, the fetch, the decode, the load delay, the DMA start);
 +// on the devices the sound modules (CRI's ADX driver, modhsyn, libsd) took ~25% of the EE thread through it. Here a run
 +// of plain instructions (ALU, RAM loads and stores, one branch with its delay slot) is decoded once and run with the
@@ -595,7 +595,7 @@ index 0e3e88a..fb7ec70 100644
  
          [[nodiscard]] static uint32_t physicalAddress(uint32_t address) noexcept { return address & 0x1FFFFFFFu; }
  
-+        // Hidden Leaf: the IOP block cache (iop_blocks.h) watches the 1 KB pages its blocks were decoded from; a write
++        // NSUN5: the IOP block cache (iop_blocks.h) watches the 1 KB pages its blocks were decoded from; a write
 +        // to a watched page moves the page's generation on, and the blocks of the old generation are decoded again.
 +        static constexpr uint32_t kCodePageShift = 10u;
 +        static constexpr uint32_t kCodePages = RamSize >> kCodePageShift;
@@ -777,7 +777,7 @@ index f51377f..55d2dbc 100644
 +            if (g_iopStepLog)
 +                std::fprintf(stderr, "[iop-step] pc %x i %llu c %llu pl %d bp %d\n", cpu.pc, static_cast<unsigned long long>(totalInstructions),
 +                             static_cast<unsigned long long>(totalCycles), cpu.pendingLoad, cpu.branchPending);
-+            // Hidden Leaf: the block cache (core/iop_blocks.h): a run of plain instructions at once, with the same result
++            // NSUN5: the block cache (core/iop_blocks.h): a run of plain instructions at once, with the same result
 +            // One block after another while nothing the interpreter tests between two instructions can change: inside
 +            // the blocks no interrupt is raised or enabled, no DMA starts, nothing stops or yields; the stop is the PC
 +            // leaving RAM or reaching a sentinel, a branch left pending, or an event due (runBlockAt's limit).
@@ -808,7 +808,7 @@ index f51377f..55d2dbc 100644
                  }
              }
  
-+            // Hidden Leaf: HL_IOP_PROF=1 counts the instructions per address and prints the hottest every 2^28
++            // NSUN5: HL_IOP_PROF=1 counts the instructions per address and prints the hottest every 2^28
 +            static uint32_t *const s_iopHist = std::getenv("HL_IOP_PROF") ? static_cast<uint32_t *>(std::calloc(kRamSize / 4u, 4u)) : nullptr;
 +            if (s_iopHist)
 +            {
@@ -874,7 +874,7 @@ index f51377f..55d2dbc 100644
          m_impl->eeCycleCarry = total % 8u;
          if (iopCycles)
              m_impl->runCycles(iopCycles);
-+        // Hidden Leaf: HL_IOP_HASH=N prints the IOP's RAM, registers and clock every N calls (the block cache's test)
++        // NSUN5: HL_IOP_HASH=N prints the IOP's RAM, registers and clock every N calls (the block cache's test)
 +        static const uint64_t s_hashEvery = []
 +        {
 +            const char *v = std::getenv("HL_IOP_HASH");

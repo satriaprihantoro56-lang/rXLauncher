@@ -16,7 +16,7 @@ index 9f8f59f..1df7402 100644
          const uint32_t size = getRegU32(ctx, 6);  // $a2
 -        const uint32_t guestAddr = runtime ? runtime->guestCalloc(count, size) : 0u;
 +        uint32_t guestAddr = runtime ? runtime->guestCalloc(count, size) : 0u;
-+        // Hidden Leaf: UN5 takes the whole heap for its own allocator at boot. On the PS2 libc still has room for its
++        // NSUN5: UN5 takes the whole heap for its own allocator at boot. On the PS2 libc still has room for its
 +        // small blocks: _strtod_r's bigints (_Balloc, never handed back, reused through a free list). Without them
 +        // _lshift spins on a null block, the first time the fight parses a number out of an object name.
 +        const uint64_t total = static_cast<uint64_t>(count) * size;

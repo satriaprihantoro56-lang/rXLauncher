@@ -14,10 +14,9 @@ namespace hl::assets
         uint32_t index = 0;
         uint32_t offset = 0;
         uint32_t size = 0;
-        std::string name; // empty if archive has no filename table
+        std::string name;
     };
 
-    // Standalone CRI AFS archive reader backed by DiscReader (reads straight from ISO).
     class AfsReader
     {
     public:
@@ -34,4 +33,4 @@ namespace hl::assets
         std::vector<AfsEntry> m_entries;
         uint64_t m_archiveSize = 0;
     };
-} // namespace hl::assets
+}

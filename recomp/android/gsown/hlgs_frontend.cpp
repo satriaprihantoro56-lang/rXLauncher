@@ -26,12 +26,10 @@ namespace hlgs
             }
             return 1;
         }
-        constexpr size_t kMaxPending = 1u << 16; // vértices; passando disso o lote sai (mesmo estado, só partido)
-    } // namespace
+        constexpr size_t kMaxPending = 1u << 16;
+    }
 
     Frontend::Frontend(Backend &backend) : m_be(backend) {}
-
-    // ---------------------------------------------------------------- GIF
 
     void Frontend::path(uint8_t p, const uint8_t *d, uint32_t n)
     {
@@ -51,7 +49,7 @@ namespace hlgs
         while (n >= 16)
         {
             if (s.inTag && s.flg >= 2)
-            { // IMAGE em bloco: sem passar qword a qword
+            {
                 const uint64_t take = std::min<uint64_t>(n / 16u, s.imageQw);
                 imageData(d, take * 16u);
                 d += take * 16u;
@@ -87,7 +85,7 @@ namespace hlgs
                 s.nreg = 16;
             s.regs = hi;
             s.regIdx = 0;
-            if (((lo >> 46) & 1u) && s.flg == 0) // PRE só vale em PACKED
+            if (((lo >> 46) & 1u) && s.flg == 0)
                 writePrim((lo >> 47) & 0x7FFu);
             if (!s.nloop)
                 return;
@@ -110,7 +108,7 @@ namespace hlgs
             break;
         case 1:
             for (int k = 0; k < 2 && s.dwordsLeft; ++k)
-            { // se o total de dwords é ímpar, o último dword do qword é preenchimento e fica de fora
+            {
                 const unsigned d = static_cast<unsigned>((s.regs >> (4u * s.regIdx)) & 0xFu);
                 if (d <= reg::FOG || d == reg::XYZF3 || d == reg::XYZ3)
                     writeReg(static_cast<uint8_t>(d), k ? hi : lo);
@@ -136,7 +134,7 @@ namespace hlgs
         case 0: writePrim(lo & 0x7FFu); break;
         case 1:
             m_cur.r = lo & 0xFFu; m_cur.g = (lo >> 32) & 0xFFu; m_cur.b = hi & 0xFFu; m_cur.a = (hi >> 32) & 0xFFu;
-            break; // o Q fica o último do ST
+            break;
         case 2:
             m_cur.s = asFloat(static_cast<uint32_t>(lo)); m_cur.t = asFloat(static_cast<uint32_t>(lo >> 32));
             m_cur.q = asFloat(static_cast<uint32_t>(hi));
@@ -155,10 +153,10 @@ namespace hlgs
             kickXYZ(v, false, d == 5 && !((hi >> 47) & 1u), d == 5);
             break;
         }
-        case 6: case 7: case 8: case 9: stateReg(static_cast<uint8_t>(d), lo); break; // TEX0_1/2, CLAMP_1/2
+        case 6: case 7: case 8: case 9: stateReg(static_cast<uint8_t>(d), lo); break;
         case 10: m_cur.fog = (hi >> 36) & 0xFFu; break;
-        case 14: writeReg(static_cast<uint8_t>(hi & 0xFFu), lo); break; // A+D
-        default: break; // 11, 15: NOP
+        case 14: writeReg(static_cast<uint8_t>(hi & 0xFFu), lo); break;
+        default: break;
         }
     }
 
@@ -226,7 +224,7 @@ namespace hlgs
         case reg::DTHE: slot = &m_env.dthe; break;
         case reg::COLCLAMP: slot = &m_env.colclamp; break;
         case reg::PABE: slot = &m_env.pabe; break;
-        case reg::TEX2_1: case reg::TEX2_2: return; // só carrega CLUT; o backend lê do TEX0 depois
+        case reg::TEX2_1: case reg::TEX2_2: return;
         case reg::BITBLTBUF: m_bitbltbuf = v; return;
         case reg::TRXPOS: m_trxpos = v; return;
         case reg::TRXREG: m_trxreg = v; return;
@@ -239,14 +237,12 @@ namespace hlgs
             return;
         }
         if (*slot == v)
-            return; // mesmo valor: não parte o lote
+            return;
         flushBatch();
         *slot = v;
         if (addr == reg::PRMODECONT || addr == reg::PRMODE)
             updateAttr();
     }
-
-    // ---------------------------------------------------------------- primitivas
 
     void Frontend::updateAttr()
     {
@@ -259,7 +255,7 @@ namespace hlgs
         m_primReg = v;
         m_prim = static_cast<Prim>(v & 7u);
         m_queueN = 0;
-        m_cur.q = 1.0f; // (manual do GS: escrever PRIM zera o Q; ainda por conferir contra um dump real)
+        m_cur.q = 1.0f;
         updateAttr();
     }
 
@@ -358,8 +354,6 @@ namespace hlgs
         m_be.flush();
     }
 
-    // ---------------------------------------------------------------- transferências
-
     Transfer Frontend::makeTransfer(bool hostIsDest) const
     {
         Transfer t;
@@ -376,7 +370,7 @@ namespace hlgs
 
     void Frontend::trxdir(uint64_t v)
     {
-        flushBatch(); // os desenhos pendentes vêm antes de qualquer coisa que mexa na VRAM
+        flushBatch();
         endUpload();
         switch (v & 3u)
         {
@@ -417,7 +411,7 @@ namespace hlgs
             m_up.remaining -= take;
             m_stats.uploadBytes += take;
         }
-        m_stats.imageDropped += n - take; // preenchimento até o qword
+        m_stats.imageDropped += n - take;
         if (!m_up.remaining)
             endUpload();
     }
@@ -454,4 +448,4 @@ namespace hlgs
         m_priv.dispfb1 = rd(0x70); m_priv.display1 = rd(0x80); m_priv.dispfb2 = rd(0x90); m_priv.display2 = rd(0xA0);
         m_priv.bgcolor = rd(0xE0);
     }
-} // namespace hlgs
+}

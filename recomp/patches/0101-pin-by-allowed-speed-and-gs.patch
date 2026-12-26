@@ -9,7 +9,7 @@
                      {
                          cpu_set_t set;
                          CPU_ZERO(&set);
-@@ -153,13 +153,71 @@
+@@ -153,13 +153,77 @@
                              lowest = std::min(lowest, capacity[count]);
                              highest = std::max(highest, capacity[count]);
                          }
@@ -61,7 +61,7 @@
 +                        const char *pinIop = std::getenv("HL_PIN_IOP");
 +                        if (std::strcmp(comm, "GS\n") == 0 && !(pinGs ? pinGs[0] == '1' : nfast >= 3))
 +                            CPU_ZERO(&set);
-+                        if (std::strcmp(comm, "IopWorker\n") == 0 && (pinIop ? pinIop[0] == 'r' : nfast == 3))
++                        if (std::strcmp(comm, "IopWorker\n") == 0 && (pinIop ? pinIop[0] == 'r' : nfast >= 2))
 +                        {
 +                            cpu_set_t rest;
 +                            CPU_ZERO(&rest);
@@ -79,7 +79,13 @@
 +                            for (int i = 0, n = 0; i < count && n < 90; ++i)
 +                                if (CPU_ISSET(i, &set))
 +                                    n += std::snprintf(list + n, sizeof(list) - n, "%s%d", n ? "," : "", i);
-+                            std::fprintf(stderr, "[perf] pin %.*s to cpu %s: %d\n", static_cast<int>(std::strlen(comm)) - 1, comm, list, a);
++                            static char lastLog[4][128] = {};
++                            const int tidx = std::strcmp(comm, "GameThread\n") == 0 ? 0 : std::strcmp(comm, "VuWorker\n") == 0 ? 1 : std::strcmp(comm, "IopWorker\n") == 0 ? 2 : 3;
++                            if (std::strcmp(lastLog[tidx], list) != 0)
++                            {
++                                std::snprintf(lastLog[tidx], sizeof(lastLog[tidx]), "%s", list);
++                                std::fprintf(stderr, "[perf] pin %.*s to cpu %s: %d\n", static_cast<int>(std::strlen(comm)) - 1, comm, list, a);
++                            }
                          }
                      }
                      ++done;

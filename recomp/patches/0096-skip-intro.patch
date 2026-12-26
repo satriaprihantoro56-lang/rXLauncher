@@ -6,7 +6,7 @@
  #include <chrono>
 +#include <atomic>
 +
-+// Hidden Leaf: the movies begun since the game started, and whether one is playing now (HL_SKIP_INTRO, Pad.cpp)
++// NSUN5: the movies begun since the game started, and whether one is playing now (HL_SKIP_INTRO, Pad.cpp)
 +std::atomic<uint32_t> g_hlMoviesBegun{0u};
 +std::atomic<bool> g_hlMoviePlaying{false};
 +std::atomic<uint64_t> g_hlMoviePictureTick{0u}; // (the vsync of the last picture the game took)
@@ -52,7 +52,7 @@
  #include <deque>
  #include <filesystem>
 @@ -12,6 +14,9 @@
- // Hidden Leaf: the vsync fight N (from 1) began, or 0 while it has not; set by the game's host code (hl_game.cpp on
+ // NSUN5: the vsync fight N (from 1) began, or 0 while it has not; set by the game's host code (hl_game.cpp on
  // Android), for the "@N+vsyncs" steps of HL_PADROUTE.
  uint64_t (*g_hlFightStart)(uint32_t) = nullptr;
 +extern std::atomic<uint32_t> g_hlMoviesBegun;
@@ -65,7 +65,7 @@
              }
          }
  
-+        // Hidden Leaf: HL_SKIP_INTRO=1 (the launcher's "skip the opening"): from the boot to the end of the third movie (the
++        // NSUN5: HL_SKIP_INTRO=1 (the launcher's "skip the opening"): from the boot to the end of the third movie (the
 +        // logos, the anime clip and the opening), START is pressed for 4 vsyncs out of every 12, as a player would to
 +        // skip them. The game's own skip: nothing of its state is changed. HL_SKIP_INTRO=N skips the first N movies instead.
 +        void applySkipIntro(PadInputState &state, PS2Runtime *runtime)

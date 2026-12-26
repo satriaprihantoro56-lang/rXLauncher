@@ -38,4 +38,4 @@ namespace hl::vu1::golden
         }
         return r;
     }
-} // namespace hl::vu1::golden
+}

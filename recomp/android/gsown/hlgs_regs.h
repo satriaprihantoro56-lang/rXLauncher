@@ -1,5 +1,3 @@
-// hlgs: registradores do GS (endereços A+D), campos de bits e tamanho de pixel por PSM.
-// Valores conferidos com o manual do GS (EE User's Manual / GS User's Manual). Header só.
 #pragma once
 #include <cstdint>
 
@@ -29,17 +27,16 @@ namespace hlgs
         };
     }
 
-    // Bits por pixel de uma PSM (0 = PSM desconhecida).
     inline uint32_t psmBits(uint32_t psm)
     {
         switch (psm)
         {
-        case 0x00: case 0x30: return 32;                    // CT32, Z32
-        case 0x01: case 0x31: return 24;                    // CT24, Z24
-        case 0x02: case 0x0A: case 0x32: case 0x3A: return 16; // CT16, CT16S, Z16, Z16S
-        case 0x13: case 0x1B: return 8;                     // T8, T8H
-        case 0x14: case 0x24: case 0x2C: return 4;          // T4, T4HL, T4HH
+        case 0x00: case 0x30: return 32;
+        case 0x01: case 0x31: return 24;
+        case 0x02: case 0x0A: case 0x32: case 0x3A: return 16;
+        case 0x13: case 0x1B: return 8;
+        case 0x14: case 0x24: case 0x2C: return 4;
         default: return 0;
         }
     }
-} // namespace hlgs
+}

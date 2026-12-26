@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The on-screen controller and the launcher's Controls page (touch/, ui/screens/ControlsScreen.kt, ControlsGuide.kt) -->
 <resources>
     <string name="tc_subtitle">Controller di layar: fungsi tiap tombol, tampilannya, Pro Touch, dan makro</string>
     <string name="tc_scenes_text">Controller di layar memakai tata letak Fight di semua layar. Di bawah, fungsi tiap tombol.</string>
@@ -36,7 +35,7 @@
     <string name="tc_g_sp_down_t">Spesial 2 (↓ ↓ ○)</string>
     <string name="tc_g_sp_down">Sama, dengan ↓, ↓, ○.</string>
     <string name="tc_g_awaken_t">Kebangkitan (R3)</string>
-    <string name="tc_g_awaken">Tersembunyi secara bawaan: R3 belum terlihat melakukan apa pun dalam pertarungan UN5. Untuk mencobanya, tampilkan di editor tata letak.</string>
+    <string name="tc_g_awaken">Tersembunyi secara bawaan: R3 belum terlihat melakukan apa pun dalam pertarungan NSUN5. Untuk mencobanya, tampilkan di editor tata letak.</string>
     <string name="tc_g_start_t">START</string>
     <string name="tc_g_start">Menjeda pertarungan (menu jeda game).</string>
     <string name="tc_g_menu_t">Menu NSUN5</string>

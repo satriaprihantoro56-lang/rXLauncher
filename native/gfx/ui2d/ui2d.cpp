@@ -19,7 +19,6 @@ namespace hl::gfx::ui2d
         if (x0 == x1 || y0 == y1)
             return;
 
-        // Normalize corners so winding order is consistent regardless of PS2 flip direction.
         if (x0 > x1)
         {
             std::swap(x0, x1);
@@ -74,4 +73,4 @@ namespace hl::gfx::ui2d
                    static_cast<float>(v1_fp4) * (1.0f / 16.0f) * invH,
                    rgba);
     }
-} // namespace hl::gfx::ui2d
+}

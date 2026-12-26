@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's navigation and its pages (More, Cheats, Debug, the screen and renderer settings). -->
 <resources>
     <string name="ln_nav_online">Online</string>
     <string name="ln_nav_more">Lainnya</string>
@@ -24,7 +23,6 @@
     <string name="ln_cheat_opening">Opening</string>
     <string name="ln_cheat_roster">Karakter</string>
     <string name="ln_cheats_sub">Berlaku saat game dijalankan berikutnya</string>
-    <string name="ln_skip_intro_text">Logo dan tiga film pembuka dilewati: START ditekan untuk Anda sampai layar judul. Pilihan bahasa tetap menunggu Anda.</string>
     <string name="ln_unlock_text">Selama ini aktif, setiap karakter dan link terbuka di Free Battle.</string>
     <string name="ln_unlock_q_text">Jika Anda menyimpan di dalam game saat ini aktif, pembukaan ditulis ke memory card dan tetap ada walaupun dimatikan; aplikasi tidak dapat membatalkannya. Ekspor save Anda terlebih dahulu (Pengaturan, Memory card) jika ingin menyimpan progres saat ini.</string>
     <string name="ln_cheats_how">Kedua opsi dibaca saat game dimulai: ubah sebelum menekan Main.\n\nCheat PCSX2 (.pnach) tidak berlaku: NSUN5 menjalankan kode game hasil kompilasi ulang, bukan di emulator.</string>

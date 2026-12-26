@@ -6,7 +6,7 @@ index 22d898c..a846cec 100644
                  thread.state = IopThreadState::Ready;
          }
  
-+        // Hidden Leaf: the IOP's kernel has no time slice: a thread keeps the CPU against ready threads of the same priority,
++        // NSUN5: the IOP's kernel has no time slice: a thread keeps the CPU against ready threads of the same priority,
 +        // and with interrupts suspended (CpuSuspendIntr, the drivers' only lock) nothing takes it away. Switching at every slice
 +        // let a thread of CRI's ADX driver run in the middle of another of the same priority and clear the object it was
 +        // using: a call through a null pointer, and that thread spun in the zeros at the bottom of memory from then on.
@@ -84,7 +84,7 @@ index e9b254c..2f4b095 100644
  // outside the generated table, from what is in guest memory now. Returns nullptr when there is none.
  using PS2OverlayResolver = PS2Runtime::RecompiledFunction (*)(PS2Runtime *runtime, uint32_t address);
  extern PS2OverlayResolver g_ps2OverlayResolver;
-+// Hidden Leaf: called at each vblank, on the EE's thread (the host's per-game code; may block to pause the game)
++// NSUN5: called at each vblank, on the EE's thread (the host's per-game code; may block to pause the game)
 +extern void (*g_hlVsyncHook)(PS2Runtime *runtime, uint64_t tick);
  
  #endif // PS2_RUNTIME_H
@@ -144,7 +144,7 @@ index 677978e..83e481a 100644
 +                std::cerr << row << std::endl;
 +        }
 +
-         // Hidden Leaf: a file named hl_pad in the working directory ("UP UP CROSS") is read and removed; each button is
+         // NSUN5: a file named hl_pad in the working directory ("UP UP CROSS") is read and removed; each button is
          // then held for 6 vsyncs and released for 6, so menus can be driven while the game runs
          void applyPadFile(PadInputState &state, PS2Runtime *runtime)
          {
@@ -287,7 +287,7 @@ index b8e74eb..642a08f 100644
              std::lock_guard<std::mutex> lock(s_missingFunctionLogMutex);
              std::cerr << oss.str() << std::endl;
          }
-+        // Hidden Leaf: the guest's memory at the moment it lost its way (HL_MISS_DUMP=1), hl_frames/ram_miss.bin
++        // NSUN5: the guest's memory at the moment it lost its way (HL_MISS_DUMP=1), hl_frames/ram_miss.bin
 +        if (std::getenv("HL_MISS_DUMP") && rdram)
 +        {
 +            std::filesystem::create_directories("hl_frames");

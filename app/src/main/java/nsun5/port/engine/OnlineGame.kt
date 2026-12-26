@@ -21,11 +21,6 @@ import nsun5.port.R
 import nsun5.port.data.GamePaths
 import nsun5.port.data.Online
 
-/**
- * GameActivity's side of an online match (the app's Online screen started it with a session file; the engine's side is
- * recomp/android/host/online/hl_online.cpp): a line on screen saying how the match goes, and the room's relay, a WebSocket the
- * engine's packets go through when the two phones cannot reach each other directly.
- */
 class OnlineGame private constructor(
     private val activity: Activity,
     private val peer: String,
@@ -52,17 +47,13 @@ class OnlineGame private constructor(
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, activity.resources.displayMetrics)
     private fun font(id: Int, fallback: Typeface) = runCatching { ResourcesCompat.getFont(activity, id) }.getOrNull() ?: fallback
 
-    /**
-     * The end of the match, in the launcher's colours (the Konoha palette: Naruto's orange on the night's black, the brush title
-     * font): the developer found Android's plain white dialog out of place over the game. A dark veil holds the game behind it
-     * (the engine already holds both pads still); one button goes back to the menu.
-     */
+    
     private fun showEnd(message: String, backEnabled: Boolean = true) {
         val layout = root ?: return
         val r = activity.resources
         val veil = FrameLayout(activity).apply {
             setBackgroundColor(0xB3000000.toInt())
-            isClickable = true // (the touch pad behind does not get the taps)
+            isClickable = true
         }
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -74,7 +65,6 @@ class OnlineGame private constructor(
             setPadding(dp(28f).toInt(), dp(18f).toInt(), dp(28f).toInt(), dp(20f).toInt())
             elevation = dp(12f)
         }
-        // the orange band with the title, as the launcher's headings
         card.addView(TextView(activity).apply {
             text = r.getString(R.string.online_game_end_title)
             setTextColor(Color.WHITE)
@@ -108,7 +98,7 @@ class OnlineGame private constructor(
             isEnabled = backEnabled
             alpha = if (backEnabled) 1f else 0.45f
             setOnClickListener { isEnabled = false; (activity as? GameActivity)?.quitToApp() }
-            if (backEnabled) post { requestFocus() } // (a controller's ✕/A presses it too)
+            if (backEnabled) post { requestFocus() }
         }
         card.addView(backBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(20f).toInt() })
         veil.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
@@ -134,17 +124,13 @@ class OnlineGame private constructor(
         }
     }
 
-    /** After the engine is loaded (GameActivity.onCreate, with the engine library loaded): the line on screen and the relay's threads. */
+    
     fun attach(layout: ViewGroup) {
-        // The Wi-Fi held awake for the match (2026-11-14): a Honor host heard nothing from the other phone for 2 s at a time, every
-        // few seconds, while its own packets kind of went out; its Wi-Fi saves power on what comes in (a ping to it idle: 746 ms).
-        // The low-latency lock turns that saving off while the game is in front.
         runCatching {
             val wm = activity.applicationContext.getSystemService(WifiManager::class.java)
-            // (where the chip has no low-latency mode Android holds it at high performance instead)
             wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "nsun5:online").apply { setReferenceCounted(false); acquire() }
-            Log.i("un5", "online: Wi-Fi held awake")
-        }.onFailure { Log.w("un5", "online: no Wi-Fi lock: ${it.message}") }
+            Log.i("nsun5", "online: Wi-Fi held awake")
+        }.onFailure { Log.w("nsun5", "online: no Wi-Fi lock: ${it.message}") }
         val t = TextView(activity).apply {
             setTextColor(CREAM)
             background = GradientDrawable().apply {
@@ -169,13 +155,8 @@ class OnlineGame private constructor(
                 t.postDelayed(this, 500)
             }
         })
-        // Lazy relay connect: do NOT open WebSocket eagerly here! Direct P2P matches use 0 Durable Object requests.
-        // We open the relay only when the engine reports want_relay=1 (after relayAfter_ 3 s without direct UDP).
     }
 
-    // ---- the loading cover (the developer, 2026-11-14: from the game's online menu the match must open on the character select).
-    // The engine presses the way from the boot to Free Battle's 1P vs 2P select by itself, the same on both phones (hl_online.cpp,
-    // kEntry, until vsync 4760): this cover hides it, with how far it is, and goes when the select is on screen.
     private var cover: View? = null
     private var coverLine: TextView? = null
     private var coverBar: View? = null
@@ -187,7 +168,7 @@ class OnlineGame private constructor(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF2A160A.toInt(), 0xFF120A05.toInt(), 0xFF2A160A.toInt()))
-            isClickable = true // (nothing reaches the game or the controls while it is up)
+            isClickable = true
         }
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
@@ -231,8 +212,6 @@ class OnlineGame private constructor(
 
     private fun updateCover(phase: String, field: Int) {
         val c = cover ?: return
-        // (each phone runs the way in alone and at its own speed (hl_online.cpp): the faster one then waits at its end for the other,
-        // the cover still up, until the lockstep moves)
         if (phase == "over" || phase == "failed" || field >= ENTRY_END + 8) {
             cover = null
             c.animate().alpha(0f).setDuration(400).withEndAction { (c.parent as? ViewGroup)?.removeView(c) }.start()
@@ -301,7 +280,6 @@ class OnlineGame private constructor(
                 activity, server, matchId, opponentId, myRole, winnerClaim, myChar,
                 peerDisconnected = peerDisconnectedNow || peerLeftFlag,
             )
-            // Poll briefly if peer hasn't submitted yet (or on transient error) so both players see their exact final RP delta
             var tries = 0
             while (tries < 6 && (res == null || res.optBoolean("waiting", false))) {
                 tries++
@@ -320,22 +298,21 @@ class OnlineGame private constructor(
                 val won = myDelta >= 0
                 val sign = if (myDelta >= 0) "+$myDelta" else "$myDelta"
                 val label = when {
-                    won && winnerClaim == "ragequit" -> "🏆 VITÓRIA POR W.O.! $sign RP ($myPts RP)"
-                    won -> "🏆 VITÓRIA RANQUEADA! $sign RP ($myPts RP)"
-                    else -> "💀 DERROTA RANQUEADA! $sign RP ($myPts RP)"
+                    won && winnerClaim == "ragequit" -> "VITÓRIA POR W.O.! $sign RP ($myPts RP)"
+                    won -> "VITÓRIA RANQUEADA! $sign RP ($myPts RP)"
+                    else -> "DERROTA RANQUEADA! $sign RP ($myPts RP)"
                 }
-                Log.i("un5", "ranked: resolved $matchId -> $label")
+                Log.i("nsun5", "ranked: resolved $matchId -> $label")
                 showRankedToast(label, won)
                 finalMsg = "$label\n\nPartida ranqueada concluída. Volte ao lobby para buscar um novo adversário!"
             } else if (res?.optBoolean("disputed", false) == true) {
                 rankedResolved = true
-                Log.w("un5", "ranked: disputed $matchId ($winnerClaim as $myRole), resp=$res")
+                Log.w("nsun5", "ranked: disputed $matchId ($winnerClaim as $myRole), resp=$res")
                 finalMsg = "Partida encerrada com divergência (desync).\nNenhum ponto foi alterado."
             } else {
-                Log.i("un5", "ranked: submitted $matchId ($winnerClaim as $myRole), resp=$res")
+                Log.i("nsun5", "ranked: submitted $matchId ($winnerClaim as $myRole), resp=$res")
                 finalMsg = "Partida ranqueada concluída!\nResultado enviado ao servidor. Volte ao lobby para buscar um novo adversário."
             }
-            // Ranked rule: 1 match and disconnect (no rematch farming or post-match room lingering)
             if (autoDisconnect) {
                 if (!peerLeftFlag) Thread.sleep(2500L)
                 OnlineBridge.leave()
@@ -361,7 +338,6 @@ class OnlineGame private constructor(
         val field = s["field"]?.toIntOrNull() ?: 0
         updateCover(phase, field)
         if (phase == "playing" && field >= ENTRY_END + 80) matchLive = true
-        // Poll deterministic KO winner from engine RDRAM during Ranked matches (also on transition to "over")
         var mrWinFight = 0
         var mrWinner = 0
         if (ranked && (phase == "playing" || phase == "over")) {
@@ -382,19 +358,16 @@ class OnlineGame private constructor(
         val r = activity.resources
         val line = when (phase) {
             "starting", "linking" -> r.getString(R.string.online_game_linking, peer)
-            "spectating" -> "👁 Espectador ao vivo · $peer"
+            "spectating" -> "Espectador ao vivo · $peer"
             "playing" -> {
                 val rtt = s["rtt"]?.toIntOrNull() ?: -1
                 val side = if (s["p1"] == "1") "P1" else "P2"
                 val via = if (s["relay"] == "1") r.getString(R.string.online_game_via_relay) else ""
                 val desyncCount = s["desyncs"]?.toIntOrNull() ?: 0
-                val desync = if (desyncCount > 0) " · ⚠ Desync" else ""
-                // (once it is going the line keeps to a corner and says little: the ping and the side)
+                val desync = if (desyncCount > 0) " · Desync" else ""
                 r.getString(R.string.online_game_playing, side, peer, if (rtt >= 0) "$rtt ms" else "?",
-                    // (the delay is in vsyncs of 20 ms)
                     s["delay"]?.toIntOrNull()?.let { "${it * 20} ms" } ?: "?") + via + desync
             }
-            // (the engine's reasons, match_session.cpp)
             "over" -> when (s["reason"]) {
                 "the other player left" -> r.getString(R.string.online_game_peer_left, peer)
                 "the player left" -> r.getString(R.string.online_game_over)
@@ -407,10 +380,7 @@ class OnlineGame private constructor(
         }
         t.text = line
         t.visibility = if (line.isEmpty() || endShown) View.GONE else View.VISIBLE
-        // (the developer, 2026-11-14: after a drop each phone went on alone. The engine now holds the game still once the match is
-        // over; here the player is told why and goes back to the menu)
         if (phase == "over" || phase == "failed") runCatching { wifiLock?.release() }
-        // Ranked disconnect / ragequit protection: lock the end card until Cloudflare finishes awarding RP
         val reason = s["reason"]
         val peerDropped = reason == "the other player left" ||
             reason == "the other game stopped answering" ||
@@ -434,7 +404,6 @@ class OnlineGame private constructor(
             endShown = true
             showEnd(line)
         }
-        // the line fades when the match is going well, so it is not in the way
         t.alpha = if (phase == "playing" && System.currentTimeMillis() - shownSince > 6000) 0.55f else 1f
     }
 
@@ -450,8 +419,7 @@ class OnlineGame private constructor(
                 }
                 tries = 0
                 relay = s
-                Log.i("un5", "online relay: connected")
-                // the engine's packets for the relay, until the match is over or the socket closes
+                Log.i("nsun5", "online relay: connected")
                 while (running && s.open) {
                     val out = try { OnlineBridge.nativeRelayOut(250) } catch (e: UnsatisfiedLinkError) { running = false; null } ?: continue
                     s.send(out)
@@ -464,7 +432,7 @@ class OnlineGame private constructor(
         }, "online-relay-pump").apply { isDaemon = true; start() }
     }
 
-    /** Voluntarily leaving from the in-game drawer: if mid-match in Ranked, submit forfeit first so opponent gets full RP. */
+    
     fun forfeitAndLeave(onDone: () -> Unit) {
         val shouldForfeit = ranked && !rankedResolved &&
             server.isNotEmpty() && opponentId.isNotEmpty() && roomCode.isNotEmpty() &&
@@ -494,28 +462,26 @@ class OnlineGame private constructor(
             val res = nsun5.port.data.OnlineAdvanced.reportRankedBlocking(
                 activity, server, matchId, opponentId, myRole, "forfeit", myChar,
             )
-            Log.i("un5", "ranked: forfeit submitted $matchId as $myRole, resp=$res")
+            Log.i("nsun5", "ranked: forfeit submitted $matchId as $myRole, resp=$res")
             finishOnce()
         }, "ranked-forfeit").apply { isDaemon = true; start() }
     }
 
-    /** The player quits the game (the panel's quit): the other side is told. */
+    
     fun leave() {
         OnlineBridge.leave()
-        // (the engine sends its goodbye at its next vsync; the relay closes a moment later)
         text?.postDelayed({ running = false; relay?.close() }, 300)
     }
 
     companion object {
-        // (ui/theme/Color.kt's Konoha.NarutoOrange, NarutoOrangeDeep and the launcher's text colour)
         private const val ORANGE = 0xFFFF7A1A.toInt()
         private const val GOLD = 0xFFFFE6A0.toInt()
-        /** The vsync the engine's way into the match ends at (hl_online.cpp, kEntryEnd): the character select is there. */
+        
         private const val ENTRY_END = 4760
         private const val ORANGE_DEEP = 0xFFE2560B.toInt()
         private const val CREAM = 0xFFEDE6DE.toInt()
 
-        /** Before the engine starts (GameActivity.onCreate, before super): an online match when the Online screen just wrote its file. */
+        
         fun from(activity: Activity, paths: GamePaths): OnlineGame? {
             val s = Online.readSession(paths)
             if (s.isEmpty() || s["v"]?.firstOrNull()?.toIntOrNull() != Online.NET_VERSION) return null
@@ -527,7 +493,7 @@ class OnlineGame private constructor(
             val code = s["code"]?.firstOrNull().orEmpty()
             val opponentId = s["opponent_id"]?.firstOrNull().orEmpty()
             val isHost = s["role"]?.firstOrNull() == "host"
-            Log.i("un5", "online: match against $peer, relay ${if (relay != null) "lazy" else "off"}, touchOnly=$touchOnly, ranked=$ranked, opp=$opponentId")
+            Log.i("nsun5", "online: match against $peer, relay ${if (relay != null) "lazy" else "off"}, touchOnly=$touchOnly, ranked=$ranked, opp=$opponentId")
             return OnlineGame(activity, peer, relay, touchOnly, ranked, server, code, opponentId, isHost)
         }
     }

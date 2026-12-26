@@ -65,4 +65,4 @@ namespace hl::vu1::math
         out.adc = adc;
         return out;
     }
-} // namespace hl::vu1::math
+}

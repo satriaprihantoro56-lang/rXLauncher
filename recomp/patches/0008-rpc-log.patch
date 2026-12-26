@@ -6,7 +6,7 @@ index 07fcd29..0accb09 100644
          {
              event.seq = ++g_sif_rpc_debug_next_seq;
              g_sif_rpc_debug_history[event.seq % kSifRpcDebugHistoryCount] = event;
-+            // Hidden Leaf: the same events on stderr with HL_RPC_LOG=1
++            // NSUN5: the same events on stderr with HL_RPC_LOG=1
 +            static const bool s_rpcLog = std::getenv("HL_RPC_LOG") != nullptr;
 +            if (s_rpcLog)
 +            {

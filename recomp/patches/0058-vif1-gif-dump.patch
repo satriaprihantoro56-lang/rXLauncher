@@ -18,7 +18,7 @@ index b402cc4..8394c6c 100644
  #include "runtime/hl_vu_worker.h"
  #include "runtime/hl_perf.h"
 +#include "runtime/hl_vif_dump.h"
- // Hidden Leaf: the live GS stream (see runtime/gs/hl_gs_live.h). The protocol is BT3-Recomp's ps2_gs_live.cpp (GPLv3), in turn
+ // NSUN5: the live GS stream (see runtime/gs/hl_gs_live.h). The protocol is BT3-Recomp's ps2_gs_live.cpp (GPLv3), in turn
  // from PS2Recomp's gs_dump_writer.cpp, reduced to what one process needs: the ring is plain memory.
  #include "runtime/gs/hl_gs_live.h"
 @@ -413,6 +414,8 @@ namespace hl_gslive
@@ -58,7 +58,7 @@ index 2a1a628..040f432 100644
 +    if (hl_vifdump::active())
 +        hl_vifdump::gif(static_cast<int>(pathId), data, sizeBytes, path2DirectHl);
  
-     // Hidden Leaf: HL_GIF_LOG=N prints the first N packets (path, size, PATH3 mask, first GIFtag);
+     // NSUN5: HL_GIF_LOG=N prints the first N packets (path, size, PATH3 mask, first GIFtag);
      // HL_GIF_LOG=N@S starts S seconds after the first packet and also writes the packets whole to hl_gif.bin
 diff --git a/ps2xRuntime/src/lib/ps2_runtime.cpp b/ps2xRuntime/src/lib/ps2_runtime.cpp
 index 642a08f..17d3ea3 100644
@@ -95,7 +95,7 @@ index e226bd4..f690f96 100644
  #endif
      if (sizeBytes == 0u)
          return;
-+    // Hidden Leaf: HL_VIF_DUMP records the transfer whole, and what the GIF gets until it returns is marked as coming from it
++    // NSUN5: HL_VIF_DUMP records the transfer whole, and what the GIF gets until it returns is marked as coming from it
 +    struct VifDumpScope
 +    {
 +        bool on;
@@ -116,8 +116,8 @@ index 0000000..ea14619
 --- /dev/null
 +++ b/ps2xRuntime/include/runtime/hl_vif_dump.h
 @@ -0,0 +1,30 @@
-+// Hidden Leaf: HL_VIF_DUMP, the VIF1 stream and the GIF that the VIF1/VU1 interpreters make of it, for N vsyncs from a scene
-+// (src/lib/hl_vif_dump.cpp; the format is in Hidden Leaf's docs/vifdump.md). Off unless start() is called.
++// NSUN5: HL_VIF_DUMP, the VIF1 stream and the GIF that the VIF1/VU1 interpreters make of it, for N vsyncs from a scene
++// (src/lib/hl_vif_dump.cpp; the format is in NSUN5's docs/vifdump.md). Off unless start() is called.
 +#pragma once
 +
 +#include <atomic>
@@ -152,7 +152,7 @@ index 0000000..5dc837a
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/hl_vif_dump.cpp
 @@ -0,0 +1,317 @@
-+// Hidden Leaf: HL_VIF_DUMP (runtime/hl_vif_dump.h). Two files per scene, written on the thread that runs the VIF1 and the GIF
++// NSUN5: HL_VIF_DUMP (runtime/hl_vif_dump.h). Two files per scene, written on the thread that runs the VIF1 and the GIF
 +// (the VU worker on Android), so what they hold is in the order the interpreters saw it:
 +//   <base>.vif  the start snapshot (VU1 micro and data memory, VU1 registers, VIF1 registers and what a DIRECT left owed), every
 +//               PS2Memory::processVIF1Data transfer whole, and a mark per vsync with the CRC32 of the VU1 memories and the VIF1
@@ -161,7 +161,7 @@ index 0000000..5dc837a
 +//               GIF channel), with the VIF1 transfer it came out of; the GS privileged register writes; a mark per vsync with
 +//               the privileged registers the vsync showed
 +// Every record of both files takes the next number of one counter: merged by it, the two are the order of the stream.
-+// Layout: Hidden Leaf's docs/vifdump.md. Little endian.
++// Layout: NSUN5's docs/vifdump.md. Little endian.
 +#include "runtime/hl_vif_dump.h"
 +#include "runtime/ps2_memory.h"
 +#include "runtime/ps2_vu1.h"

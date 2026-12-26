@@ -1,5 +1,6 @@
 package nsun5.port
 
+import android.app.Activity
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
@@ -336,7 +337,7 @@ internal object DynamicIsland {
     }
 
     @JvmStatic
-    fun attach(act: MainActivity, root: FrameLayout) {
+    fun attach(act: Activity, root: FrameLayout, onOpen: () -> Unit) {
 
         val backdrop = View(act).apply {
             visibility = View.GONE
@@ -365,7 +366,7 @@ internal object DynamicIsland {
         exp.findViewWithTag<ImageView>("open_btn")?.setOnClickListener {
             Sfx.click()
             collapse.run()
-            act.openMusic()
+            onOpen()
         }
 
         wrap.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))

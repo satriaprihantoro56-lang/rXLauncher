@@ -6,10 +6,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 
-/**
- * A read-only ISO 9660 image (the layout of port/setup/native.cpp): the primary volume descriptor at sector 16,
- * then the directory records from the root. Paths are kept as on the disc ("DATA/PZS3US1.AFS"), without ";1".
- */
 class IsoImage(private val channel: FileChannel) : Closeable {
     data class Entry(val path: String, val offset: Long, var size: Long)
 
@@ -26,7 +22,7 @@ class IsoImage(private val channel: FileChannel) : Closeable {
         walk(lba, size, "", 0)
     }
 
-    /** The size of the image file in bytes. */
+    
     val length: Long get() = channel.size()
 
     fun find(path: String): Entry? = files.firstOrNull { it.path.equals(path, ignoreCase = true) }
@@ -53,7 +49,7 @@ class IsoImage(private val channel: FileChannel) : Closeable {
         var pos = 0
         while (pos + 34 <= d.size) {
             val len = d[pos].toInt() and 0xFF
-            if (len == 0) { // records do not cross sectors: the rest of this one is padding
+            if (len == 0) {
                 pos = (pos / SECTOR + 1) * SECTOR
                 continue
             }
@@ -64,7 +60,7 @@ class IsoImage(private val channel: FileChannel) : Closeable {
             val nameLen = d[pos + 32].toInt() and 0xFF
             val rawName = String(d, pos + 33, minOf(nameLen, len - 33).coerceAtLeast(0), Charsets.ISO_8859_1)
             pos += len
-            if (nameLen == 1 && (rawName[0] == '\u0000' || rawName[0] == '\u0001')) continue // "." and ".."
+            if (nameLen == 1 && (rawName[0] == '\u0000' || rawName[0] == '\u0001')) continue
             var name = rawName.substringBefore(';')
             if (name.endsWith('.') && flags and 2 == 0) name = name.dropLast(1)
             val path = if (dir.isEmpty()) name else "$dir/$name"
@@ -72,7 +68,7 @@ class IsoImage(private val channel: FileChannel) : Closeable {
                 walk(extent, bytes, path, depth + 1)
             } else {
                 val last = files.lastOrNull()
-                if (last != null && last.path == path) last.size += bytes // a file in several extents
+                if (last != null && last.path == path) last.size += bytes
                 else files += Entry(path, extent * SECTOR, bytes)
             }
         }

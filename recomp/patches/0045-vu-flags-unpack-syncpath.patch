@@ -175,7 +175,7 @@ index 263ce2e..42ba4f9 100644
 --- a/ps2xRuntime/src/lib/hl_perf.cpp
 +++ b/ps2xRuntime/src/lib/hl_perf.cpp
 @@ -1,5 +1,7 @@
- // Hidden Leaf: the per-frame numbers of HL_PERF=1 (see runtime/hl_perf.h). Every second a line in the log and on the overlay.
+ // NSUN5: the per-frame numbers of HL_PERF=1 (see runtime/hl_perf.h). Every second a line in the log and on the overlay.
  // HL_PERF_FROM=<vsync>: the fixed measure: from that vsync 10 s of warm-up, then 30 s measured, then a [perf] RESULT line.
 +#include <sys/resource.h>
 +#include <cerrno>

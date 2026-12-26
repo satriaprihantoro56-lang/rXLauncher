@@ -28,7 +28,7 @@ void SessionControl::setArrived(std::uint32_t field) {
 
 int SessionControl::next(std::uint32_t now, std::uint8_t& type, std::uint8_t* out, std::size_t cap) {
     if (!begun_ || cap < config_size) return -1;
-    if (ackDue_) {                                       // (the other side offered its settings: this is the answer, at once)
+    if (ackDue_) {
         ackDue_ = false;
         std::uint8_t c[12];
         put32(c, version); c[4] = cfg_.delay; c[5] = cfg_.hostIsP1; c[6] = c[7] = 0; put32(c + 8, cfg_.seed);
@@ -72,7 +72,7 @@ bool SessionControl::onMessage(std::uint8_t t, const std::uint8_t* p, std::size_
         cfg_.hostIsP1 = p[5] != 0;
         cfg_.seed = get32(p + 8);
         haveConfig_ = true;
-        ackDue_ = true;                                   // (said again at every repeat: the host stops when one gets through)
+        ackDue_ = true;
         return true;
     }
     if (t == tConfigAck && n == ack_size && host_) {
@@ -87,7 +87,7 @@ bool SessionControl::onMessage(std::uint8_t t, const std::uint8_t* p, std::size_
         if (get32(p + 8) != sum(p, 8)) return false;
         peerField_ = get32(p);
         peerArrived_ = true;
-        if (arrived_ && p[4] == 0) replyDue_ = true;      // (it is still waiting: tell it, it does not know this side is here)
+        if (arrived_ && p[4] == 0) replyDue_ = true;
         return true;
     }
     return false;

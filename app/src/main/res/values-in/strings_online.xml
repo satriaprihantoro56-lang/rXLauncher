@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Online play (ui/screens/OnlineScreen.kt, data/Online.kt, engine/OnlineGame.kt) -->
 <resources>
     <string name="nav_online">Online</string>
     <string name="online_subtitle">Pertarungan melawan teman, masing-masing di ponselnya sendiri.</string>
@@ -54,7 +53,6 @@
     <string name="online_game_back">Kembali ke menu</string>
     <string name="online_game_failed">Pertandingan tidak dapat dimulai (jaringan).</string>
 
-    <!-- Local network play (data/Lan.kt) -->
     <string name="online_mode_internet">Online (internet)</string>
     <string name="online_mode_lan">Jaringan lokal (Wi-Fi)</string>
     <string name="lan_play_title">Main di jaringan yang sama</string>
@@ -76,7 +74,6 @@
     <string name="lan_err_host_timeout">Tidak ada yang bergabung dalam 10 menit: pertandingan ditutup.</string>
     <string name="lan_err_search_timeout">Pencarian berhenti setelah 5 menit.</string>
 
-    <!-- Quick match, the free plan's notice, base game only (data/Online.kt, data/OnlineQuota.kt) -->
     <string name="online_quick">Quick match</string>
     <string name="online_quick_hint">Lawan acak dengan NSUN5 yang sama, tanpa kode.</string>
     <string name="online_quick_searching">Mencari lawan… %1$s</string>

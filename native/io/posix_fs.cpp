@@ -122,7 +122,7 @@ namespace hl::io
             bool m_open = false;
             std::string m_slotPath;
         };
-    } // namespace
+    }
 
     std::unique_ptr<FileSystem> makePosixFileSystem()
     {
@@ -133,4 +133,4 @@ namespace hl::io
     {
         return std::make_unique<DirMemoryCard>();
     }
-} // namespace hl::io
+}

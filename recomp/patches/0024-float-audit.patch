@@ -6,7 +6,7 @@ index 0485d50..0f91229 100644
  #define PS2_FLOAT_NOINLINE __attribute__((noinline))
  #endif
  
-+// Hidden Leaf: with HL_FLOAT_LOG=1, the float operations whose PS2 result needs care are counted by the host address
++// NSUN5: with HL_FLOAT_LOG=1, the float operations whose PS2 result needs care are counted by the host address
 +// in the recompiled function (an operand or result with exponent 255, a zero divisor, a compare with an exponent-255
 +// operand, which the host sees as Inf or NaN, and a cvt.w.s the host rounds where the EE truncates); the counts go to
 +// the log every 300 vsyncs (hl_float_report). where == nullptr takes the caller of hl_float_note
@@ -160,7 +160,7 @@ index 0000000..41a92cf
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/Kernel/HlFloatLog.cpp
 @@ -0,0 +1,70 @@
-+// Hidden Leaf: HL_FLOAT_LOG=1 (see hl_float_note in ps2_runtime_macros.h). Only the EE executor reaches these.
++// NSUN5: HL_FLOAT_LOG=1 (see hl_float_note in ps2_runtime_macros.h). Only the EE executor reaches these.
 +#include "ps2_runtime_macros.h"
 +
 +#include <algorithm>

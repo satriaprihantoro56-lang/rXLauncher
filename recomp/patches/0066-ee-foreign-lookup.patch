@@ -1,4 +1,4 @@
-Hidden Leaf: [ee-foreign], a guest function looked up off the EE's host thread (the first 40, then every 5000th).
+NSUN5: [ee-foreign], a guest function looked up off the EE's host thread (the first 40, then every 5000th).
 
 --- a/ps2xRuntime/include/runtime/ee_scheduler.h
 +++ b/ps2xRuntime/include/runtime/ee_scheduler.h
@@ -6,7 +6,7 @@ Hidden Leaf: [ee-foreign], a guest function looked up off the EE's host thread (
      void requestStop();
      void postEvent(EeEvent event);
      [[nodiscard]] bool checkpointDue(uint32_t cycles = kGeneratedCheckpointCycles) noexcept;
-+    // Hidden Leaf: false on a host thread other than the one running the EE (once it started)
++    // NSUN5: false on a host thread other than the one running the EE (once it started)
 +    [[nodiscard]] bool onExecutorThread() const noexcept { return m_executorThread == std::thread::id{} || m_executorThread == std::this_thread::get_id(); }
      void accountCycles(uint32_t cycles) noexcept;
      [[nodiscard]] bool isExecutingGuest() const noexcept;
@@ -27,7 +27,7 @@ Hidden Leaf: [ee-foreign], a guest function looked up off the EE's host thread (
      pushDispatchPc(address);
 +    if (m_eeScheduler && !m_eeScheduler->onExecutorThread())
 +    {
-+        // Hidden Leaf: guest code looked up off the EE's host thread (it would race the EE on a guest context)
++        // NSUN5: guest code looked up off the EE's host thread (it would race the EE on a guest context)
 +        static std::atomic<int> s_foreign{0};
 +        const int n = s_foreign.fetch_add(1, std::memory_order_relaxed);
 +        if (n < 40 || n % 5000 == 0)

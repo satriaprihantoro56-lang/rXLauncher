@@ -1,9 +1,8 @@
-// hlgs: ByteSource sobre o anel de memória do jogo (ps2_live_ring.h). Mesma lógica de peek/consume/wait de hl_gsx.cpp.
 #pragma once
 #include <algorithm>
 #include <cstring>
 #include "hlgs_stream.h"
-#include "ps2_live_ring.h" // recomp/android/host
+#include "ps2_live_ring.h"
 
 namespace hlgs
 {
@@ -12,7 +11,6 @@ namespace hlgs
     public:
         explicit RingSource(ps2live::RingHeader *r) : m_r(r), m_data(ps2live::ringData(r)), m_cap(r->capacity)
         {
-            // bit 0: este lado entende os campos *Waiting; bit 1: ReadFIFO2 respondido (o jogo espera pela resposta)
             __atomic_or_fetch(&m_r->consumerFlags, 3u, __ATOMIC_RELEASE);
             __atomic_store_n(&m_r->consumerAlive, 1u, __ATOMIC_RELEASE);
         }
@@ -55,7 +53,6 @@ namespace hlgs
 
         void requestQuit() { m_r->consumerQuit = 1; }
 
-        // A resposta de um ReadFIFO2: vai para a área de readback do anel (o jogo espera por ela).
         void readback(const uint8_t *data, uint32_t bytes)
         {
             ps2live::RingEvents *ev = ps2live::ringEvents(m_r);
@@ -71,4 +68,4 @@ namespace hlgs
         uint8_t *m_data;
         uint64_t m_cap;
     };
-} // namespace hlgs
+}

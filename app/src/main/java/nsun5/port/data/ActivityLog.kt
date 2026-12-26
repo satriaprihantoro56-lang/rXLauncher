@@ -9,12 +9,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * The app's own diary: one line for everything the launcher does (installing the game from an ISO, texture packs,
- * mods, drivers, updates, the online check, starting the game) and the whole error when something fails. Kept in
- * app_activity.txt in the game folder (the newest 3000 lines), so it is still there after the app was closed, and
- * put in every exported log (LogExport). Also written to logcat with the tag "NSUN5".
- */
 object ActivityLog {
     private const val TAG = "NSUN5"
     private const val KEEP = 3000
@@ -37,7 +31,7 @@ object ActivityLog {
         if (e != null) write("E", area, Log.getStackTraceString(e).trimEnd().lines().take(40).joinToString("\n    ", "    "))
     }
 
-    /** A picked file's name and size as the system gives them ("name.iso, 4.1 GB"), for the log. */
+    
     fun describe(resolver: ContentResolver, uri: Uri): String = runCatching {
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
             if (!c.moveToFirst()) return@use null
@@ -64,6 +58,6 @@ object ActivityLog {
         }
     }
 
-    /** The newest lines, for an exported log. */
+    
     fun tail(lines: Int): List<String> = runCatching { file?.readLines()?.takeLast(lines) }.getOrNull() ?: emptyList()
 }

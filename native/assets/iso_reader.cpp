@@ -196,7 +196,7 @@ namespace hl::assets
                     else
                     {
                         if (!m_entries.empty() && m_entries.back().name == fullPath)
-                            m_entries.back().size += bytes; // multi-extent file
+                            m_entries.back().size += bytes;
                         else
                             m_entries.push_back(ArchiveEntry{fullPath, static_cast<uint64_t>(extent) * kSectorSize, bytes});
                     }
@@ -207,10 +207,10 @@ namespace hl::assets
             int m_fd = -1;
             std::vector<ArchiveEntry> m_entries;
         };
-    } // namespace
+    }
 
     std::unique_ptr<DiscReader> makeIsoDiscReader()
     {
         return std::make_unique<IsoDiscReader>();
     }
-} // namespace hl::assets
+}

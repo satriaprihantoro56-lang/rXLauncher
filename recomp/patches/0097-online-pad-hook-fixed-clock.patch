@@ -4,7 +4,7 @@
  
          std::time_t now = std::time(nullptr);
          std::tm localTm{};
-+        // Hidden Leaf: HL_FIXED_CLOCK=<seconds since 1970> (the online match, hl_online.cpp): that moment in UTC, always, so the
++        // NSUN5: HL_FIXED_CLOCK=<seconds since 1970> (the online match, hl_online.cpp): that moment in UTC, always, so the
 +        // two phones' games read the same clock
 +        static const char *s_fixed = std::getenv("HL_FIXED_CLOCK");
 +        if (s_fixed != nullptr && s_fixed[0] != '\0')
@@ -35,7 +35,7 @@
  extern std::atomic<uint32_t> g_hlMoviesBegun;
  extern std::atomic<bool> g_hlMoviePlaying;
  extern std::atomic<uint64_t> g_hlMoviePictureTick;
-+// Hidden Leaf: the online match's pads (recomp/android/host/online/hl_online.cpp). While it returns true, the port's buttons (libpad's
++// NSUN5: the online match's pads (recomp/android/host/online/hl_online.cpp). While it returns true, the port's buttons (libpad's
 +// bits, 1 = pressed) and sticks are the ones it gives, whatever the phone's controllers, the overrides and the test presses said.
 +bool (*g_hlPadPortHook)(int port, uint16_t *buttons, uint8_t *lx, uint8_t *ly, uint8_t *rx, uint8_t *ry) = nullptr;
  

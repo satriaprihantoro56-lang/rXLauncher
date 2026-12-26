@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Online play (ui/screens/OnlineScreen.kt, data/Online.kt, engine/OnlineGame.kt) -->
 <resources>
     <string name="nav_online">Online</string>
     <string name="online_subtitle">A fight against a friend, each on their own phone.</string>
@@ -54,7 +53,6 @@
     <string name="online_game_back">Back to the menu</string>
     <string name="online_game_failed">The match could not start (network).</string>
 
-    <!-- Local network play (data/Lan.kt) -->
     <string name="online_mode_internet">Online (internet)</string>
     <string name="online_mode_lan">Local network (Wi-Fi)</string>
     <string name="lan_play_title">Play on the same network</string>
@@ -76,7 +74,6 @@
     <string name="lan_err_host_timeout">Nobody joined in 10 minutes: the match was closed.</string>
     <string name="lan_err_search_timeout">The search stopped after 5 minutes.</string>
 
-    <!-- Quick match, the free plan's notice, base game only (data/Online.kt, data/OnlineQuota.kt) -->
     <string name="online_quick">Quick match</string>
     <string name="online_quick_hint">A random opponent with the same NSUN5, no code.</string>
     <string name="online_quick_searching">Looking for an opponent… %1$s</string>

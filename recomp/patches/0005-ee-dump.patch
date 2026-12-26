@@ -17,7 +17,7 @@ index c5e31c4..ad0f001 100644
  
  namespace
  {
-+    // Hidden Leaf: the last top-level dispatches (pc, ra, sp) of each thread, for HL_EE_DUMP
++    // NSUN5: the last top-level dispatches (pc, ra, sp) of each thread, for HL_EE_DUMP
 +    struct HlDispatchRing
 +    {
 +        std::array<std::array<uint32_t, 3>, 32> pcs{};
@@ -37,7 +37,7 @@ index c5e31c4..ad0f001 100644
              GuestThread *next = selectReady();
              if (!next && m_pendingInvocations.empty())
              {
-+                // Hidden Leaf: with HL_EE_DUMP=1, every 5 s of an idle EE, what each thread waits for
++                // NSUN5: with HL_EE_DUMP=1, every 5 s of an idle EE, what each thread waits for
 +                static const bool s_dump = std::getenv("HL_EE_DUMP") != nullptr;
 +                static auto s_lastDump = std::chrono::steady_clock::now();
 +                if (s_dump && std::chrono::steady_clock::now() - s_lastDump > std::chrono::seconds(5))
@@ -84,7 +84,7 @@ index c5e31c4..ad0f001 100644
              }
 +            if (running->id > 0 && std::getenv("HL_EE_DUMP") != nullptr)
 +            {
-+                // Hidden Leaf: a thread that ran into pc 0 (returned from its entry, or jumped to 0)
++                // NSUN5: a thread that ran into pc 0 (returned from its entry, or jumped to 0)
 +                const auto &ring = hlDispatchRing()[running->id];
 +                std::cerr << "[ee-dump] thread " << running->id << " ran into pc 0 (dormant); last dispatches:" << std::hex;
 +                for (uint32_t i = 0; i < 32u; ++i)

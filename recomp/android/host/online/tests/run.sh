@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# The online match's tests on the PC (no game, no phone): the lockstep and the settings' conversation over simulated lossy lines, and
-# two whole matches over the loopback and over a stand-in for the room's relay. C++17, with the address and undefined-behaviour
-# sanitizers. Run: recomp/android/host/online/tests/run.sh   (the programs go to $OUT, default a temporary folder)
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${OUT:-$(mktemp -d)}

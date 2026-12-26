@@ -19,7 +19,7 @@ index 9dcce37..cd7b5f2 100644
          }
  
 -        void applyAutoPress(PadInputState &state, int port)
-+        // Hidden Leaf: a file named hl_pad in the working directory ("UP UP CROSS") is read and removed; each button is
++        // NSUN5: a file named hl_pad in the working directory ("UP UP CROSS") is read and removed; each button is
 +        // then held for 6 vsyncs and released for 6, so menus can be driven while the game runs
 +        void applyPadFile(PadInputState &state, PS2Runtime *runtime)
          {

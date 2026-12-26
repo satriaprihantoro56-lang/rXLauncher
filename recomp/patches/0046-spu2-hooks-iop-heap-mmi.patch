@@ -114,7 +114,7 @@ index eeab185..0e3e88a 100644
  
  namespace ps2x::iop::detail
  {
-+    // Hidden Leaf: a real SPU2 under the IOP, when the host has one (recomp/android/spu2/hl_spu2.cpp). Without it, the
++    // NSUN5: a real SPU2 under the IOP, when the host has one (recomp/android/spu2/hl_spu2.cpp). Without it, the
 +    // registers stay plain memory and a DMA just ends after a while, with no sound.
 +    struct Spu2Hooks
 +    {
@@ -220,7 +220,7 @@ index a2bcb77..eb22140 100644
 -                           "   acc += (int64_t)p0 + (int64_t)p1 + (int64_t)p2 + (int64_t)p3; \n"
 -                           "   ctx->lo = (uint32_t)acc; ctx->hi = (uint32_t)(acc >> 32); \n"
 -                           "   SET_GPR_U64(ctx, {}, acc); }}",
-+        // Parallel Multiply-Add Halfword (Hidden Leaf): eight products, each added to its word of the 128-bit LO or HI (the
++        // Parallel Multiply-Add Halfword (NSUN5): eight products, each added to its word of the 128-bit LO or HI (the
 +        // upper halves are lo1 and hi1); rd gets words 0 and 2 of each
 +        return fmt::format("{{ alignas(16) int16_t a[8]; alignas(16) int16_t b[8]; alignas(16) int32_t l[4]; alignas(16) int32_t h[4]; \n"
 +                           "   _mm_store_si128((__m128i *)a, GPR_VEC(ctx, {})); _mm_store_si128((__m128i *)b, GPR_VEC(ctx, {})); \n"
@@ -250,7 +250,7 @@ index a2bcb77..eb22140 100644
 -                           "   SET_GPR_U64(ctx, {}, acc); }}",
 -                           inst.rs, inst.rt, inst.rs, inst.rt, inst.rd);
 +        // Parallel Horizontal Multiply Add Halfword: each word of rd is rs.h[2i+1]*rt.h[2i+1] + rs.h[2i]*rt.h[2i]; LO and
-+        // HI get the same words, alternating (Hidden Leaf: CRI's AHX synthesis filter is made of this; it came out as noise)
++        // HI get the same words, alternating (NSUN5: CRI's AHX synthesis filter is made of this; it came out as noise)
 +        return fmt::format("{{ __m128i prod = _mm_madd_epi16(GPR_VEC(ctx, {}), GPR_VEC(ctx, {})); \n"
 +                           "   alignas(16) int32_t w[4]; _mm_store_si128((__m128i *)w, prod); \n"
 +                           "   ctx->lo = (uint32_t)w[0]; ctx->hi = (uint32_t)w[1]; ctx->lo1 = (uint32_t)w[2]; ctx->hi1 = (uint32_t)w[3]; \n"

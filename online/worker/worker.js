@@ -1,5 +1,5 @@
-// Hidden Leaf Online: the rooms of Hidden Leaf (Naruto Shippuden: Ultimate Ninja 5, SLES-55605, game id "un5") over the
-// internet. A Cloudflare Worker with a D1 database (schema.sql), made from Dragon Rage's Tag Team Online Worker
+// NSUN5 Online: the rooms of NSUN5 (Naruto Shippuden: Ultimate Ninja 5, SLES-55605, game id "un5") over the
+// internet. A Cloudflare Worker with a D1 database (schema.sql), made from NSUN5's Tag Team Online Worker
 // (port/tagnet-worker there). It never carries the game itself: it gives a room a six-digit code, tells the two players
 // each other's addresses (what each phone found out about itself: its own network and STUN), and passes the match's
 // packets on through the room's own relay (a Durable Object, below) when the two phones cannot reach each other directly.
@@ -24,7 +24,7 @@
 //       room whose host has not polled for QUICK_IDLE seconds is given to nobody and goes at the next search (its host's
 //       poll then gets "no room": it searches again). `who` is a random text the app made up, so that a room it left
 //       behind (it searched, then searched again) is not the one it is given.
-//   GET /v1/ws?code=&key=   (a WebSocket)              the room's relay: the room's own Durable Object (HiddenLeafRelay)
+//   GET /v1/ws?code=&key=   (a WebSocket)              the room's relay: the room's own Durable Object (Nsun5Relay)
 //                      passes binary messages between the host and the guest, as they are.
 // `v` is the network version (HL_NET_VERSION in recomp/android/host/online/net_version.h and Online.NET_VERSION in the app):
 // rooms only take games of their own version and of the same game. `fp` is what must be the same on both phones for the
@@ -35,7 +35,7 @@
 //
 // Settings (Cloudflare dashboard or wrangler.jsonc, the Worker's variables and secrets):
 //   DB                 the D1 database (binding)
-//   RELAY              the Durable Object of the rooms' relay (binding, class HiddenLeafRelay)
+//   RELAY              the Durable Object of the rooms' relay (binding, class Nsun5Relay)
 //   ALLOWED_VERSIONS   the network versions taken, "1" or "1,2" (default: any)
 //   ROOMS_PER_ADDRESS  rooms one address may have open at once (default 4)
 //   TURN_KEY_ID, TURN_KEY_TOKEN   optional secrets: a TURN key of Cloudflare's (Realtime > TURN), for /v1/relay
@@ -250,7 +250,7 @@ async function relayLogin(env, now) {
 export async function handle(request, env, now) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
-        return new Response("Hidden Leaf Online: rooms for Hidden Leaf (Naruto Shippuden: Ultimate Ninja 5).\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+        return new Response("NSUN5 Online: rooms for NSUN5 (Naruto Shippuden: Ultimate Ninja 5).\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     }
     if (request.method === "GET" && url.pathname === "/v1/leaderboard") {
         const limit = Math.max(1, Math.min(100, Number.parseInt(url.searchParams.get("limit") || "100", 10) || 100));
@@ -353,7 +353,7 @@ export async function handle(request, env, now) {
         const headers = new Headers(request.headers);
         headers.set("x-hl-who", tag);
         // The relay is made near whoever connects first (left to Cloudflare it may sit on another continent: 100-150 ms more
-        // each way between two players in Brazil, as Dragon Rage measured).
+        // each way between two players in Brazil, as NSUN5 measured).
         const hints = { SA: "sam", NA: "enam", EU: "weur", AS: "apac", OC: "oc", AF: "afr" };
         const hint = hints[(request.cf && request.cf.continent) || ""] || "sam";
         const stub = env.RELAY.get(env.RELAY.idFromName(roomCode), { locationHint: hint });
@@ -884,7 +884,7 @@ export default {
             return await handle(request, env, Math.floor(Date.now() / 1000));
         } catch (e) {
             const why = String((e && e.message) || "");
-            console.error("hiddenleaf-online: " + why);
+            console.error("nsun5-online: " + why);
             // D1's or the Durable Objects' free daily limits used up: the app says so (they come back at 00:00 UTC)
             if (quotaError(why)) return reply({ error: "quota" }, 429);
             return reply({ error: "unavailable" }, 503);
@@ -895,7 +895,7 @@ export default {
 // A room's relay (one Durable Object per room code). Its sockets hibernate between messages: a room costs nothing while
 // nobody sends. Tags: "h" the host, "g" the guest, "s" read-only spectators (up to 4). What h/g sends reaches the opponent
 // unchanged, and a tagged copy ([0x53, 'h'|'g', ...payload]) is fanned out to live spectators (~300 B/s).
-export class HiddenLeafRelay {
+export class Nsun5Relay {
     constructor(state) {
         this.state = state;
         this.specHistory = []; // 20-byte 'SP' [field, p1, p2] frames for live & late-joining spectators

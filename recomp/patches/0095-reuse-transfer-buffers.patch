@@ -5,7 +5,7 @@
          if (!p.chainData.empty())
              return std::move(p.chainData);
 -        std::vector<uint8_t> copy;
-+        std::vector<uint8_t> copy = hl_vuworker::takeBuffer(); // (Hidden Leaf: the worker's spare, not a new one each)
++        std::vector<uint8_t> copy = hl_vuworker::takeBuffer(); // (NSUN5: the worker's spare, not a new one each)
 +        copy.clear();
          if (p.qwc == 0u)
              return copy;
@@ -17,7 +17,7 @@
                  if (command.frameEnd)
                      --s_framesQueued;
 -                if (command.data.capacity() != 0u && s_free.size() < 16u)
-+                // Hidden Leaf: up to 256 kept (a fight frame posts hundreds of transfers: with 16 the game thread
++                // NSUN5: up to 256 kept (a fight frame posts hundreds of transfers: with 16 the game thread
 +                // allocated and freed a vector for most of them), none over 4 MB
 +                if (command.data.capacity() != 0u && command.data.capacity() <= (4u << 20) && s_free.size() < 256u)
                  {
@@ -30,7 +30,7 @@
                  }
                  const uint32_t sizeBytes = static_cast<uint32_t>(xfer.size);
 -                std::vector<uint8_t> payload(sizeBytes);
-+                // Hidden Leaf: one buffer kept per thread (the sound's DMAs come many per frame)
++                // NSUN5: one buffer kept per thread (the sound's DMAs come many per frame)
 +                thread_local std::vector<uint8_t> payload;
 +                payload.resize(sizeBytes);
                  if (!readEeRange(rdram, xfer.src, payload.data(), sizeBytes) || !runtime->writeIopMemory(xfer.dest, payload.data(), payload.size()))

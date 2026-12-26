@@ -6,7 +6,7 @@ index 146a4a8..3de232c 100644
      uint8_t *m_rdram = nullptr;
      std::array<std::deque<int>, kPriorityCount> m_readyQueues{};
      std::unordered_map<int, GuestThread> m_threads;
-+    // Hidden Leaf: the last thread(id) found (the current thread, asked for on every dispatch); an unordered_map keeps its
++    // NSUN5: the last thread(id) found (the current thread, asked for on every dispatch); an unordered_map keeps its
 +    // nodes where they are when it grows, so only an erase or a clear forgets it
 +    int m_threadCacheId = -1;
 +    GuestThread *m_threadCache = nullptr;

@@ -8,7 +8,7 @@ namespace hlgs
     {
         constexpr uint8_t kTransfer = 0, kVSync = 1, kReadFifo2 = 2, kRegisters = 3;
         constexpr uint64_t kPrivRegs = 8192;
-    } // namespace
+    }
 
     bool Stream::readHeader()
     {
@@ -115,4 +115,4 @@ namespace hlgs
         ++m_packets;
         return Result::Packet;
     }
-} // namespace hlgs
+}

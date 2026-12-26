@@ -1,15 +1,3 @@
-// Hidden Leaf: an interpreter for the EE (R5900) code the engine was not recompiled from (docs/plano.md, "Mods sem pacote
-// de código"). It is a RecompiledFunction like the generated ones and keeps their contract: it runs from ctx->pc, a call
-// goes through dispatchGuestBranch, a jump or a return leaves with ctx->pc on the target, a backward branch is an EE safe
-// point (eeCheckpointDue), and it can be entered again at any instruction. Each instruction does what the PS2Recomp
-// translators emit for it, with the same macros (ps2_runtime_macros.h), so it gives what the generated code gives.
-//
-// HL_INTERP=all: every generated function of the program (not the stubs: HL_INTERP_KEEP=<un5_config.toml>, its
-// name@0xaddress entries) whose instructions are all covered goes on the interpreter; the rest stays native. The functions'
-// bounds come from HL_INTERP_MAP=<un5_map.csv> (name,start,end: the generated table only has their entries and resume
-// points, not every address). A test of the
-// interpreter against the generated code: same route, same state (tools/hlbench.py diff).
-// HL_INTERP=0xLO-0xHI[,...]: only the functions that start in those ranges.
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
 
@@ -31,10 +19,9 @@
 
 void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime);
 
-// (the runtime builds its sources in unity batches: everything here in its own namespace)
 namespace hl_interp_detail
 {
-    using std::isnan; // (the FPU compare macros call it unqualified)
+    using std::isnan;
 
     enum : uint32_t
     {
@@ -61,13 +48,11 @@ namespace hl_interp_detail
 
     [[noreturn]] void unhandled(const char *what, uint32_t pc, uint32_t w)
     {
-        // what the generated code does for an instruction its translator does not handle
         char text[160];
         std::snprintf(text, sizeof(text), "%s at 0x%X raw=0x%08X", what, pc, w);
         throw std::runtime_error(text);
     }
 
-// X(...): the instruction's work, run only when it is not a dry pass (the dry pass answers "is it covered?")
 #define X(...)                    \
     do                            \
     {                             \
@@ -77,7 +62,6 @@ namespace hl_interp_detail
         }                         \
         return true;              \
     } while (0)
-// T(text): an instruction the translator emits as a throw
 #define T(text) X(unhandled(text, pc, f.w))
 
     template <bool Dry>
@@ -86,7 +70,7 @@ namespace hl_interp_detail
         const uint32_t rs = f.rs, rt = f.rt, rd = f.rd, sa = f.sa;
         switch (f.fn)
         {
-        case 0x00: // SLL (sll $0,... is a nop)
+        case 0x00:
             if (rd == 0)
                 X((void)0);
             X(SET_GPR_S32(ctx, rd, (int32_t)SLL32(GPR_U32(ctx, rt), sa)));
@@ -97,10 +81,10 @@ namespace hl_interp_detail
         case 0x07: X(SET_GPR_S32(ctx, rd, SRA32(GPR_S32(ctx, rt), GPR_U32(ctx, rs) & 0x1F)));
         case 0x0A: X(if (GPR_U64(ctx, rt) == 0) SET_GPR_VEC(ctx, rd, GPR_VEC(ctx, rs)));
         case 0x0B: X(if (GPR_U64(ctx, rt) != 0) SET_GPR_VEC(ctx, rd, GPR_VEC(ctx, rs)));
-        case 0x0C: // SYSCALL
+        case 0x0C:
             X(ctx->pc = pc + 4u; runtime->handleSyscall(rdram, ctx, (f.w >> 6) & 0xFFFFFu));
         case 0x0D: X(runtime->handleBreak(rdram, ctx));
-        case 0x0F: X((void)0); // SYNC
+        case 0x0F: X((void)0);
         case 0x10: X(SET_GPR_U64(ctx, rd, ctx->hi));
         case 0x11: X(ctx->hi = GPR_U64(ctx, rs));
         case 0x12: X(SET_GPR_U64(ctx, rd, ctx->lo));
@@ -108,7 +92,7 @@ namespace hl_interp_detail
         case 0x14: X(SET_GPR_U64(ctx, rd, GPR_U64(ctx, rt) << (GPR_U32(ctx, rs) & 0x3F)));
         case 0x16: X(SET_GPR_U64(ctx, rd, GPR_U64(ctx, rt) >> (GPR_U32(ctx, rs) & 0x3F)));
         case 0x17: X(SET_GPR_S64(ctx, rd, GPR_S64(ctx, rt) >> (GPR_U32(ctx, rs) & 0x3F)));
-        case 0x18: // MULT (with the R5900's rd)
+        case 0x18:
             X({
                 int64_t result = (int64_t)GPR_S32(ctx, rs) * (int64_t)GPR_S32(ctx, rt);
                 ctx->lo = (uint64_t)(int64_t)(int32_t)result;
@@ -116,7 +100,7 @@ namespace hl_interp_detail
                 if (rd != 0)
                     SET_GPR_S32(ctx, rd, (int32_t)result);
             });
-        case 0x19: // MULTU
+        case 0x19:
             X({
                 uint64_t result = (uint64_t)GPR_U32(ctx, rs) * (uint64_t)GPR_U32(ctx, rt);
                 ctx->lo = (uint64_t)(int64_t)(int32_t)result;
@@ -124,7 +108,7 @@ namespace hl_interp_detail
                 if (rd != 0)
                     SET_GPR_S32(ctx, rd, (int32_t)result);
             });
-        case 0x1A: // DIV
+        case 0x1A:
             X({
                 int32_t divisor = GPR_S32(ctx, rt);
                 int32_t dividend = GPR_S32(ctx, rs);
@@ -147,7 +131,7 @@ namespace hl_interp_detail
                     ctx->hi = (uint64_t)(int64_t)dividend;
                 }
             });
-        case 0x1B: // DIVU
+        case 0x1B:
             X({
                 uint32_t divisor = GPR_U32(ctx, rt);
                 if (divisor != 0)
@@ -161,7 +145,7 @@ namespace hl_interp_detail
                     ctx->hi = (uint64_t)(int64_t)(int32_t)GPR_U32(ctx, rs);
                 }
             });
-        case 0x20: // ADD
+        case 0x20:
             X({
                 int32_t rsVal = GPR_S32(ctx, rs);
                 int32_t rtVal = GPR_S32(ctx, rt);
@@ -172,7 +156,7 @@ namespace hl_interp_detail
                     SET_GPR_S32(ctx, rd, (int32_t)result);
             });
         case 0x21: X(SET_GPR_S32(ctx, rd, (int32_t)ADD32(GPR_U32(ctx, rs), GPR_U32(ctx, rt))));
-        case 0x22: // SUB
+        case 0x22:
             X({
                 uint32_t tmp;
                 bool ov;
@@ -191,7 +175,7 @@ namespace hl_interp_detail
         case 0x29: X(ctx->sa = GPR_U32(ctx, rs) & 0x7F);
         case 0x2A: X(SET_GPR_U64(ctx, rd, ((int64_t)GPR_S64(ctx, rs) < (int64_t)GPR_S64(ctx, rt)) ? 1 : 0));
         case 0x2B: X(SET_GPR_U64(ctx, rd, ((uint64_t)GPR_U64(ctx, rs) < (uint64_t)GPR_U64(ctx, rt)) ? 1 : 0));
-        case 0x2C: // DADD
+        case 0x2C:
             X({
                 int64_t a = (int64_t)GPR_S64(ctx, rs);
                 int64_t b = (int64_t)GPR_S64(ctx, rt);
@@ -202,7 +186,7 @@ namespace hl_interp_detail
                     SET_GPR_S64(ctx, rd, r);
             });
         case 0x2D: X(SET_GPR_U64(ctx, rd, (uint64_t)GPR_U64(ctx, rs) + (uint64_t)GPR_U64(ctx, rt)));
-        case 0x2E: // DSUB
+        case 0x2E:
             X({
                 int64_t a = (int64_t)GPR_S64(ctx, rs);
                 int64_t b = (int64_t)GPR_S64(ctx, rt);
@@ -256,7 +240,7 @@ namespace hl_interp_detail
         const uint32_t rt = f.rt;
         switch (f.rs)
         {
-        case 0x00: // MFC0
+        case 0x00:
             switch (f.rd)
             {
             case 0: X(SET_GPR_S32(ctx, rt, (int32_t)ctx->cop0_index));
@@ -283,7 +267,7 @@ namespace hl_interp_detail
             case 30: X(SET_GPR_S32(ctx, rt, (int32_t)ctx->cop0_errorepc));
             default: X(SET_GPR_S32(ctx, rt, 0));
             }
-        case 0x04: // MTC0
+        case 0x04:
             switch (f.rd)
             {
             case 0: X(ctx->cop0_index = GPR_U32(ctx, rt) & 0x3F);
@@ -304,9 +288,9 @@ namespace hl_interp_detail
             case 28: X(ctx->cop0_taglo = GPR_U32(ctx, rt));
             case 29: X(ctx->cop0_taghi = GPR_U32(ctx, rt));
             case 30: X(ctx->cop0_errorepc = GPR_U32(ctx, rt));
-            default: X((void)0); // (read-only or not kept: ignored)
+            default: X((void)0);
             }
-        case 0x10: // CO
+        case 0x10:
             switch (f.fn)
             {
             case 0x01: X(runtime->handleTLBR(rdram, ctx));
@@ -315,7 +299,7 @@ namespace hl_interp_detail
             case 0x08: X(runtime->handleTLBP(rdram, ctx));
             case 0x38: X(ctx->cop0_status |= 0x10000);
             case 0x39: X(ctx->cop0_status &= ~0x10000);
-            default: T("Unhandled COP0 CO-OP"); // (ERET is a jump: run())
+            default: T("Unhandled COP0 CO-OP");
             }
         default:
             T("Unhandled COP0 instruction format");
@@ -333,15 +317,15 @@ namespace hl_interp_detail
         {
         case 0x00: X({ uint32_t bits; std::memcpy(&bits, &ctx->f[fs], sizeof(bits)); SET_GPR_U32(ctx, ft, bits); });
         case 0x04: X({ uint32_t bits = GPR_U32(ctx, ft); std::memcpy(&ctx->f[fs], &bits, sizeof(bits)); });
-        case 0x02: // CFC1
+        case 0x02:
             if (fs == 31)
                 X(SET_GPR_U32(ctx, ft, ctx->fcr31));
             X(SET_GPR_U32(ctx, ft, 0));
-        case 0x06: // CTC1
+        case 0x06:
             if (fs == 31)
                 X(ctx->fcr31 = GPR_U32(ctx, ft) & 0x0183FFFF);
             X((void)0);
-        case 0x10: // S
+        case 0x10:
             switch (f.fn)
             {
             case 0x00: X(ctx->f[fd] = FPU_ADD_S(ctx->f[fs], ctx->f[ft]));
@@ -385,7 +369,7 @@ namespace hl_interp_detail
             case 0x3F: FCMP(FPU_C_NGT_S);
             default: T("Unhandled FPU.S instruction");
             }
-        case 0x14: // W
+        case 0x14:
             if (f.fn == 0x20)
                 X({ int32_t tmp; std::memcpy(&tmp, &ctx->f[fs], sizeof(tmp)); ctx->f[fd] = FPU_CVT_S_W(tmp); });
             T("Unhandled FPU.W instruction");
@@ -402,7 +386,6 @@ namespace hl_interp_detail
         (void)runtime;
         (void)pc;
         const uint32_t rs = f.rs, rt = f.rt, rd = f.rd, sa = f.sa;
-// the multiply-accumulates: acc = hi:lo (or hi1:lo1), then the sum or difference back, sign-extended halves, and rd
 #define MACC(HI, LO, PT, GET, OPER)                                                \
     X({                                                                            \
         uint64_t acc = Ps2HiLoToU64(ctx->HI, ctx->LO);                             \
@@ -419,7 +402,7 @@ namespace hl_interp_detail
         case 0x11: X(ctx->hi1 = GPR_U64(ctx, rs));
         case 0x12: X(SET_GPR_U64(ctx, rd, ctx->lo1));
         case 0x13: X(ctx->lo1 = GPR_U64(ctx, rs));
-        case 0x18: // MULT1
+        case 0x18:
             X({
                 int64_t result = (int64_t)GPR_S32(ctx, rs) * (int64_t)GPR_S32(ctx, rt);
                 ctx->lo1 = (uint64_t)(int64_t)(int32_t)result;
@@ -427,7 +410,7 @@ namespace hl_interp_detail
                 if (rd != 0)
                     SET_GPR_S32(ctx, rd, (int32_t)result);
             });
-        case 0x19: // MULTU1
+        case 0x19:
             X({
                 uint64_t result = (uint64_t)GPR_U32(ctx, rs) * (uint64_t)GPR_U32(ctx, rt);
                 ctx->lo1 = (uint64_t)(int64_t)(int32_t)result;
@@ -435,7 +418,7 @@ namespace hl_interp_detail
                 if (rd != 0)
                     SET_GPR_S32(ctx, rd, (int32_t)result);
             });
-        case 0x1A: // DIV1
+        case 0x1A:
             X({
                 int32_t divisor = GPR_S32(ctx, rt);
                 int32_t dividend = GPR_S32(ctx, rs);
@@ -458,7 +441,7 @@ namespace hl_interp_detail
                     ctx->hi1 = (uint64_t)(int64_t)dividend;
                 }
             });
-        case 0x1B: // DIVU1
+        case 0x1B:
             X({
                 uint32_t divisor = GPR_U32(ctx, rt);
                 if (divisor != 0)
@@ -478,7 +461,7 @@ namespace hl_interp_detail
         case 0x03: MACC(hi, lo, uint64_t, GPR_U32, -);
         case 0x20: MACC(hi1, lo1, int64_t, GPR_S32, +);
         case 0x21: MACC(hi1, lo1, uint64_t, GPR_U32, +);
-        case 0x04: // PLZCW
+        case 0x04:
             X({
                 uint64_t v = GPR_U64(ctx, rs);
                 uint32_t lo = (uint32_t)(v & 0xFFFFFFFFu);
@@ -491,11 +474,11 @@ namespace hl_interp_detail
         case 0x3C: X(SET_GPR_VEC(ctx, rd, _mm_slli_epi32(GPR_VEC(ctx, rt), sa)));
         case 0x3E: X(SET_GPR_VEC(ctx, rd, _mm_srli_epi32(GPR_VEC(ctx, rt), sa)));
         case 0x3F: X(SET_GPR_VEC(ctx, rd, _mm_srai_epi32(GPR_VEC(ctx, rt), sa)));
-        case 0x28: // MMI1
-            if (sa == 0x18) // PADDUB
+        case 0x28:
+            if (sa == 0x18)
                 X(SET_GPR_VEC(ctx, rd, _mm_adds_epu8(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
             return false;
-        case 0x09: // MMI2
+        case 0x09:
             switch (sa)
             {
             case 0x0E: X(SET_GPR_VEC(ctx, rd, PS2_PCPYLD(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
@@ -503,7 +486,7 @@ namespace hl_interp_detail
             case 0x13: X(SET_GPR_VEC(ctx, rd, PS2_PXOR(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
             default: return false;
             }
-        case 0x29: // MMI3
+        case 0x29:
             switch (sa)
             {
             case 0x0E: X(SET_GPR_VEC(ctx, rd, _mm_unpackhi_epi64(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
@@ -512,12 +495,11 @@ namespace hl_interp_detail
             default: return false;
             }
         default:
-            return false; // (MMI0, PMFHL, PMTHL, the rest of MMI1-3: not yet)
+            return false;
         }
 #undef MACC
     }
 
-    // A non-branch instruction. False: not covered yet (the dry pass keeps such a function native).
     template <bool Dry>
     bool exec(uint32_t w, uint32_t pc, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
@@ -703,7 +685,7 @@ namespace hl_interp_detail
                 ctx->lladdr = 0;
             });
         case OP_COP2:
-            return false; // the VU0 macro instructions: not yet
+            return false;
         default:
             T("Unhandled opcode");
         }
@@ -711,7 +693,6 @@ namespace hl_interp_detail
 #undef X
 #undef T
 
-    // ---- branches: the condition is taken before the delay slot, as in the generated code ----
     enum class Kind
     {
         None,
@@ -727,7 +708,7 @@ namespace hl_interp_detail
     {
         Kind kind = Kind::None;
         bool likely = false;
-        int link = 0; // 1: $ra always (BLTZAL/BGEZAL), 2: $ra if taken (BLTZALL/BGEZALL)
+        int link = 0;
         uint32_t target = 0;
     };
 
@@ -770,7 +751,7 @@ namespace hl_interp_detail
             b.target = relTarget;
             return b;
         case OP_COP0:
-            if (f.rs == 0x08) // BC0x: the generated code never takes it (no condition), the delay slot always runs
+            if (f.rs == 0x08)
             {
                 b.kind = Kind::Cond;
                 b.target = relTarget;
@@ -807,7 +788,7 @@ namespace hl_interp_detail
         case OP_REGIMM: return (rt & 1u) ? GPR_S64(ctx, rs) >= 0 : GPR_S64(ctx, rs) < 0;
         case OP_COP1: return (rt == 0x00 || rt == 0x02) ? !(ctx->fcr31 & 0x800000) : (ctx->fcr31 & 0x800000) != 0;
         case OP_COP2: return (rt == 0x00 || rt == 0x02) ? !(ctx->vu0_status & 0x1) : (ctx->vu0_status & 0x1) != 0;
-        default: return false; // (BC0x)
+        default: return false;
         }
     }
 
@@ -822,7 +803,7 @@ namespace hl_interp_detail
         }
         catch (...)
         {
-            return true; // (a throw in the dry pass would be a bug; the instruction is one the translator throws on)
+            return true;
         }
     }
 
@@ -833,7 +814,6 @@ namespace hl_interp_detail
         std::abort();
     }
 
-    // ---- what runs on the interpreter ----
     std::atomic<bool> g_on{false};
     uint64_t g_runs = 0;
 
@@ -894,16 +874,16 @@ namespace hl_interp_detail
         const uint32_t base = g_ps2RecompiledFunctionTableBase;
         const uint32_t tableEnd = g_ps2RecompiledFunctionTableEnd;
         size_t functions = 0, slots = 0, kept = 0, uncovered = 0;
-        std::map<uint32_t, size_t> missing; // (op << 8 | fn): count, for the log
+        std::map<uint32_t, size_t> missing;
         std::ifstream map(std::getenv("HL_INTERP_MAP") ? std::getenv("HL_INTERP_MAP") : "");
         if (!map)
-            std::fprintf(stderr, "[interp] no HL_INTERP_MAP (un5_map.csv): nothing put on the interpreter\n");
+            std::fprintf(stderr, "[interp] no HL_INTERP_MAP (nsun5_map.csv): nothing put on the interpreter\n");
         std::string line;
         while (!keep.empty() && std::getline(map, line))
         {
             const size_t c1 = line.find(','), c2 = line.find(',', c1 + 1);
             if (c1 == std::string::npos || c2 == std::string::npos || line.compare(c1 + 1, 2, "0x") != 0)
-                continue; // (the header)
+                continue;
             const uint32_t start = static_cast<uint32_t>(std::strtoul(line.c_str() + c1 + 1, nullptr, 16));
             const uint32_t end = static_cast<uint32_t>(std::strtoul(line.c_str() + c2 + 1, nullptr, 16));
             if (start < base || end > tableEnd || end <= start || (start & 3u) != 0u)
@@ -954,7 +934,6 @@ namespace hl_interp_detail
         InterpInstall() { g_hlAfterElfLoad = &afterElfLoad; }
     } interpInstall;
 
-    // the delay slot, as the generated code runs it (a nop is skipped)
     inline void delaySlot(uint32_t branchPc, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const uint32_t w = Ps2FastRead32(rdram, branchPc + 4u);
@@ -1031,8 +1010,8 @@ void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
             delaySlot(pc, rdram, ctx, runtime);
             ctx->pc = target;
             if (f.rs == 31u || !handledHere(target))
-                return; // a return, or a jump out: the dispatcher goes on from ctx->pc
-            pc = target; // (a jump table inside code on the interpreter)
+                return;
+            pc = target;
             continue;
         }
         case Kind::J:

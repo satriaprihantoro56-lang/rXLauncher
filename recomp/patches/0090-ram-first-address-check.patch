@@ -6,7 +6,7 @@ index f7689e0..0c002ac 100644
  
  static inline constexpr bool Ps2IsSpecialAddress(uint32_t addr)
  {
-+    // Hidden Leaf: main RAM first (almost every access of the game's code): every special range is above it
++    // NSUN5: main RAM first (almost every access of the game's code): every special range is above it
 +    if (addr < PS2_RAM_SIZE)
 +        return false;
      if (Ps2IsKseg23Address(addr))

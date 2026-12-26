@@ -1,7 +1,3 @@
-// The SPU2 of ARMSX2 (PCSX2's, with its NEON reverb) under ps2xIOP. Its sources compile unchanged against compat/; this file
-// is the part of pcsx2/SPU2/spu2.cpp that is not about PCSX2's output stream and settings, and the ties to the IOP: its
-// registers, DMA channels 4 and 7, its interrupts, its clock. Everything runs on the thread of the IOP.
-// HL_SPU2=0 leaves the IOP's old stand-in (no sound).
 #include <atomic>
 #include "Config.h"
 #include "SPU2/defs.h"
@@ -38,6 +34,8 @@
 #include <ctime>
 
 HlPsxRegs psxRegs;
+HlIopMemCompat g_hlIopMemCompat;
+HlIopMemCompat* iopMem = &g_hlIopMemCompat;
 HlPsxCounter psxCounters[8];
 u32 psxNextDeltaCounter = 0, psxNextStartCounter = 0;
 HlEmuConfig EmuConfig;
@@ -58,8 +56,6 @@ namespace
     const uint64_t *s_cycles = nullptr;
     uint32_t s_irqs = 0;
 
-    // ---- the output: 48 kHz stereo to SDL. The samples come in bursts (the IOP advances with the game's work inside each
-    // vsync), so the stream holds some back before it starts, and again after running dry.
 #if !defined(HL_NO_SDL3)
     SDL_AudioStream *s_stream = nullptr;
 #endif
@@ -69,8 +65,8 @@ namespace
     std::atomic<bool> s_muted{false};
     constexpr uint32_t kChunkFrames = 256u;
     constexpr int kBytesPerFrame = 2 * static_cast<int>(sizeof(float));
-    constexpr int kStartBytes = 48000 * kBytesPerFrame * 70 / 1000;
-    constexpr int kMaxBytes = 48000 * kBytesPerFrame * 200 / 1000;
+    constexpr int kStartBytes = 48000 * kBytesPerFrame * 140 / 1000;
+    constexpr int kMaxBytes = 48000 * kBytesPerFrame * 300 / 1000;
     std::array<float, kChunkFrames * 2u> s_chunk;
     uint32_t s_chunkPos = 0;
     bool s_playing = false;
@@ -78,7 +74,6 @@ namespace
 
     void writeChunk()
     {
-        // HL_SPU2_DUMP=<file>: the sound as raw 48 kHz stereo floats, the last 120 s (to look at it without a speaker)
         static FILE *const s_dump = []() -> FILE * {
             const char *path = std::getenv("HL_SPU2_DUMP");
             return path ? std::fopen(path, "wb") : nullptr;
@@ -94,7 +89,6 @@ namespace
             std::fwrite(s_chunk.data(), sizeof(float), s_chunk.size(), s_dump);
             s_dumped += kChunkFrames;
         }
-        // HL_PERF: how loud it was, a line a second
         static const bool s_levels = std::getenv("HL_PERF") != nullptr;
         if (s_levels)
         {
@@ -127,10 +121,19 @@ namespace
                 return;
             if (s_muted.load(std::memory_order_relaxed))
                 return;
+            static int s_dryChunks = 0;
             if (s_playing && queued == 0)
             {
-                s_aaudio->setPaused(true);
-                s_playing = false;
+                if (++s_dryChunks >= 4)
+                {
+                    s_aaudio->setPaused(true);
+                    s_playing = false;
+                    s_dryChunks = 0;
+                }
+            }
+            else
+            {
+                s_dryChunks = 0;
             }
             s_aaudio->pushFrames(s_chunk.data(), kChunkFrames);
             if (!s_playing && static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame >= kStartBytes)
@@ -138,15 +141,13 @@ namespace
                 s_aaudio->setPaused(false);
                 s_playing = true;
             }
-            // The same drift control as the SDL path below: the queue is held near 80 ms by playing up to 1% faster or slower
-            // (the device's clock is not the game's). HL_SPU2_DRIFT=0: off.
             static const bool s_driftAa = []() {
                 const char *e = std::getenv("HL_SPU2_DRIFT");
                 return e == nullptr || e[0] != '0';
             }();
             if (s_driftAa && s_playing)
             {
-                constexpr float kTarget = 48000.0f * kBytesPerFrame * 80.0f / 1000.0f;
+                constexpr float kTarget = 48000.0f * kBytesPerFrame * 160.0f / 1000.0f;
                 static float s_avgAa = kTarget, s_ratioAa = 1.0f;
                 s_avgAa += (static_cast<float>(s_aaudio->queuedFrames()) * kBytesPerFrame - s_avgAa) * (1.0f / 190.0f);
                 const float ratio = 1.0f + std::clamp((s_avgAa - kTarget) / kTarget * 0.01f, -0.01f, 0.01f);
@@ -163,9 +164,6 @@ namespace
         if (!s_stream)
             return;
         const int queued = SDL_GetAudioStreamQueued(s_stream);
-        // HL_SPU2_REC=<file>: the sound that goes to the device, as 48 kHz stereo 16-bit, on the wall clock: while the device's
-        // queue ran dry the speaker played nothing, and so many zeros go in, so the file plays as the speaker did. The log says
-        // when its first sample is ([snd-rec] start, epoch ms), for putting it under a screen recording.
         static FILE *const s_rec = []() -> FILE * {
             const char *path = std::getenv("HL_SPU2_REC");
             return path ? std::fopen(path, "wb") : nullptr;
@@ -204,9 +202,9 @@ namespace
             }
         }
         if (queued > kMaxBytes)
-            return; // (the game ran ahead of real time: HL_FAST_UNTIL)
+            return;
         if (s_muted.load(std::memory_order_relaxed))
-            return; // (the online match's way to the character select, run fast and unheard)
+            return;
         if (s_playing && queued == 0)
         {
             SDL_PauseAudioStreamDevice(s_stream);
@@ -218,16 +216,13 @@ namespace
             SDL_ResumeAudioStreamDevice(s_stream);
             s_playing = true;
         }
-        // Hold the queue near kTargetBytes by playing up to 1% faster or slower. Without it the queue settles wherever the
-        // first bursts left it (117-197 ms in the films, Odin and Cube, 2026-11-05) and the sound plays that far behind the
-        // picture. The average queue moves about 1 s behind (a chunk is 5.3 ms). HL_SPU2_DRIFT=0: off.
         static const bool s_drift = []() {
             const char *e = std::getenv("HL_SPU2_DRIFT");
             return e == nullptr || e[0] != '0';
         }();
         if (s_drift && s_playing)
         {
-            constexpr float kTargetBytes = 48000.0f * kBytesPerFrame * 80.0f / 1000.0f; // (60 ms ran nearly dry at the films' ends)
+            constexpr float kTargetBytes = 48000.0f * kBytesPerFrame * 80.0f / 1000.0f;
             static float s_avg = kTargetBytes, s_ratio = 1.0f;
             s_avg += (static_cast<float>(SDL_GetAudioStreamQueued(s_stream)) - s_avg) * (1.0f / 190.0f);
             const float ratio = 1.0f + std::clamp((s_avg - kTargetBytes) / kTargetBytes * 0.01f, -0.01f, 0.01f);
@@ -237,7 +232,7 @@ namespace
                 s_ratio = ratio;
             }
         }
-#endif // !HL_NO_SDL3
+#endif
     }
 
     void reset()
@@ -246,14 +241,13 @@ namespace
         SPU2::RegisterNEONBackend();
         std::memset(spu2regs, 0, 0x010000);
         std::memset(_spu2mem, 0, 0x200000);
-        std::memset(_spu2mem + 0x2800, 7, 0x10); // (from pcsx2: what the BIOS leaves there, and voices loop on it)
+        std::memset(_spu2mem + 0x2800, 7, 0x10);
         std::memset(_spu2mem + 0xe870, 7, 0x10);
         Spdif.Info = 0;
         Cores[0].Init(0);
         Cores[1].Init(1);
     }
 
-    // ---- what ps2xIOP calls
     void attach(const uint64_t *cycles, uint8_t *ram)
     {
         s_cycles = cycles;
@@ -269,7 +263,6 @@ namespace
         TimeUpdate(psxRegs.cycle);
     }
 
-    // HL_SPU2_LOG=N: the first N register accesses and DMAs
     bool logging()
     {
         static const long s_limit = [] {
@@ -297,7 +290,6 @@ namespace
         SPU2write(phys, value);
     }
 
-    // As pcsx2's psxDma4 and psxDma7: the size in 16-bit units, the direction in CHCR
     void dma(bool secondCore, uint32_t madr, uint32_t bcr, uint32_t chcr)
     {
         psxRegs.cycle = static_cast<u32>(*s_cycles);
@@ -332,7 +324,6 @@ namespace
     const ps2x::iop::detail::Spu2Hooks kHooks{attach, advance, read16, write16, dma, takeIrqs};
 }
 
-// ---- what the SPU2's sources ask of the rest of PCSX2
 u8 *iopPhysMem(u32 address)
 {
     return s_ram + (address & 0x1FFFFFu);
@@ -357,7 +348,6 @@ void spu2Irq()
     s_irqs |= ps2x::iop::detail::Spu2Hooks::kSpu2Irq;
 }
 
-// ---- from pcsx2/SPU2/spu2.cpp
 void SPU2readDMA4Mem(u16 *pMem, u32 size)
 {
     TimeUpdate(psxRegs.cycle);
@@ -409,7 +399,7 @@ u16 SPU2read(u32 rmem)
         omem ^= 0x400;
         core = 1;
     }
-    if (omem == 0x1f9001AC) // (as in pcsx2: mem has only the low half, so this is the register below in practice)
+    if (omem == 0x1f9001AC)
     {
         Cores[core].ActiveTSA = Cores[core].TSA;
         for (int i = 0; i < 2; i++)
@@ -439,7 +429,6 @@ void SPU2write(u32 rmem, u16 value)
 void spu2Output(StereoOut32 out)
 {
     float conv[2] = {static_cast<float>(clamp_mix(out.Left)) / INT16_MAX, static_cast<float>(clamp_mix(out.Right)) / INT16_MAX};
-    // (some games leave a voice paused at volume: a DC offset; pcsx2 filters it out)
     float filtered[2];
     for (int c = 0; c < 2; ++c)
     {
@@ -448,15 +437,11 @@ void spu2Output(StereoOut32 out)
         s_dcOut[c] = output;
         filtered[c] = output;
     }
-    // Peak limiter, both channels linked (HL_SPU2_LIMIT=0 turns it off): the DC filter takes a mix that clamp_mix already
-    // saturated past 1.0 (up to 1.46 seen in the route, half of the seconds above 1.0), where PCSX2's output to 16 bits
-    // clips it. Instant attack, 100 ms release, ceiling 0.98: the gain only drops around a peak, so the loudness is the
-    // same as PCSX2's and nothing goes past the ceiling.
     static const bool s_limit = []() { const char *v = std::getenv("HL_SPU2_LIMIT"); return v == nullptr || v[0] != '0'; }();
     if (s_limit)
     {
         constexpr float kCeiling = 0.98f;
-        constexpr float kRelease = 0.99979f; // exp(-1 / (0.1 s * 48000))
+        constexpr float kRelease = 0.99979f;
         static float s_env = 0.0f;
         const float level = std::max(std::fabs(filtered[0]), std::fabs(filtered[1]));
         s_env = std::max(level, s_env * kRelease);
@@ -467,8 +452,6 @@ void spu2Output(StereoOut32 out)
             filtered[1] *= gain;
         }
     }
-    // HL_SND_ONSET=1: where the sound starts and stops (10 ms windows, before the limiter), with the vsync, against the
-    // films' [mpeg-pic] lines
     static const bool s_onset = std::getenv("HL_SND_ONSET") != nullptr;
     if (s_onset)
     {
@@ -522,7 +505,6 @@ u32 SPU2::GetConsoleSampleRate()
     return SPU2::SAMPLE_RATE;
 }
 
-// Called by the host before the game starts, on the main thread.
 void hl_spu2_install()
 {
     if (const char *value = std::getenv("HL_SPU2"); value && value[0] == '0')
@@ -530,7 +512,7 @@ void hl_spu2_install()
     ps2x::iop::detail::g_spu2 = &kHooks;
 #if defined(HL_SEAM_AAUDIO)
 #if defined(HL_NO_SDL3)
-    {   // (no SDL in this build: AAudio is the only output)
+    {
 #else
     if (const char *forceSdl = std::getenv("HL_SPU2_SDL"); !(forceSdl && forceSdl[0] == '1'))
     {
@@ -559,7 +541,6 @@ void hl_spu2_install()
 #endif
 }
 
-// The online match's way into the character select (hl_online.cpp): the game runs there fast, its menus unheard.
 void hl_spu2_mute(bool muted)
 {
     s_muted.store(muted, std::memory_order_relaxed);
@@ -576,7 +557,6 @@ void hl_spu2_mute(bool muted)
 #endif
 }
 
-// The panel's pause: the queued sound stays where it is.
 void hl_spu2_pause(bool paused)
 {
 #if defined(HL_SEAM_AAUDIO)

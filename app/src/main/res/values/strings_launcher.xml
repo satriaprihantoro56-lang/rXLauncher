@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's navigation and its pages (More, Cheats, Debug, the screen and renderer settings). -->
 <resources>
     <string name="ln_nav_online">Online</string>
     <string name="ln_nav_more">More</string>
@@ -24,7 +23,6 @@
     <string name="ln_cheat_opening">Opening</string>
     <string name="ln_cheat_roster">Characters</string>
     <string name="ln_cheats_sub">They apply the next time the game starts</string>
-    <string name="ln_skip_intro_text">The logos and the three opening movies are skipped: START is pressed for you until the title. The language choice still waits for you.</string>
     <string name="ln_unlock_text">While this is on, every character and link is open in Free Battle.</string>
     <string name="ln_unlock_q_text">If you save in the game while this is on, the unlocks are written to the memory card and stay even after you turn it off; the app cannot undo that. Export your save first (Settings, Memory card) if you want to keep your current progress.</string>
     <string name="ln_cheats_how">Both options are read when the game starts: change them before pressing Play.\n\nPCSX2 cheats (.pnach) do not apply: NSUN5 runs the game\'s code recompiled, not in an emulator.</string>

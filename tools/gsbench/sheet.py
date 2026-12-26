@@ -1,5 +1,3 @@
-# sheet.py <pcsx2 prefix> <recomp txt> <hl_frames dir> <out.png> [fight|overlay]: PCSX2 (left) x recomp (right) per shot
-# (HLB_SHOT by fight frame, or HLB_OSHOT by vsyncs after an overlay appears)
 import sys, os, re, glob
 from PIL import Image
 pp, rtxt, fr, out = sys.argv[1:5]; fight = int(sys.argv[5]) if len(sys.argv) > 5 else 1

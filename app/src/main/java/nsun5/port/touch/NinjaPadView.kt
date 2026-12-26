@@ -34,19 +34,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * The on-screen controller for Ultimate Ninja 5. Three scenes ([PadScene]): a fight (D-pad, the fighting buttons and
- * one-touch jutsu), the campaign's map (a stick) and menus (D-pad and the PS2 diamond); the scene follows the game
- * ([TouchBridge.scene]) or the SCENE button. Every button shows what it does (a kunai to attack, a spiral for chakra, a
- * shuriken for items…) with the console's letter in a corner.
- *
- * Touches become the PS2 pad's buttons and stick ([TouchListener.onPad]); the jutsu buttons, the two specials (↑ ↑ ○,
- * ↓ ↓ ○) and the user's macros play their sequence of presses. The buttons show their icon only; the names come with
- * [TouchConfig.showNames]. "Toque Pro" ([TouchConfig.pro]) slides across every control and gives the fight a larger
- * fixed D-pad with a wide touch area. In edit mode the controls of the scene shown are moved, resized and hidden, each scene
- * with its own layout, and the changed layout goes to [TouchListener.onConfigChanged]. The same view is the in-game
- * overlay and the launcher's editor and preview.
- */
 @SuppressLint("ViewConstructor")
 class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = false) : View(context), TouchSurface {
 
@@ -91,7 +78,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             if (v != null) scene = v
         }
 
-    /** The scene on screen now. */
+    
     private var scene: PadScene = PadScene.FIGHT
         set(v) {
             if (field != v) {
@@ -101,8 +88,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 rebuild()
             }
         }
-
-    // ---- layout
 
     private class El(
         val key: String,
@@ -153,8 +138,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     }
 
     private fun baseSize(kind: CtlKind, size: Float): Pair<Float, Float> = when (kind) {
-        CtlKind.SHOULDER -> size * 0.67f to size * 0.67f // (L1/R1 are round buttons in the skin)
-        CtlKind.PILL, CtlKind.SYSTEM -> size to size * 0.515f // (START and the menu: the skin's pill, 1024 x 529)
+        CtlKind.SHOULDER -> size * 0.67f to size * 0.67f
+        CtlKind.PILL, CtlKind.SYSTEM -> size to size * 0.515f
         else -> size to size
     }
 
@@ -174,19 +159,15 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             els += El(key, ctl, macro, kind, cx, cy, w, h, p.scale, p.visible, p.opacity)
         }
         val gestures = scene == PadScene.MENU && config.menuTouch
-        // (Toque Pro: the fight's D-pad at its own size, larger by default; the menus' D-pad and the stick as they are)
         val padK = if (config.pro.on && scene == PadScene.FIGHT) config.pro.padSize / 100f else 1f
         for (c in Ctl.entries) {
-            if (c == Ctl.OPTIONS || c == Ctl.SCENE) continue // (no scene button: only the fight layout is left)
-            if (gestures && c != Ctl.MENU && c != Ctl.START && c != Ctl.SCENE) continue // (START: the title screen and the 2P join)
+            if (c == Ctl.OPTIONS || c == Ctl.SCENE) continue
+            if (gestures && c != Ctl.MENU && c != Ctl.START && c != Ctl.SCENE) continue
             val p = config.placeOf(scene, c) ?: continue
+            if (skinRes(c) == 0 && c.kind != CtlKind.STICK) continue
+            if (c == Ctl.SELECT) continue
             val size = if (c.kind == CtlKind.DPAD) c.size * padK else c.size
             place("${scene.name}.${c.name}", c, null, c.kind, size, p)
-        }
-        if (scene != PadScene.MENU) {
-            config.macros.forEachIndexed { i, m ->
-                place("M:" + m.id, null, m, CtlKind.MACRO, 58f, m.place ?: PadDefaults.macroPlace(i))
-            }
         }
         selected = selectedKey?.let { k -> els.firstOrNull { it.key == k } }
         invalidate()
@@ -197,29 +178,21 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         rebuild()
     }
 
-    // ---- state
-
-    // (originX/Y: the centre the D-pad's and the stick's directions are read from; the element's own, or where the thumb
-    // landed when it floats)
     private class Track(var el: El?, val downX: Float, val downY: Float, var originX: Float, var originY: Float, var moved: Boolean = false)
 
     private val tracks = HashMap<Int, Track>()
     private var dpadBits = 0
-    private var knobX = 0f // the stick's tilt on the fight's D-pad, −1…1 each way (drawn as its thumb)
+    private var knobX = 0f
     private var knobY = 0f
     private var lx = 128
     private var ly = 128
     private var lastSent = -1L
     private val pressed = HashSet<El>()
-    private val pressedAt = HashMap<El, Long>() // when each button went down (for MIN_HOLD_MS)
+    private val pressedAt = HashMap<El, Long>()
     private val players = HashMap<String, Player>()
     private val handler = Handler(Looper.getMainLooper())
 
-    /**
-     * Plays a sequence of presses: a jutsu button, a special or one of the user's macros. A sequence with a direction in
-     * it ([ownsDirs]: the specials' ↑ ↑ ○) owns the D-pad while it plays, so a thumb resting on the D-pad does not turn
-     * its ↑ ↑ into a diagonal or fill the gap between the two presses.
-     */
+    
     private inner class Player(val steps: List<MacroStep>, val repeat: Boolean, val holdLast: Boolean = false) {
         var held = false
         var mask = 0
@@ -275,35 +248,28 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    // The game's scene, asked ten times a second. A new scene counts after it has held for half a second, so a loading
-    // screen's flicker or a moment of the renderer changing hands does not swap the controls. A change of the game's scene
-    // wins over a choice by hand.
     private var lastEngineScene = 0
     private var candidateScene = 0
     private var candidateSince = 0L
-    // When a conversation of the campaign ends (4 → 3), the menu's ✕ the player was tapping to move the text on sits where
-    // the campaign's Attack/○ (Talk) is: the next tap opened the same conversation again (docs/registro.md 2026-11-11).
-    // For a moment after that change, a new touch on a button does nothing; the stick and the d-pad work at once.
     private var talkEndedAt = 0L
     private val scenePoll = object : Runnable {
         override fun run() {
             if (!isAttachedToWindow) return
-            if (false && !editing && previewScene == null && config.autoMode) { // (only the fight layout is left: the scene never changes)
+            if (false && !editing && previewScene == null && config.autoMode) {
                 val s = TouchBridge.scene()
                 val now = android.os.SystemClock.uptimeMillis()
                 if (s != candidateScene) {
                     candidateScene = s
                     candidateSince = now
                 }
-                // (an area's loading screen is a moment of "menu": leaving play takes longer than coming back to it)
                 val hold = if (s == 1 && lastEngineScene > 1) SCENE_LEAVE_MS else SCENE_HOLD_MS
                 if (s != 0 && s != lastEngineScene && now - candidateSince >= hold) {
                     if (lastEngineScene == 4 && s == 3) talkEndedAt = now
                     lastEngineScene = s
-                    android.util.Log.i("un5", "touch: scene $s")
+                    android.util.Log.i("nsun5", "touch: scene $s")
                     releaseAll()
                     scene = when (s) {
-                        1, 4 -> PadScene.MENU // (4: a conversation of the campaign, the player held)
+                        1, 4 -> PadScene.MENU
                         3 -> PadScene.CAMPAIGN
                         else -> PadScene.FIGHT
                     }
@@ -345,8 +311,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         if (config.haptics) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
     }
 
-    // ---- touches
-
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (suppressed && !editing) return false
@@ -372,16 +336,14 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         return true
     }
 
-    private fun shown(e: El) = editing || e.visible
+    private fun shown(e: El) = e.ctl != Ctl.OUGI && e.ctl != Ctl.SPECIAL_UP && e.ctl != Ctl.SPECIAL_DOWN &&
+        e.ctl != Ctl.AWAKEN && (editing || e.visible)
 
-    // ---- the game's menus by touch (no buttons on screen; the Controls tab of the game menu lists these)
-    //  tap ✕ (OK) · slide: the direction, held: it repeats · hold still: ○ · two fingers: △ (back) · two fingers
-    //  sliding left/right: L1/R1 · two fingers held: □ · three fingers: START
     private var gDownX = 0f
     private var gDownY = 0f
     private var gFingers = 0
     private var gDir = 0
-    private var gDone = false   // this gesture already pressed something (a slide, a hold)
+    private var gDone = false
     private var gActive = false
     private var gPulse = 0
     private val gRelease = Runnable { gPulse = 0; recomputeMenu() }
@@ -406,7 +368,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /** One press of [bits] long enough for the game's menus to see (they read the pad once a frame, 25 or 50 a second). */
+    
     private fun pulse(bits: Int) {
         handler.removeCallbacks(gRelease)
         gPulse = bits
@@ -419,7 +381,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val slide = 18 * dp
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // the menu button and START stay buttons
                 if (find(ev.x, ev.y, 1.2f, setOf(CtlKind.SYSTEM, CtlKind.PILL)) != null) return false
                 gActive = true; gDownX = ev.x; gDownY = ev.y; gFingers = 1; gDir = 0; gDone = false
                 handler.postDelayed(gHold, MENU_HOLD_MS)
@@ -448,7 +409,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                     val dir = if (abs(dx) > abs(dy)) (if (dx < 0) Ps2.LEFT else Ps2.RIGHT) else (if (dy < 0) Ps2.UP else Ps2.DOWN)
                     handler.removeCallbacks(gHold)
                     gDone = true
-                    // Native smooth drag-scrolling: every slide step immediately moves one menu item and resets the drag anchor
                     gDownX = x; gDownY = y
                     pulse(dir)
                     if (dir != gDir) {
@@ -485,20 +445,15 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         els.filter { shown(it) && (kinds == null || it.kind in kinds) && it.hit(x, y, if (it.kind == CtlKind.DPAD) dpadSlack(slack) else slack) }
             .minByOrNull { hypot(x - it.cx, y - it.cy) }
 
-    // ---- Toque Pro (TouchConfig.pro): null when it is off
-
     private val pro: ProTouch? get() = config.pro.takeIf { it.on }
 
-    /** How far around a button a touch still counts (of its size). */
+    
     private fun touchSlack(): Float = pro?.let { it.hit / 100f } ?: 1.12f
 
-    /** What a sliding finger presses: the action buttons; in Toque Pro the jutsu, specials, macros and L1/R1 too. */
+    
     private fun slideKinds(): Set<CtlKind> = if (pro?.slideAll == true) SLIDE_ALL else SLIDE_FACE
 
-    /**
-     * How far around the D-pad a touch lands on it: in a Toque Pro fight a wide box ([ProTouch.PRO_DPAD_HIT] of its
-     * half-size each way), so a thumb that lands a little off the fixed D-pad still steers it.
-     */
+    
     private fun dpadSlack(slack: Float): Float =
         if (pro != null && scene == PadScene.FIGHT) max(slack, ProTouch.PRO_DPAD_HIT) else slack
 
@@ -506,14 +461,13 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         var e = find(x, y)
         val t = Track(e, x, y, e?.cx ?: x, e?.cy ?: y)
         val stick = els.firstOrNull { it.kind == CtlKind.STICK && it.visible }
-        // (the campaign's stick starts where the thumb lands, when it floats; the D-pad is always where it was placed)
         if (e == null && stick != null && config.sticksFloat && x < width * 0.45f && y > height * 0.3f) {
             e = stick; t.el = stick; t.originX = x; t.originY = y
         }
         if (e != null && e.kind == CtlKind.BUTTON && scene == PadScene.CAMPAIGN &&
             SystemClock.uptimeMillis() - talkEndedAt < TALK_END_GUARD_MS
         ) {
-            t.el = null; e = null // (the finger stays tracked: lifted, it presses nothing)
+            t.el = null; e = null
         }
         tracks[id] = t
         if (e == null) return
@@ -526,12 +480,11 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /** A button, plate, jutsu or macro goes down (by a touch, or by a finger sliding onto it). */
+    
     private fun press(e: El) {
         if (e.kind == CtlKind.MACRO) {
             val steps = e.macro?.steps ?: e.ctl?.steps ?: return
             val holdLast = e.ctl?.holdLast ?: false
-            // Cancel any other active macro so ↑↑○/↓↓○ can never overlap with Jutsu (△+○) or Ougi (△△○)
             players.forEach { (k, p) -> if (k != e.key && p.running) p.cancel() }
             players.getOrPut(e.key) { Player(steps, e.macro?.repeat ?: false, holdLast) }.start()
         } else {
@@ -542,18 +495,15 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         recompute()
     }
 
-    /** A button, plate, jutsu or macro that the finger of [t] leaves (lifted, or slid off it). */
+    
     private fun letGo(t: Track, e: El) {
         when (e.kind) {
             CtlKind.MACRO -> {
-                // (the sequence plays to its end; a repeating one stops at the end of the round)
                 players[e.key]?.release()
                 if (tracks.values.none { it !== t && it.el === e }) pressed -= e
                 invalidate()
             }
             else -> {
-                // a quick tap stays down MIN_HOLD_MS: the campaign reads the pad every other vsync, and a tap shorter than
-                // that was lost (talking to Jiraiya, docs/registro.md 2026-11-09)
                 val left = MIN_HOLD_MS - (SystemClock.uptimeMillis() - (pressedAt[e] ?: 0L))
                 if (left > 0L) {
                     handler.postDelayed({
@@ -572,7 +522,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val e = t.el
         val kinds = slideKinds()
         if (e == null) {
-            // a finger that landed between buttons and slides onto one presses it (never auto-slide onto GUARD/R2 or JUTSU/OUGI)
             find(x, y, 1.0f, kinds)?.takeIf { it.ctl != Ctl.GUARD && it.ctl != Ctl.JUTSU && it.ctl != Ctl.OUGI }?.let { n ->
                 t.el = n; press(n)
             }
@@ -584,7 +533,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             }
             CtlKind.STICK -> stick(e, t, x, y)
             in kinds -> if (!e.hit(x, y, max(1.25f, touchSlack() + 0.13f))) {
-                // sliding across the buttons: the one under the finger now (never auto-slide onto GUARD/R2 or JUTSU/OUGI to prevent accidental Kawarimi or △+○)
                 letGo(t, e)
                 val n = find(x, y, 1.0f, kinds)?.takeIf { it.ctl != Ctl.GUARD && it.ctl != Ctl.JUTSU && it.ctl != Ctl.OUGI }
                 t.el = n
@@ -616,10 +564,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /**
-     * The D-pad's direction for the thumb at ([x], [y]), read from its centre: eight ways, from anywhere on the screen
-     * once the thumb went down on it. In Toque Pro the dead zone is the player's.
-     */
+    
     private fun dpadDir(e: El, t: Track, x: Float, y: Float): Int {
         val p = pro
         val r = e.w / 2
@@ -628,7 +573,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val dead = if (p != null) r * p.dead / 100f else e.w * 0.12f
         if (hypot(dx, dy) < dead) return 0
         val a = Math.toDegrees(atan2(-dy.toDouble(), dx.toDouble())).let { if (it < 0) it + 360 else it }
-        // a fighting game reads the four directions more than the diagonals: 60° for each straight one, 30° diagonals
         return when {
             a < 30 || a >= 330 -> Ps2.RIGHT
             a < 60 -> Ps2.RIGHT or Ps2.UP
@@ -641,11 +585,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /**
-     * The fight's D-pad is a joystick too: the thumb's angle goes out as the left analog stick, to any direction and
-     * with its tilt (from anywhere on the screen once it went down on it), and the nearest of the eight D-pad
-     * directions is pressed along with it, which the menus still read.
-     */
+    
     private fun steer(e: El, t: Track, x: Float, y: Float) {
         dpadBits = dpadDir(e, t, x, y)
         val r = e.w * 0.40f
@@ -674,7 +614,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             dx /= m; dy /= m
         }
         if (p != null) {
-            // the dead zone presses nothing; from its edge the tilt grows from 0, so walking stays possible
             val dead = p.dead / 100f
             val mm = min(m, 1f)
             val k = if (mm <= dead || mm <= 0f) 0f else (mm - dead) / (1f - dead) / mm
@@ -685,11 +624,9 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         recompute()
     }
 
-    // ---- edit mode
-
     private var selected: El? = null
     private var dragging: Track? = null
-    private val toolRects = Array(7) { RectF() } // size −/+, opacity −/+, show/hide, reset, done
+    private val toolRects = Array(7) { RectF() }
 
     private fun editTouch(ev: MotionEvent): Boolean {
         val x = ev.x
@@ -769,7 +706,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         invalidate()
     }
 
-    /** The element's position, scale, visibility and opacity into the configuration (for the scene shown). */
+    
     private fun store(e: El) {
         val p = Placement(((e.cx - insetL) / safeW).coerceIn(0f, 1f), ((e.cy - insetT) / safeH).coerceIn(0f, 1f), e.scale, e.visible, e.opacity)
         val key = e.key
@@ -778,8 +715,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         selected = els.firstOrNull { it.key == key }
         listener?.onConfigChanged(config)
     }
-
-    // ---- drawing
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -812,7 +747,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         if (editing) drawToolbar(canvas)
     }
 
-    /** One control, with the skin's picture where it has one (otherwise the drawn look). */
+    
     private fun drawEl(c: Canvas, e: El, k: Float, down: Boolean) {
         val art = if (sceneNow == PadScene.MENU) null else skinBitmap(e.ctl)
         when (e.kind) {
@@ -824,7 +759,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /** The colour of a control's rim and its icon. */
+    
     private fun colorOf(e: El): Int = when (e.ctl) {
         Ctl.ATTACK -> ORANGE
         Ctl.JUMP -> SASUKE_LIGHT
@@ -836,16 +771,11 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         Ctl.AWAKEN -> PURPLE
         Ctl.SPECIAL_UP -> TEAL
         Ctl.SPECIAL_DOWN -> PINK
-        null -> AMBER // the user's macros
+        null -> AMBER
         else -> STEEL
     }
 
-    /**
-     * A round button: dark ink (or glass) with a rim of its colour, the icon and the console letter (or the input it
-     * plays) in a corner; its name under the icon only with [TouchConfig.showNames].
-     */
-
-    // ---- skin art: the button faces come from the Naruto Storm skin (res/drawable-nodpi/skin_*.png)
+    
 
     private val skinArt = HashMap<Int, Bitmap?>()
     private val skinPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -862,7 +792,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         Ctl.DPAD -> R.drawable.skin_dpad
         Ctl.START -> R.drawable.skin_start
         Ctl.MENU -> R.drawable.skin_menu
-        else -> 0 // (Ougi, the specials, R3, SELECT: no icon in the skin)
+        else -> 0
     }
 
     private fun skinBitmap(ctl: Ctl?): Bitmap? {
@@ -902,11 +832,10 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val r = e.w / 2 * (if (down) 0.94f else 1f)
         val art = if (sceneNow == PadScene.MENU || e.kind == CtlKind.SYSTEM || e.macro != null) null else skinBitmap(e.ctl)
         if (art != null) {
-            drawSkinButton(c, e, art, k, down) // (the skin's buttons carry no console letter)
+            drawSkinButton(c, e, art, k, down)
             return
         }
         val glass = config.style == PadStyle.GLASS
-        // Cached shaders per El (eliminates ~22 Shader allocations per touch frame on weak GPUs)
         if (editing || e.bodyShader == null || e.cacheK != k || e.cacheDown != down || e.cacheGlass != glass || e.cacheCol != col) {
             e.cacheK = k
             e.cacheDown = down
@@ -920,11 +849,9 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             )
             e.rimShader = LinearGradient(e.cx, e.cy - r, e.cx, e.cy + r, a(lighten(col), k), a(col, 0.55f * k), Shader.TileMode.CLAMP)
         }
-        // body
         fill.shader = e.bodyShader
         c.drawCircle(e.cx, e.cy, r, fill)
         fill.shader = null
-        // rim: the colour, brighter at the top
         stroke.shader = e.rimShader
         stroke.strokeWidth = max(2f * dp, r * 0.07f)
         c.drawCircle(e.cx, e.cy, r - stroke.strokeWidth / 2, stroke)
@@ -952,7 +879,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             text.textSize = min(r * 0.25f, r * 1.9f / max(5, name.length))
             c.drawText(name, e.cx, e.cy + r * 0.62f, text)
         }
-        // the console's letter (or the jutsu's input) in the lower right
         val badge = when {
             e.kind == CtlKind.MACRO && e.ctl != null -> e.ctl.steps.filter { it.buttons != 0 }.joinToString("") { Ps2.label(config.skin, it.buttons) }
             e.kind == CtlKind.BUTTON && e.ctl != null && !menuLook -> Ps2.label(config.skin, e.ctl.bit)
@@ -976,7 +902,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /** L1 / R1, Start, Select: a plate with cut corners. */
+    
     private fun drawPlate(c: Canvas, e: El, k: Float, down: Boolean) {
         val col = if ((e.ctl == Ctl.ITEM_PREV || e.ctl == Ctl.ITEM_NEXT) && sceneNow != PadScene.MENU) LEE else STEEL
         val l = e.cx - e.w / 2
@@ -999,7 +925,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         text.color = a(if (down) Color.rgb(20, 18, 16) else Color.WHITE, k)
         text.textSize = e.h * 0.42f
         val fm = text.fontMetrics
-        // ("Item" is what L1/R1 do in a fight, with the names shown; in the menus they are plain L1/R1)
         val sub = if ((e.ctl == Ctl.ITEM_PREV || e.ctl == Ctl.ITEM_NEXT) && sceneNow != PadScene.MENU && config.showNames) {
             context.getString(R.string.pad_item)
         } else {
@@ -1015,7 +940,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         }
     }
 
-    /** The D-pad: a cross of dark glass with its four arrows, the pressed ones in Naruto's orange, a leaf in the middle. */
+    
     private fun drawDpad(c: Canvas, e: El, k: Float) {
         val ox = e.cx
         val oy = e.cy
@@ -1026,7 +951,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             skinPaint.colorFilter = null
             rect.set(ox - s, oy - s, ox + s, oy + s)
             c.drawBitmap(dpadArt, null, rect, skinPaint)
-            // (the thumb of the stick: it follows the finger, any way, and lights up while it is tilted)
             val tilted = knobX != 0f || knobY != 0f
             val kx = ox + knobX * s * 0.8f
             val ky = oy + knobY * s * 0.8f
@@ -1075,7 +999,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         leaf(c, ox, oy, arm * 1.1f, -40f, a(LEE, 0.8f * k))
     }
 
-    /** The stick: a ring with eight marks and a knob with a leaf, where the thumb pushes it. */
+    
     private fun drawStick(c: Canvas, e: El, k: Float) {
         val t = tracks.values.firstOrNull { it.el === e }
         val ox = t?.originX ?: e.cx
@@ -1103,8 +1027,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         c.drawCircle(kx, ky, r * 0.42f, stroke)
         leaf(c, kx, ky, r * 0.42f, -40f, a(LEE, 0.9f * k))
     }
-
-    // ---- icons (drawn: no artwork of the series)
 
     private fun icon(c: Canvas, e: El, x: Float, y: Float, r: Float, color: Int, accent: Int) {
         stroke.color = color
@@ -1136,7 +1058,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             }
             Ctl.ITEM -> shuriken(c, x, y, r, color)
             Ctl.JUTSU -> {
-                // an orb of chakra, with its swirl
                 c.drawCircle(x, y, r * 0.85f, stroke)
                 rect.set(x - r * 0.55f, y - r * 0.55f, x + r * 0.55f, y + r * 0.55f)
                 for (i in 0 until 3) {
@@ -1145,7 +1066,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 c.drawCircle(x, y, r * 0.14f, fill)
             }
             Ctl.OUGI -> {
-                // a burst: the ultimate technique
                 path.reset()
                 for (i in 0 until 16) {
                     val ang = i * PI / 8 - PI / 2
@@ -1158,7 +1078,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 c.drawPath(path, fill)
             }
             Ctl.GUARD -> {
-                // the substitution log
                 val w = r * 1.5f
                 val h = r * 0.8f
                 rect.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
@@ -1168,7 +1087,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 c.drawLine(x - w * 0.3f, y - h * 0.1f, x + w * 0.05f, y - h * 0.1f, stroke)
             }
             Ctl.SPECIAL_UP, Ctl.SPECIAL_DOWN -> {
-                // the input itself: two filled arrowheads (the two presses) inside the ring of the ○ that ends it
                 val dir = if (e.ctl == Ctl.SPECIAL_UP) -1f else 1f
                 c.drawCircle(x, y, r * 0.95f, stroke)
                 for (i in 0..1) {
@@ -1183,7 +1101,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 }
             }
             Ctl.AWAKEN -> {
-                // a flame
                 path.reset()
                 path.moveTo(x, y - r)
                 path.cubicTo(x + r * 0.9f, y - r * 0.2f, x + r * 0.8f, y + r, x, y + r)
@@ -1208,7 +1125,6 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         when (ctl) {
             Ctl.MENU -> for (i in -1..1) c.drawLine(x - r * 0.6f, y + i * r * 0.45f, x + r * 0.6f, y + i * r * 0.45f, stroke)
             Ctl.OPTIONS -> {
-                // two sliders
                 c.drawLine(x - r * 0.7f, y - r * 0.35f, x + r * 0.7f, y - r * 0.35f, stroke)
                 c.drawLine(x - r * 0.7f, y + r * 0.35f, x + r * 0.7f, y + r * 0.35f, stroke)
                 c.drawCircle(x + r * 0.25f, y - r * 0.35f, r * 0.2f, fill)
@@ -1216,19 +1132,16 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             }
             Ctl.SCENE -> when (scene) {
                 PadScene.FIGHT -> {
-                    // two kunai crossed
                     kunai(c, x, y, r * 0.95f, color)
                     c.save(); c.rotate(-90f, x, y); kunai(c, x, y, r * 0.95f, color); c.restore()
                 }
                 PadScene.CAMPAIGN -> {
-                    // the map: a gate
                     c.drawLine(x - r, y - r * 0.6f, x + r, y - r * 0.6f, stroke)
                     c.drawLine(x - r * 0.75f, y - r * 0.2f, x + r * 0.75f, y - r * 0.2f, stroke)
                     c.drawLine(x - r * 0.5f, y - r * 0.6f, x - r * 0.5f, y + r * 0.8f, stroke)
                     c.drawLine(x + r * 0.5f, y - r * 0.6f, x + r * 0.5f, y + r * 0.8f, stroke)
                 }
                 PadScene.MENU -> {
-                    // a scroll's lines
                     rect.set(x - r * 0.75f, y - r * 0.8f, x + r * 0.75f, y + r * 0.8f)
                     c.drawRect(rect, stroke)
                     c.drawLine(x - r * 0.4f, y - r * 0.25f, x + r * 0.4f, y - r * 0.25f, stroke)
@@ -1401,15 +1314,10 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         text.textAlign = Paint.Align.CENTER
     }
 
-    // ---- one control on its own (the launcher's guide draws the real buttons with it)
-
     private var paintScene: PadScene? = null
     private val sceneNow: PadScene get() = paintScene ?: scene
 
-    /**
-     * Draws [ctl] (or the user's [macro]) alone, centred at ([cx], [cy]) and [size] px across, as it looks in [inScene]:
-     * the same drawing as on the game's screen, for the Controls page's guide. The view need not be laid out.
-     */
+    
     fun paintSample(c: Canvas, ctl: Ctl?, macro: Macro?, cx: Float, cy: Float, size: Float, inScene: PadScene = PadScene.FIGHT) {
         val kind = ctl?.kind ?: CtlKind.MACRO
         val (bw, bh) = baseSize(kind, ctl?.size ?: 58f)
@@ -1440,8 +1348,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         private const val SCENE_HOLD_MS = 500L
         private const val SCENE_LEAVE_MS = 2500L
         private const val TALK_END_GUARD_MS = 700L
-        private const val MIN_HOLD_MS = 80L           // (a button down at least this long: 2 vsyncs and a margin)
-        private const val MENU_PRESS_MS = 90L          // (2 to 4 of the game's frames)
+        private const val MIN_HOLD_MS = 80L
+        private const val MENU_PRESS_MS = 90L
         private const val MENU_HOLD_MS = 550L
         private const val MENU_REPEAT_FIRST_MS = 380L
         private const val MENU_REPEAT_MS = 150L
@@ -1457,7 +1365,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         private val TEAL = Color.rgb(64, 204, 170)
         private val PINK = Color.rgb(232, 112, 186)
 
-        /** What a sliding finger presses: the action buttons; in Toque Pro with its sliding on, the rest too. */
+        
         private val SLIDE_FACE = setOf(CtlKind.BUTTON)
         private val SLIDE_ALL = setOf(CtlKind.BUTTON, CtlKind.MACRO, CtlKind.SHOULDER)
     }

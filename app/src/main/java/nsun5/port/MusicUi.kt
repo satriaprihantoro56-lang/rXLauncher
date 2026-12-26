@@ -1,5 +1,7 @@
 package nsun5.port
 
+import android.app.Activity
+import android.widget.Toast
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -42,11 +44,11 @@ import java.util.Random
 import java.util.concurrent.Executors
 
 internal class MusicUi internal constructor(
-    private val act: MainActivity,
+    private val act: Activity,
     private val pref: SharedPreferences,
     @Suppress("UNUSED_PARAMETER") tint: Int
 ) {
-    private val en: Boolean = act.pref.getInt("lang", 1) == 1
+    private val en: Boolean = pref.getInt("lang", 0) == 1
     private val land: Boolean = act.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private var dlg: Dialog? = null
@@ -1284,6 +1286,7 @@ internal class MusicUi internal constructor(
         row.setOnClickListener {
             Sfx.click()
             MusicService.send(act, "play", idx)
+            askIslandPermission()
         }
         return row
     }
@@ -2124,6 +2127,22 @@ internal class MusicUi internal constructor(
         pushQueue(currentList)
         MusicService.send(act, "play", pos)
         refreshPlayingHighlight()
+        askIslandPermission()
+    }
+
+    /** Sekali per sesi: saat musik diputar tanpa izin overlay, buka halaman izinnya. */
+    private fun askIslandPermission() {
+        if (islandAsked || Settings.canDrawOverlays(act)) return
+        islandAsked = true
+        act.toast(
+            act.t(
+                "Aktifkan 'Tampil di atas aplikasi lain' untuk Dynamic Island",
+                "Enable 'Display over other apps' for Dynamic Island"
+            )
+        )
+        runCatching {
+            act.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${act.packageName}")))
+        }
     }
 
     private fun loadSavedList(key: String): MutableList<OnlineMusic.Track> {
@@ -2337,8 +2356,23 @@ internal class MusicUi internal constructor(
         private val EASE_OUT: Interpolator = PathInterpolator(0.22f, 1f, 0.36f, 1f)
 
         @JvmStatic
-        fun show(act: MainActivity, pref: SharedPreferences, tint: Int) {
+        private var islandAsked = false
+
+        fun show(act: Activity, pref: SharedPreferences, tint: Int) {
             MusicUi(act, pref, tint).open()
         }
     }
+}
+
+private fun Activity.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+private fun Activity.isOriginal(): Boolean = false
+private fun Activity.t(id: String, en: String): String = id
+private fun Activity.toast(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+private fun Activity.immerse(w: Window?) = Rxl.immerse(w)
+private fun Activity.ios(title: String, sub: String?, labels: Array<String>, onPick: (Int) -> Unit) {
+    android.app.AlertDialog.Builder(this)
+        .setTitle(if (sub.isNullOrBlank()) title else "$title\n$sub")
+        .setItems(labels) { _, which -> onPick(which) }
+        .setNegativeButton("Batal", null)
+        .show()
 }

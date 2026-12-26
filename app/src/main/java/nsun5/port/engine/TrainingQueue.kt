@@ -23,11 +23,6 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.security.SecureRandom
 
-/**
- * Training Mode while queuing: writes <root>/online/training.txt so the engine fast-forwards boot/logos/menus
- * straight to Free Battle Character Select under a smooth loading screen, while a background thread polls /v1/quick.
- * When an opponent is found, a Konoha banner slides in at the top to accept and jump straight into the online match.
- */
 object TrainingQueue {
     data class Request(
         val server: String,
@@ -58,7 +53,7 @@ object TrainingQueue {
         }
     }
 
-    /** Called in GameActivity's :game process to pick up the armed training queue request across processes. */
+    
     fun consume(paths: GamePaths): Request? {
         pending?.let { pending = null; return it }
         val f = File(paths.root, "online/training_ui.json")
@@ -233,7 +228,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
                     }
                 }
             } catch (e: Exception) {
-                Log.w("un5", "training queue stopped: ${e.message}")
+                Log.w("nsun5", "training queue stopped: ${e.message}")
             }
         }, "training-queue").apply { isDaemon = true; start() }
     }

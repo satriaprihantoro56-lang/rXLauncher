@@ -11,14 +11,10 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-/**
- * The memory card of the game: <root>/saves, one folder per save, what the runtime sees as mc0. Before anything is imported
- * a zip of it goes to <root>/saves_backups (the last [KEEP]).
- */
 class SaveManager(private val context: Context, private val paths: GamePaths) {
     private val backups = File(paths.root, "saves_backups")
 
-    /** The save folders on the card, with their size in KB. */
+    
     fun saves(): List<Pair<String, Long>> =
         paths.saves.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.map { d ->
             d.name to d.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1024
@@ -27,7 +23,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
     fun backupList(): List<File> =
         backups.listFiles()?.filter { it.name.endsWith(".zip") }?.sortedByDescending { it.name }.orEmpty()
 
-    /** A zip of the card as it is now. Null when there is nothing on it. */
+    
     fun backup(): File? {
         val files = paths.saves.walkTopDown().filter { it.isFile }.toList()
         if (files.isEmpty()) return null
@@ -45,11 +41,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
         return out
     }
 
-    /**
-     * Installs a clean 100% unlocked European save (BESLES-55605NARUTO5) onto mc0, backing up the current card first.
-     * Unlocks all characters, support links, Collection tables and max progress with a valid UN5 checksum, and
-     * propagates to mods (e.g. UN6 A35) via [ModSaves.prepare].
-     */
+    
     fun install100PercentSave(): Int {
         backup()
         val folder = File(paths.saves, BASE_SAVE_FOLDER).apply { mkdirs() }
@@ -60,28 +52,16 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
         } else {
             makeCleanSlot()
         }
-        // Apply full 100% unlocks matching UN5's sub_001E9* save tables (characters, awakenings/transformations, stages, jutsus, collection, max Ryo)
-        // 0x34..0x37: Max Ryo (99,999,999 = 0x05F5E0FF)
         data[0x34] = 0xFF.toByte(); data[0x35] = 0xE0.toByte(); data[0x36] = 0xF5.toByte(); data[0x37] = 0x05.toByte()
-        // 0x38..0x907: character & linked-partner unlock matrix
         for (i in 0x38 until 0x38 + 0x8D0) data[i] = 0xFF.toByte()
-        // 0x909..0x967: all characters unlocked + seen (3)
         for (i in 0x909 until 0x968) data[i] = 3
-        // 0x968..0x96F (save+8+0x960): 64-bit starting transformations / awakenings bitset (0xFF = all unlocked!)
         for (i in 0x968 until 0x970) data[i] = 0xFF.toByte()
-        // 0x970..0x98F (save+8+0x968): all stages & extras
         for (i in 0x970 until 0x990) data[i] = 3
-        // 0x990..0xB6C: Figures, Music, Voices, Ultimate Jutsus, Movies, Diorama
         for (i in 0x990 until 0xB6D) if ((data[i].toInt() and 0xFF) < 3) data[i] = 3
-        // 0xDF4..0xDF7 (save+8+0xDEC): 32-bit extra unlocks bitset
         for (i in 0xDF4 until 0xDF8) data[i] = 0xFF.toByte()
-        // 0x130C..0x138B (save+8+0x1304): jutsus, abilities & shop items
         for (i in 0x130C until 0x138C) if ((data[i].toInt() and 0xFF) < 3) data[i] = 3
-        // 0xE68..0xE6B: collection progress counter (0x6E = 110, 100% clear)
         data[0xE68] = 0x6E; data[0xE69] = 0; data[0xE6A] = 0; data[0xE6B] = 0
-        // 0x1C5C..0x1C5F (save + 0xDFC + 0xE60): Story Mode clear counter checked by sub_001FEA10 (>= 0x66 unlocks R1 starting transformations!)
         data[0x1C5C] = 0x6E; data[0x1C5D] = 0; data[0x1C5E] = 0; data[0x1C5F] = 0
-        // Recompute UN5 16-bit checksum: sum of bytes [0..1] + [4..9215], stored little-endian at [2..3]
         var sum = (data[0].toInt() and 0xFF) + (data[1].toInt() and 0xFF)
         for (i in 4 until SLOT_SIZE) sum += (data[i].toInt() and 0xFF)
         val cks = sum and 0xFFFF
@@ -89,13 +69,12 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
         data[3] = ((cks ushr 8) and 0xFF).toByte()
 
         data1File.writeBytes(data)
-        File(folder, "data04").writeBytes(data) // autosave mirror
+        File(folder, "data04").writeBytes(data)
         val empty = ByteArray(SLOT_SIZE) { 0xFF.toByte() }
         for (slot in listOf("data02", "data03")) {
             val f = File(folder, slot)
             if (!f.exists()) f.writeBytes(empty)
         }
-        // 64-byte header (4 x 16-byte slot descriptors: slot 1 and slot 4 active with matching checksum)
         val hdr = ByteArray(64)
         fun writeSlotDesc(off: Int, active: Boolean) {
             if (!active) {
@@ -110,7 +89,6 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
             hdr[off + 5] = data[5]
             hdr[off + 6] = data[6]
             hdr[off + 7] = data[7]
-            // Timestamp (2026-11-24 00:00:00)
             hdr[off + 8] = 0; hdr[off + 9] = 0; hdr[off + 10] = 0; hdr[off + 11] = 0
             hdr[off + 12] = 24; hdr[off + 13] = 11; hdr[off + 14] = (2026 and 0xFF).toByte(); hdr[off + 15] = (2026 ushr 8).toByte()
         }
@@ -135,7 +113,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
         return b
     }
 
-    /** A .ps2 card image or a zip. The saves it has replace those of the same name; the others stay. How many came in. */
+    
     fun importFile(uri: Uri): Int {
         val temp = File(paths.temp, "import.card").apply { parentFile?.mkdirs() }
         try {
@@ -156,7 +134,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
         }
     }
 
-    /** A folder picked in the system's file manager: mc0 itself (saves in it) or one save. */
+    
     fun importFolder(tree: Uri): Int {
         val entries = ArrayList<Ps2Card.Entry>()
         val rootId = DocumentsContract.getTreeDocumentId(tree)
@@ -174,7 +152,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
                     if (c.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
                         entries += Ps2Card.Entry(prefix + name, null)
                         walk(childId, "$prefix$name/")
-                    } else if (c.getLong(3) <= MAX_SAVE_FILE) { // (an ISO left in the folder would not fit in memory)
+                    } else if (c.getLong(3) <= MAX_SAVE_FILE) {
                         val u = DocumentsContract.buildDocumentUriUsingTree(tree, childId)
                         entries += Ps2Card.Entry(prefix + name, context.contentResolver.openInputStream(u)!!.use { it.readBytes() })
                     }
@@ -182,18 +160,17 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
             }
         }
         walk(rootId, "")
-        // (files directly in the folder: it is a save itself)
         val isOneSave = entries.any { it.data != null && !it.path.contains('/') }
         return install(if (isOneSave) entries.map { Ps2Card.Entry("$rootName/${it.path}", it.data) } else entries)
     }
 
-    /** The card as a .ps2 file PCSX2 and the like can open. */
+    
     fun exportCard(uri: Uri) {
         val image = Ps2Card.build(currentEntries())
         context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(image) }
     }
 
-    /** The card's folders, copied into a folder picked in the system's file manager. */
+    
     fun exportFolder(tree: Uri): Int {
         val r = context.contentResolver
         val rootId = DocumentsContract.getTreeDocumentId(tree)
@@ -250,7 +227,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
 
     companion object {
         private const val KEEP = 10
-        private const val MAX_SAVE_FILE = 8L * 1024 * 1024 // the size of a whole PS2 card
+        private const val MAX_SAVE_FILE = 8L * 1024 * 1024
         private const val BASE_SAVE_FOLDER = "BESLES-55605NARUTO5"
         private const val SLOT_SIZE = 9216
     }

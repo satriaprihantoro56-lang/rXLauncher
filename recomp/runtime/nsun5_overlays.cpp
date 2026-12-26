@@ -1,10 +1,3 @@
-// Hidden Leaf: Ultimate Ninja 5's overlays in the recompiled runtime.
-//
-// The game loads its code for a mode from PRG/ (BTL.BIN fights, ADV.BIN the adventure, ETC.BIN the rest, TEXT*.BIN
-// the texts) over the same addresses. Each overlay was recompiled on its own, with its own table
-// (recomp/overlays.py). When the runtime has no function for a PC, it asks here: the overlay whose code is in guest
-// memory now (checked by a few windows of its bytes) gives the function. The overlay is chosen by its content, never
-// by its id or address alone: mods reuse ids (Ultimate Ninja 6's MOD.BIN is id 8, the European TEXTSPA.BIN's).
 #include "ps2_runtime.h"
 #include "runtime/ps2_memory.h"
 
@@ -12,14 +5,13 @@
 #include <cstring>
 #include <iostream>
 
-// (at namespace scope: the overlays' tables are defined in their own files, un5_<name>_table.cpp)
 struct SigWindow
 {
     uint32_t offset;
     uint8_t bytes[32];
 };
 
-struct Un5Overlay
+struct Nsun5Overlay
 {
     const char *name;
     uint32_t id;
@@ -32,16 +24,16 @@ struct Un5Overlay
     int sigCount;
 };
 
-#include "un5_overlay_list.inc"
+#include "nsun5_overlay_list.inc"
 
 namespace
 {
     constexpr size_t kOverlayCount = sizeof(kOverlays) / sizeof(kOverlays[0]);
     constexpr int kResidentSlots = 16;
-    const Un5Overlay *g_resident[kResidentSlots] = {}; // the last one found per load address
+    const Nsun5Overlay *g_resident[kResidentSlots] = {};
     uint32_t g_residentAddr[kResidentSlots] = {};
 
-    bool resident(const uint8_t *rdram, const Un5Overlay &o)
+    bool resident(const uint8_t *rdram, const Nsun5Overlay &o)
     {
         if (o.sigCount <= 0)
             return false;
@@ -56,7 +48,7 @@ namespace
         return true;
     }
 
-    PS2Runtime::RecompiledFunction lookupIn(const Un5Overlay &o, uint32_t address)
+    PS2Runtime::RecompiledFunction lookupIn(const Nsun5Overlay &o, uint32_t address)
     {
         if (address < *o.tableBase || (address & 3u) != 0u)
         {
@@ -85,13 +77,12 @@ namespace
         const uint8_t *rdram = runtime->memory().getRDRAM();
         for (size_t i = 0; i < kOverlayCount; ++i)
         {
-            const Un5Overlay &o = kOverlays[i];
+            const Nsun5Overlay &o = kOverlays[i];
             if (address < o.addr || address >= o.addr + o.codeSize)
             {
                 continue;
             }
             const int c = cacheIndex(o.addr);
-            // the overlay found last at this address, if it is still the one in memory
             if (g_resident[c] != nullptr && address >= g_resident[c]->addr && address < g_resident[c]->addr + g_resident[c]->codeSize &&
                 resident(rdram, *g_resident[c]))
             {
@@ -101,11 +92,19 @@ namespace
             {
                 if (g_resident[c] != &o)
                 {
-                    std::cerr << "[un5] overlay " << o.name << " (id " << o.id << ") resident at 0x" << std::hex << o.addr << std::dec << std::endl;
+                    std::cerr << "[nsun5] overlay " << o.name << " (id " << o.id << ") resident at 0x" << std::hex << o.addr << std::dec << std::endl;
                 }
                 g_resident[c] = &o;
                 return lookupIn(o, address);
             }
+        }
+        static uint32_t s_lastMiss = 0u;
+        if (address >= 0x6C6D00u && address < 0x8F3D00u && address != s_lastMiss)
+        {
+            s_lastMiss = address;
+            const uint8_t *hdr = rdram + (0x6C6D00u & 0x1FFFFFFu);
+            const uint32_t rawId = (std::memcmp(hdr, "MWo3", 4) == 0) ? *reinterpret_cast<const uint32_t *>(hdr + 4) : 0u;
+            std::cerr << "[nsun5] overlay miss addr=0x" << std::hex << address << std::dec << " rawId=" << rawId << std::endl;
         }
         return nullptr;
     }

@@ -1,8 +1,3 @@
-// hlgs: front-end do GS. Recebe os pacotes GIF (PATH1/2/3) do stream do jogo, decodifica as tags (PACKED, REGLIST,
-// IMAGE), mantém os registradores, monta as primitivas (ponto, linha, tira, triângulo, leque, sprite) e entrega ao
-// Backend lotes com o mesmo estado. Não depende de Vulkan nem do ARMSX2: roda e testa no PC.
-//
-// O que NÃO faz (de propósito, é tarefa do backend): rasterizar, swizzle da memória local, CLUT, texturas.
 #pragma once
 #include <cstdint>
 #include <functional>
@@ -16,7 +11,7 @@ namespace hlgs
     {
         uint64_t tags = 0, regWrites = 0, unknownRegs = 0, vertices = 0, kicks = 0, drawCalls = 0, vsyncs = 0;
         uint64_t uploads = 0, uploadBytes = 0, downloads = 0, copies = 0, imageDropped = 0, finishes = 0, signals = 0;
-        uint64_t unknownSeen[2] = {}; // bit n de [0] / [1]: o registrador n (0..127) foi escrito e o front-end não o conhece
+        uint64_t unknownSeen[2] = {};
     };
 
     class Frontend
@@ -24,16 +19,12 @@ namespace hlgs
     public:
         explicit Frontend(Backend &backend);
 
-        // Um pacote `Transfer` do stream: dados GIF de um caminho (1..3). Pode cortar uma tag ao meio.
         void path(uint8_t path, const uint8_t *data, uint32_t size);
         void vsync(uint8_t field);
         void privRegs(const uint8_t *raw8192);
-        // Um pacote ReadFIFO2: devolve qwords*16 bytes em out (o que o backend não tiver vai zerado).
         uint32_t readFifo(uint32_t qwords, uint8_t *out);
-        void flush(); // manda ao backend o lote pendente
+        void flush();
 
-        // Chamado a cada escrita em XYZ2/XYZF2 (com ou sem ADC; XYZ3 não), com o estado do contexto da primitiva.
-        // É a mesma contagem de "vértices por estado" do hl_native::observe, para comparar as duas leituras do stream.
         using KickObserver = std::function<void(uint64_t frame, uint64_t test, uint64_t tex0, uint64_t primReg)>;
         void setKickObserver(KickObserver o) { m_kickObs = std::move(o); }
 
@@ -85,4 +76,4 @@ namespace hlgs
         Stats m_stats;
         KickObserver m_kickObs;
     };
-} // namespace hlgs
+}

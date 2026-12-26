@@ -6,7 +6,7 @@ index 850a7c3..e6cb82e 100644
  #include <fstream>
  #include <string>
  
-+// Hidden Leaf: the vsync fight N (from 1) began, or 0 while it has not; set by the game's host code (hl_game.cpp on
++// NSUN5: the vsync fight N (from 1) began, or 0 while it has not; set by the game's host code (hl_game.cpp on
 +// Android), for the "@N+vsyncs" steps of HL_PADROUTE.
 +uint64_t (*g_hlFightStart)(uint32_t) = nullptr;
 +

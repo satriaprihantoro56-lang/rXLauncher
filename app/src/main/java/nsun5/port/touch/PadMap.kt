@@ -4,32 +4,25 @@ import android.view.KeyEvent
 import java.io.File
 import org.json.JSONObject
 
-/** The button pair of a physical controller that opens the game menu (the Back key and the Guide key always do). */
 enum class MenuCombo(val keys: Set<Int>) {
     SELECT_START(setOf(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START)),
     L3_R3(setOf(KeyEvent.KEYCODE_BUTTON_THUMBL, KeyEvent.KEYCODE_BUTTON_THUMBR)),
     OFF(emptySet()),
 }
 
-/**
- * The physical controller's buttons: which Android key presses which PS2 button, and the menu's hotkey. With the
- * default map the engine reads the controller itself (SDL, un5_main.cpp updatePad, the same map); with one of the
- * player's, GameActivity translates the controller here ([PadTranslator]) and SDL does not see it. Kept in
- * controller.json in the game's folder.
- */
 data class PadMap(
     val keys: Map<Int, Int> = DEFAULT_KEYS,
     val menuCombo: MenuCombo = MenuCombo.SELECT_START,
 ) {
-    /** Another map than the default one (the player's own). */
+    
     val custom: Boolean get() = keys != DEFAULT_KEYS
 
     fun bitOf(keyCode: Int): Int = keys[keyCode] ?: 0
 
-    /** The keys that press [bit] (none when it was left without one). */
+    
     fun keysFor(bit: Int): List<Int> = keys.entries.filter { it.value == bit }.map { it.key }.sorted()
 
-    /** [keyCode] presses [bit], and only it: the key's old button and the button's old keys are let go. */
+    
     fun bind(bit: Int, keyCode: Int): PadMap = copy(keys = keys.filter { it.value != bit && it.key != keyCode } + (keyCode to bit))
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -39,7 +32,7 @@ data class PadMap(
     }
 
     companion object {
-        /** The default map of an Android controller (it was SDL's): south ✕, east ○, west □, north △. */
+        
         val DEFAULT_KEYS: Map<Int, Int> = linkedMapOf(
             KeyEvent.KEYCODE_BUTTON_A to Ps2.CROSS,
             KeyEvent.KEYCODE_BUTTON_B to Ps2.CIRCLE,
@@ -59,19 +52,19 @@ data class PadMap(
             KeyEvent.KEYCODE_DPAD_RIGHT to Ps2.RIGHT,
         )
 
-        /** The PS2 buttons the menu lists, in its order. */
+        
         val BUTTONS = listOf(
             Ps2.CIRCLE, Ps2.CROSS, Ps2.TRIANGLE, Ps2.SQUARE, Ps2.R2, Ps2.L2, Ps2.L1, Ps2.R1, Ps2.R3, Ps2.L3,
             Ps2.START, Ps2.SELECT, Ps2.UP, Ps2.DOWN, Ps2.LEFT, Ps2.RIGHT,
         )
 
-        /** The keys a map may use: the controller's buttons and its D-pad (not Back, Home or the volume). */
+        
         fun bindable(keyCode: Int): Boolean =
             KeyEvent.isGamepadButton(keyCode) && keyCode != KeyEvent.KEYCODE_BUTTON_MODE ||
                 keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
                 keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
-        /** A key's name as the controller prints it. */
+        
         fun keyLabel(keyCode: Int): String = when (keyCode) {
             KeyEvent.KEYCODE_BUTTON_A -> "A"
             KeyEvent.KEYCODE_BUTTON_B -> "B"
@@ -111,7 +104,6 @@ data class PadMap(
     }
 }
 
-/** controller.json in the game's folder (read by the game's process when it starts and when the menu changes it). */
 class PadMapStore(root: File) {
     val file = File(root, "controller.json")
 
@@ -130,10 +122,6 @@ class PadMapStore(root: File) {
     }
 }
 
-/**
- * A physical controller read by the app (a map of the player's): the keys held, what the D-pad's hat and the triggers
- * press, and the sticks, into player 1's PS2 buttons and sticks (0..255, 128 the centre).
- */
 class PadTranslator(var map: PadMap) {
     private val held = HashSet<Int>()
     private val fromAxes = HashSet<Int>()
@@ -142,17 +130,14 @@ class PadTranslator(var map: PadMap) {
     var rx = 128; private set
     var ry = 128; private set
 
-    /** A key went down or up; false when the map does not know it (the caller lets it go on its way). */
+    
     fun key(keyCode: Int, down: Boolean): Boolean {
         if (!PadMap.bindable(keyCode)) return false
         if (down) held += keyCode else held -= keyCode
         return true
     }
 
-    /**
-     * The controller's axes: the hat (-1..1), the triggers (0..1) and the sticks (-1..1). The hat presses the D-pad's
-     * keys and the triggers L2 and R2, as their own keys would, so a map of them applies to both.
-     */
+    
     fun axes(hatX: Float, hatY: Float, lTrigger: Float, rTrigger: Float, x: Float, y: Float, z: Float, rz: Float) {
         fromAxes.clear()
         if (hatX < -0.5f) fromAxes += KeyEvent.KEYCODE_DPAD_LEFT
@@ -164,7 +149,7 @@ class PadTranslator(var map: PadMap) {
         lx = stick(x); ly = stick(y); rx = stick(z); ry = stick(rz)
     }
 
-    /** The PS2 buttons pressed now. */
+    
     fun buttons(): Int {
         var b = 0
         for (k in held) b = b or map.bitOf(k)

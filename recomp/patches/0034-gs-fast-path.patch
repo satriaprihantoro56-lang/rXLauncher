@@ -32,7 +32,7 @@ index c784ff7..ec3874d 100644
      // Shares swizzle, VRAM wrapping, and lane extraction with the direct reads.
      u32 ReadTexture(TexturePageCache& cache, const u8* data, u32 psm, u32 bp, u32 bw, u32 x, u32 y);
  
-+    // Hidden Leaf: the swizzle table of a format, [block][y][x] of u16 pixel offsets inside a page, for loops that do
++    // NSUN5: the swizzle table of a format, [block][y][x] of u16 pixel offsets inside a page, for loops that do
 +    // not go through a function call per pixel. page: pixels per page = 1 << pageShift, page size in pixels.
 +    struct FastPageInfo
 +    {
@@ -83,7 +83,7 @@ index c39d8f9..f0b53db 100644
 +
  void GSCpuBackend::DrawPrimitive(const GSPrimitiveBatch &batch)
  {
-+    // Hidden Leaf: HL_GS_VERIFY=N compares the fast path with the old one in one primitive of N
++    // NSUN5: HL_GS_VERIFY=N compares the fast path with the old one in one primitive of N
 +    static const uint32_t verifyEvery = []() -> uint32_t
 +    {
 +        const char *value = std::getenv("HL_GS_VERIFY");
@@ -127,7 +127,7 @@ index c39d8f9..f0b53db 100644
          m_transferState.y = m_transfer.trxpos.dsay + (m_transferState.copiedPixels / rrw);
      };
  
-+    // Hidden Leaf: the two formats of the textures uploaded every frame, without a call per pixel
++    // NSUN5: the two formats of the textures uploaded every frame, without a call per pixel
 +    if ((dpsm == GS_PSM_T8 || dpsm == GS_PSM_CT32) && m_transferState.direction == 0u)
 +    {
 +        FastSwizzle swizzle;
@@ -174,7 +174,7 @@ index 0000000..f624567
 --- /dev/null
 +++ b/ps2xRuntime/src/lib/gs/gs_cpu_fast.inl
 @@ -0,0 +1,888 @@
-+// Hidden Leaf: the fast path of the software GS. The same pipeline as WritePixel, SampleTexture, DrawTriangle and
++// NSUN5: the fast path of the software GS. The same pipeline as WritePixel, SampleTexture, DrawTriangle and
 +// DrawSprite, without a call and a table lookup per VRAM access: what depends only on the registers is decoded once per
 +// primitive, the swizzle tables are read directly and the palette is decoded in advance. Included by gs_cpu_backend.cpp.
 +//

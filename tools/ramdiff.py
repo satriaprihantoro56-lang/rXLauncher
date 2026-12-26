@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hidden Leaf: compares the game's structures in two dumps of the EE RAM (32 MB), one from PCSX2 and one from the
+"""NSUN5: compares the game's structures in two dumps of the EE RAM (32 MB), one from PCSX2 and one from the
 recompiled runtime, taken at the same point of the game.
 
 The two heaps are not laid out alike (blocks land at other addresses), so the dumps are not compared address by
@@ -23,7 +23,6 @@ import sys
 RAM = 32 << 20
 HEAP_LO = 0x6c0000  # where the heap blocks are (the arena starts after the ELF's bss)
 
-# the title screen's structures (docs/plano.md, "Tela de título")
 NAMED = {
     "title": "*0x617cc4",        # the title object, *(gp-0x22c), 0x48 bytes (0x1e4480)
     "title-objs": "title/1c",    # its scene objects: world matrix +0x00 (0x19fec0), local +0x40, parent +0x80
@@ -34,14 +33,11 @@ NAMED = {
     "mcman": "*0x617cf4",        # the memory card manager, *(gp-0x1fc)
 }
 
-
 def u32(m, a):
     return struct.unpack_from("<I", m, a & (RAM - 1))[0]
 
-
 def is_ptr(v):
     return 0x100000 <= v < RAM and v & 3 == 0
-
 
 def block_size(m, a):
     """The heap block's size, if a is the start of one (header: prev, next, size, tag)."""
@@ -52,10 +48,8 @@ def block_size(m, a):
         return size - 16  # the size counts the header
     return None
 
-
 def as_float(v):
     return struct.unpack("<f", struct.pack("<I", v))[0]
-
 
 def same_float(a, b):
     """Both look like ordinary floats and are close."""
@@ -64,7 +58,6 @@ def same_float(a, b):
         return False
     fa, fb = as_float(a), as_float(b)
     return math.isclose(fa, fb, rel_tol=1e-3, abs_tol=1e-6)
-
 
 def resolve(root, mp, mr):
     base, *steps = root.split("/")
@@ -81,7 +74,6 @@ def resolve(root, mp, mr):
     for off in steps:
         pp, pr = u32(mp, pp + int(off, 16)), u32(mr, pr + int(off, 16))
     return pp, pr
-
 
 def walk(mp, mr, name, pp, pr, depth, limit, default_size, out):
     queue = [(name, pp, pr, 0)]
@@ -105,7 +97,6 @@ def walk(mp, mr, name, pp, pr, depth, limit, default_size, out):
                     queue.append((f"{path}+{off:x}", vp, vr, d + 1))
                 continue
             if is_ptr(vp) and is_ptr(vr):
-                # a pointer on both sides: follow it (heap blocks only; a static address must be the same)
                 if (vp < HEAP_LO) != (vr < HEAP_LO):
                     out.append(f"{path}+{off:x}  P {ap + off:08x} / R {ar + off:08x}: {vp:08x} vs {vr:08x} (static vs heap)")
                     n += 1
@@ -118,7 +109,6 @@ def walk(mp, mr, name, pp, pr, depth, limit, default_size, out):
             out.append(f"{path}+{off:x}  P {ap + off:08x} / R {ar + off:08x}: {vp:08x} vs {vr:08x}  ({fp:.6g} vs {fr:.6g})")
             n += 1
     return n
-
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -139,7 +129,6 @@ def main():
         print(f"== {root}: P {pp:08x} / R {pr:08x}, {len(out)} differences")
         for line in out:
             print("  " + line)
-
 
 if __name__ == "__main__":
     main()

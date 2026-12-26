@@ -10,7 +10,7 @@ index 025d9e4..efd95c2 100644
 -        const uint32_t zpsm = readStackU32(rdram, ctx, 20);
 -        const uint32_t clear = readStackU32(rdram, ctx, 24);
 -        (void)clear;
-+        // Hidden Leaf: the fifth to seventh arguments are in t0-t2 on the EE, not on the stack (0x150150 in UN5)
++        // NSUN5: the fifth to seventh arguments are in t0-t2 on the EE, not on the stack (0x150150 in UN5)
 +        const uint32_t ztest = getRegU32(ctx, 8) & 0xFFFFu;
 +        const uint32_t zpsm = getRegU32(ctx, 9) & 0xFFFFu;
 +        const uint32_t clear = getRegU32(ctx, 10) & 0xFFFFu;
@@ -23,7 +23,7 @@ index 025d9e4..efd95c2 100644
  
 +        if (clear != 0u)
 +        {
-+            // Hidden Leaf: the clear sprite as sceGsSetDefClear (0x14ff60) writes it: black, Q=1, Z=0, ZTST=ALWAYS, and
++            // NSUN5: the clear sprite as sceGsSetDefClear (0x14ff60) writes it: black, Q=1, Z=0, ZTST=ALWAYS, and
 +            // TEST back to the game's ZTST. UN5 copies it to the end of its frame packet; without it nothing ever
 +            // cleared the Z buffer and the pixels of an earlier frame with a higher Z stayed on the screen.
 +            const uint64_t testAlways = 0x30000ull;

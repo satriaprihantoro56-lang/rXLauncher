@@ -9,6 +9,7 @@
     <uses-feature android:name="android.hardware.opengles.aep" android:required="false" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -37,10 +38,10 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+        android:theme="@style/Theme.NSUN5.Full"
         android:localeConfig="@xml/locales_config">
 
-        <meta-data android:name="android.max_aspect" android:value="2.5"/>
+        <meta-data android:name="android.max_aspect" android:value="3.0"/>
         <meta-data android:name="notch.config" android:value="landscape"/>
         <meta-data android:name="android.notch_support" android:value="true"/>
 
@@ -48,9 +49,9 @@
             android:name="nsun5.port.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:screenOrientation="unspecified"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden|keyboard|navigation"
-            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+            android:theme="@style/Theme.NSUN5.Full">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -62,13 +63,12 @@
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
 
-        <!-- Native NSUN5 Game Engine Activity (runs in its own :game process) -->
         <activity
             android:name="nsun5.port.engine.GameActivity"
             android:process=":game"
             android:exported="false"
             android:label="@string/app_name"
-            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:theme="@style/Theme.NSUN5.Game"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
@@ -84,6 +84,7 @@
 
         <service
             android:name="nsun5.port.MusicService"
+            android:process=":game"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
     </application>

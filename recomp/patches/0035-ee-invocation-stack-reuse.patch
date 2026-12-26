@@ -48,7 +48,7 @@ index a0d6b0d..fd3eff6 100644
      }
      constexpr uint32_t kInvocationStackSize = 0x4000u;
 -    const uint32_t top = m_runtime.reserveAsyncCallbackStack(kInvocationStackSize, 16u);
-+    // Hidden Leaf: the stack of a deleted thread goes back to use. UN5 creates a loader thread per file: with a new
++    // NSUN5: the stack of a deleted thread goes back to use. UN5 creates a loader thread per file: with a new
 +    // stack per thread id, the area ran out in the loading of the first fight
 +    uint32_t top = 0u;
 +    if (!m_freeInvocationStacks.empty())

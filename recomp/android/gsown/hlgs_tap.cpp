@@ -7,7 +7,7 @@ namespace hlgs
 {
     Tap::Tap(std::FILE *out, uint32_t every) : m_out(out ? out : stderr), m_every(every ? every : 250), m_fe(m_be)
     {
-        m_be.reportEvery = 0xFFFFFFFFu; // quem imprime é o Tap
+        m_be.reportEvery = 0xFFFFFFFFu;
         m_fe.setKickObserver([this](uint64_t frame, uint64_t test, uint64_t tex0, uint64_t prim) {
             if (!m_sceneOn)
                 m_off.add(hl_survey::makeKey(frame, test, tex0, static_cast<uint32_t>(prim)), 1);
@@ -69,12 +69,12 @@ namespace hlgs
                 }();
                 return t;
             }
-        } // namespace
+        }
         bool enabled() { return instance() != nullptr; }
         void header(const uint8_t *r) { if (Tap *t = instance()) t->header(r); }
         void registers(const uint8_t *r) { if (Tap *t = instance()) t->registers(r); }
         void transfer(uint8_t p, const uint8_t *d, uint32_t n, bool s) { if (Tap *t = instance()) t->transfer(p, d, n, s); }
         void readFifo() { if (Tap *t = instance()) t->readFifo(); }
         void vsync(uint8_t f, bool s) { if (Tap *t = instance()) t->vsync(f, s); }
-    } // namespace tap
-} // namespace hlgs
+    }
+}

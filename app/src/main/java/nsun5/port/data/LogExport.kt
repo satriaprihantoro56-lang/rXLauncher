@@ -13,11 +13,6 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-/**
- * One text file for a bug report, saved in Downloads: the device, the game's own log of its last run (bt3_log.txt,
- * with a crash report when it crashed) and the app's log from the system (logcat: the app may read its own lines,
- * the launcher's and the game's, which run as the same app; the crash buffer has the system's report of a crash).
- */
 class LogExport(private val context: Context, private val paths: GamePaths) {
 
     fun build(): String = buildString {
@@ -51,7 +46,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
                 }
             }
         }.onFailure { appendLine("(could not be listed: ${it.message})") }
-        for (name in listOf("un5_settings.txt", "un5_mods.txt", "hl_env.txt", "gpu_name.txt")) {
+        for (name in listOf("nsun5_config.txt", "nsun5_mods.txt", "hl_env.txt", "gpu_name.txt")) {
             val f = File(paths.root, name)
             if (f.exists()) {
                 appendLine("--- $name")
@@ -59,23 +54,23 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             }
         }
         appendLine()
-        appendLine("===== un5_boot.txt (direct boot trace) =====")
-        val boot = File(paths.root, "un5_boot.txt")
+        appendLine("===== nsun5_boot.txt (direct boot trace) =====")
+        val boot = File(paths.root, "nsun5_boot.txt")
         if (boot.exists()) {
             append(headAndTail(boot, headBytes = 16_384, tailBytes = 65_536))
         } else {
             appendLine("(none: GameActivity has not run yet)")
         }
         appendLine()
-        appendLine("===== un5_log.txt (the game's last run) =====")
-        val log = File(paths.root, "un5_log.txt")
+        appendLine("===== nsun5_log.txt (the game's last run) =====")
+        val log = File(paths.root, "nsun5_log.txt")
         if (log.exists()) {
             appendLine("(file size: ${log.length()} bytes)")
             append(headAndTail(log, headBytes = 24_576, tailBytes = 196_608))
         } else {
             appendLine("(none: the game has not been started yet)")
         }
-        for ((name, label) in listOf("un5_log.1.txt" to "the run before", "un5_log.2.txt" to "two runs before")) {
+        for ((name, label) in listOf("nsun5_log.1.txt" to "the run before", "nsun5_log.2.txt" to "two runs before")) {
             val f = File(paths.root, name)
             if (!f.exists()) continue
             appendLine()
@@ -139,9 +134,8 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         sb.toString()
     }.getOrElse { "(logcat could not be read: ${it.message})\n" }
 
-    /** Writes the report to Downloads; returns its address (for sharing) and its name. */
+    
     fun saveToDownloads(): Triple<Uri, String, Int> {
-        // Build content BEFORE inserting MediaStore entry so we never leave a 0 KB file.
         val bytes = build().toByteArray(Charsets.UTF_8)
         val name = "nsun5.log"
         val resolver = context.contentResolver

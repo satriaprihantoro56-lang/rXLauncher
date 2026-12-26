@@ -12,12 +12,6 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
-/**
- * The online room's relay (online/worker relay): one WebSocket to the room at the rooms service, for players whose phones
- * cannot reach each other directly. Binary messages only: what the engine sends goes out as one message, what comes in is handed to
- * [onMessage] on the reader's thread. A small client of its own (RFC 6455: the handshake, masked frames out, ping answered), as Android
- * has none built in. Ported from Dragon Rage (engine/RelaySocket.kt there).
- */
 class RelaySocket private constructor(
     private val socket: java.net.Socket,
     private val input: InputStream,
@@ -28,14 +22,14 @@ class RelaySocket private constructor(
     @Volatile var open = true
         private set
 
-    /** What goes out, sent by [writer]: the caller never waits for the network. */
+    
     private val outbox = ArrayBlockingQueue<ByteArray>(OUTBOX)
     private val closing = ByteArray(0)
 
     private val reader = Thread({ readLoop() }, "online-relay").apply { isDaemon = true; start() }
     private val writer = Thread({ writeLoop() }, "online-relay-out").apply { isDaemon = true; start() }
 
-    /** Queued; with the line stuck the oldest gives way (the lockstep sends again what is not acknowledged). */
+    
     fun send(data: ByteArray): Boolean {
         if (!open) return false
         if (!outbox.offer(data)) {
@@ -51,7 +45,7 @@ class RelaySocket private constructor(
         outbox.offer(closing)
     }
 
-    /** Also says something every [KEEP_ALIVE_S] seconds of silence: a phone's network drops an idle connection. */
+    
     private fun writeLoop() {
         try {
             while (open) {
@@ -122,12 +116,12 @@ class RelaySocket private constructor(
                 if (masked) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i and 3].toInt()).toByte()
                 when (opcode) {
                     0x2 -> onMessage(data)
-                    0x9 -> frame(0xA, data) // ping: pong
+                    0x9 -> frame(0xA, data)
                     0x8 -> { open = false }
                 }
             }
         } catch (e: Exception) {
-            if (open) Log.w("un5", "online relay: closed: $e")
+            if (open) Log.w("nsun5", "online relay: closed: $e")
         }
         open = false
         runCatching { socket.close() }
@@ -137,7 +131,7 @@ class RelaySocket private constructor(
         private const val OUTBOX = 256
         private const val KEEP_ALIVE_S = 15L
 
-        /** Opens the WebSocket at [url] ("https://..." or local "http://..."); null when it could not. Blocks for the handshake. */
+        
         fun connect(url: String, onMessage: (ByteArray) -> Unit): RelaySocket? = try {
             val u = URI(url)
             val isTls = u.scheme.equals("https", ignoreCase = true) || u.scheme.equals("wss", ignoreCase = true)
@@ -166,7 +160,7 @@ class RelaySocket private constructor(
             out.flush()
             val status = StringBuilder()
             var last4 = 0
-            while (true) { // the answer's header, up to its empty line
+            while (true) {
                 val c = input.read()
                 if (c < 0) break
                 if (status.length < 4096) status.append(c.toChar())
@@ -174,17 +168,15 @@ class RelaySocket private constructor(
                 if (last4 == 0x0D0A0D0A) break
             }
             if (!status.startsWith("HTTP/1.1 101")) {
-                Log.w("un5", "online relay: refused: ${status.lineSequence().firstOrNull()}")
+                Log.w("nsun5", "online relay: refused: ${status.lineSequence().firstOrNull()}")
                 runCatching { s.close() }
                 null
             } else {
-                // (from here the reader waits as long as it takes: a match on the direct line leaves the relay quiet, and the
-                // writer's pings keep the connection alive)
                 s.soTimeout = 0
                 RelaySocket(s, input, out, onMessage)
             }
         } catch (e: Exception) {
-            Log.w("un5", "online relay: could not connect: $e")
+            Log.w("nsun5", "online relay: could not connect: $e")
             null
         }
     }

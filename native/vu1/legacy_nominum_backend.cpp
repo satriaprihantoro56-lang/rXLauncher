@@ -34,10 +34,10 @@ namespace hl::vu1
         private:
             Config m_cfg{};
         };
-    } // namespace
+    }
 
     std::unique_ptr<Processor> makeLegacyNominumProcessor()
     {
         return std::make_unique<LegacyNominumProcessor>();
     }
-} // namespace hl::vu1
+}

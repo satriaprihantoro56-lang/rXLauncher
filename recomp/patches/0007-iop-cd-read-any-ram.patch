@@ -20,7 +20,7 @@ index ad58fb4..268a0d2 100644
 -                if (readSectors(a0, a1, a2))
 +            {
 +                const bool ok = readSectors(a0, a1, a2);
-+                // Hidden Leaf: every IOP read with HL_CD_LOG=1, as on the EE side
++                // NSUN5: every IOP read with HL_CD_LOG=1, as on the EE side
 +                static const bool s_cdLog = std::getenv("HL_CD_LOG") != nullptr;
 +                if (s_cdLog)
 +                {

@@ -5,7 +5,7 @@
                      std::vector<uint8_t> chainBuf = std::move(m_chainSpare); // (kept: a new one per chain was mmap and page faults)
  #endif
 -                    chainBuf.clear();
-+                    // Hidden Leaf: filled with memcpy past a count of its own, its size kept between chains (no zeroing; the
++                    // NSUN5: filled with memcpy past a count of its own, its size kept between chains (no zeroing; the
 +                    // byte-wise vector insert of a 2-4 MB fight chain was a third of the game thread on the Mi A3, 2026-11-12)
 +                    size_t chainUsed = 0;
 +                    if (chainBuf.size() < chainBuf.capacity())
@@ -44,14 +44,14 @@
  
 +                    chainBuf.resize(chainUsed); // (shrinking: nothing freed or written)
 +
-                     // Hidden Leaf: HL_DMA_LOG=1 prints each chain walk (channel, tags, bytes, where it stopped)
+                     // NSUN5: HL_DMA_LOG=1 prints each chain walk (channel, tags, bytes, where it stopped)
                      static const bool s_dmaLog = std::getenv("HL_DMA_LOG") != nullptr;
                      if (s_dmaLog)
 --- a/ps2xRuntime/src/lib/hl_vu_worker.cpp
 +++ b/ps2xRuntime/src/lib/hl_vu_worker.cpp
 @@ -116,10 +116,21 @@
                      --s_framesQueued;
-                 // Hidden Leaf: up to 256 kept (a fight frame posts hundreds of transfers: with 16 the game thread
+                 // NSUN5: up to 256 kept (a fight frame posts hundreds of transfers: with 16 the game thread
                  // allocated and freed a vector for most of them), none over 4 MB
 -                if (command.data.capacity() != 0u && command.data.capacity() <= (4u << 20) && s_free.size() < 256u)
 +                // (up to 16 MB each: a fight chain is 2-4.5 MB and was freed and mapped again every frame; the size is

@@ -15,7 +15,7 @@ index 9281d5f..01cd5ef 100644
          if (m_backend)
              m_backend->TextureFlush();
 +        {
-+            // Hidden Leaf: a file named hl_steps asks for the FRAME of context 1 at each of the next 40 TEXFLUSHes
++            // NSUN5: a file named hl_steps asks for the FRAME of context 1 at each of the next 40 TEXFLUSHes
 +            // (one per texture of the scene: what each draw added), as hl_frames/step_NNN.ppm
 +            static int s_steps = 0, s_checks = 0;
 +            if (++s_checks % 200 == 0 && std::filesystem::exists("hl_steps"))

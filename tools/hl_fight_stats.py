@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-# hl_fight_stats.py RUN...: build/lab/mia3/<RUN>/ perf lines in windows relative to fight 1 (A = f+0..440, B = f+460..2400)
 import sys,re
-# fight-relative windows: A = f+0..f+440 (the fight before the CPU's health drops), B = f+460..f+2400
 print(f"{'run':16s} {'f1':>5s} {'A fps':>6s} {'A min':>6s} {'A EE':>5s} {'A IOP':>5s} {'A VU1':>5s} {'B fps':>6s} {'B min':>6s} {'B EE':>5s} {'B IOP':>5s} {'B VU1':>5s}")
 for t in sys.argv[1:]:
     log=open(f'mia3/{t}/log.txt',errors='ignore').read()

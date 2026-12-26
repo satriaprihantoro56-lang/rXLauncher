@@ -9,7 +9,6 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 data class UiState(val theme: ThemeMode = ThemeMode.DARK, val dynamicColor: Boolean = false)
 
-/** The launcher's own look, kept apart from the engine's settings. */
 class UiPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(

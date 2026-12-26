@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# device-profile.sh: limits a handheld (Retroid Pocket 5 / Snapdragon 865, AYN Odin 2 Mini / Snapdragon 8 Gen 2)
-# to behave like a weaker Snapdragon,
-# to measure and optimize the ports (PS2 recomp, Xbox 360) against it. Method: claude/perfis-de-desempenho.md.
-#
-#   tools/device-profile.sh [-s SERIAL] list
-#   tools/device-profile.sh [-s SERIAL] status
-#   tools/device-profile.sh [-s SERIAL] limit sd665|sd680|sd480p|sd695
-#   tools/device-profile.sh [-s SERIAL] restore
-#
-# Needs root on the device. AYN and Retroid handhelds (no su): install the hlprofile helper app once
-# (android/hlprofile, adb install hlprofile-debug.apk); it runs the commands through the firmware's PServerBinder.
-# Devices with su: HL_ROOT="su -c" tools/device-profile.sh ...
-# HL_STOP_PERF=1 with limit: also stops the vendor performance services that pin minimum frequencies
-# (vendor.perfservice, perf-hal); restore starts them again, and a reboot does too.
-#
-# The frequencies below are STARTING POINTS, not a calibration: tune them until Geekbench 6 single/multi on the
-# limited device matches the target chip's public average (±5%), then write the final numbers here, with the date.
 set -euo pipefail
 
 serial=""
@@ -25,9 +8,6 @@ adb=(adb); [ -n "$serial" ] && adb=(adb -s "$serial")
 root="${HL_ROOT:-}"   # empty: use the hlprofile app (PServerBinder)
 remote=/data/local/tmp/hl-profile.sh
 
-# The device is picked by ro.board.platform: kona = Retroid Pocket 5, kalama = AYN Odin 2 Mini.
-# Fields (":"-separated): first CPU of the middle policy (4 on the RP5, 3 on the Odin), online CPUs, policy0 max kHz,
-# middle policy max kHz, policy7 max kHz, GPU max Hz
 profile() {
     case "$device" in
         rp5) profile_rp5 "$1" ;;
@@ -36,39 +16,23 @@ profile() {
     esac
 }
 
-# ---- Retroid Pocket 5 (kona / SD865) ---------------------------------------------------------------------------
-# cpu0-3: Cortex-A55 (policy0, max 1804800) | cpu4-6: Cortex-A77 (policy4, max 2419200) | cpu7: Cortex-A77 prime
-# (policy7, max 2841600) | GPU: Adreno 650, 305-670 MHz.
 profile_rp5() {
     case "$1" in
-        # 4x A73 2.0 + 4x A53 1.8: 4 A77 slowed down (an A77 does more per clock than an A73), 4 A55
-        # 2026-10-25, 1st run (1.52/1.17/1.19 GHz): GB7 491/2021 vs 350/1310 for the 665 -> 2nd try below
         sd665)  echo "4:0-7:1171200:825600:844800:305000000" ;;
-        # 4x A73 2.4 + 4x A53 1.9
         sd680)  echo "4:0-7:1612800:1382400:1401600:305000000" ;;
-        # 2x A76 2.2 + 6x A55 1.9: 2 A77 (cpu4-5), cpu6-7 off; the device has 4 small cores, not 6
         sd480p) echo "4:0-5:1804800:1766400:0:305000000" ;;
-        # 2x A78 2.2 + 6x A55 1.8
         sd695)  echo "4:0-5:1708800:2054400:0:400000000" ;;
         *) echo "unknown profile '$1' (sd665, sd680, sd480p, sd695)" >&2; exit 1 ;;
     esac
 }
 
-# ---- AYN Odin 2 Mini (kalama / SD 8 Gen 2, SoC model QCS8550) -------------------------------------------------
-# cpu0-2: Cortex-A510 (policy0, max 2016000) | cpu3-4: Cortex-A715, cpu5-6: Cortex-A710 (policy3, max 2707200) |
-# cpu7: Cortex-X3 (policy7, max 2956800) | GPU: Adreno 740, 124.8-680 MHz. core_ctl on cpu0, cpu3 and cpu7.
 profile_odin2mini() {
     case "$1" in
-        # 2x A76 2.2 + 6x A55 1.9: the 2 A715 (cpu3-4) as the A76, the A710 (cpu5-6) and the X3 off, the 3 A510 as
-        # the A55; GPU at its lowest level. STARTING POINT 2026-10-27, not calibrated: the A715 does ~25% more per
-        # clock than an A76 (2.2 / 1.25 = 1.79 GHz) and the A510 ~30% more than an A55 (1.9 / 1.3 = 1.46 GHz).
-        # The A710 share policy3 with the A715, so they are switched off rather than slowed down.
         sd480p) echo "3:0-4:1459200:1785600:0:124800000" ;;
         *) echo "unknown profile '$1' for the Odin 2 Mini (sd480p)" >&2; exit 1 ;;
     esac
 }
 
-# ---- the part that runs on the device, as root -----------------------------------------------------------------
 device_script() {
 cat <<'EOF'
 set -u
@@ -85,7 +49,6 @@ in_list() { # in_list N "0-5": is cpu N inside the range?
 }
 LOG=/data/local/tmp/hl-profile.log
 if [ "$1" = limit ] || [ "$1" = restore ]; then
-    # the PServerBinder only hands back the first line of output: everything goes to a log the shell user can read
     exec > $LOG 2>&1
     chmod 644 $LOG
 fi
@@ -116,27 +79,20 @@ PROF
           done
         } > $SAVE
     fi
-    # sched_boost (RP5 ships with 1): keeps the big cores boosted and puts a floor under their frequency
     [ -e /proc/sys/kernel/sched_boost ] && w /proc/sys/kernel/sched_boost 0
-    # STOPPERF=1: also stop the vendor performance services that pin minimum frequencies (restore starts them again)
     if [ "${3:-0}" = 1 ]; then
         for svc in vendor.perfservice perf-hal-2-2; do
             [ "$(getprop init.svc.$svc)" = running ] && { stop $svc 2>/dev/null; echo "stopped $svc: $(getprop init.svc.$svc)"; echo "$svc" >> /data/local/tmp/hl-profile.stopped; }
         done
         sleep 1
     fi
-    # core_ctl (Qualcomm) turns cores on and off by itself: pin it so it does not undo the profile
     for n in $MID 7; do [ -e $C/cpu$n/core_ctl/min_cpus ] && w $C/cpu$n/core_ctl/min_cpus 0; done
     for n in 1 2 3 4 5 6 7; do
         if in_list $n "$ON"; then w $C/cpu$n/online 1; else w $C/cpu$n/online 0; fi
     done
-    # the device's performance mode pins scaling_min_freq high (policy7 min = max): the minimum goes down first,
-    # or the kernel keeps the cores above the new maximum
     capf() { [ -e $C/cpufreq/$1 ] || return 0
              w $C/cpufreq/$1/scaling_min_freq "$(cat $C/cpufreq/$1/cpuinfo_min_freq)"
              w $C/cpufreq/$1/scaling_max_freq "$2"; }
-    # Qualcomm's msm_performance: the perf HAL leaves a floor here (RP5: 1420800 on cpu0-3, 1862400 on cpu4-6), and the
-    # kernel never lets scaling_max_freq go under it. One "cpu:freq" pair per write (a list of pairs is refused).
     M=/sys/module/msm_performance/parameters
     if [ -e $M/cpu_min_freq ]; then
         for n in 0 1 2 3 4 5 6 7; do
@@ -151,7 +107,6 @@ PROF
     capf policy0 "$P0"
     [ "$P4" != 0 ] && capf policy$MID "$P4"
     [ "$P7" != 0 ] && [ "$(cat $C/cpu7/online)" = 1 ] && capf policy7 "$P7"
-    # GPU: by frequency, and by power level (the level whose frequency is the cap; level 0 is the fastest)
     w $G/max_gpuclk "$GPU"
     [ -e $G/devfreq/max_freq ] && w $G/devfreq/max_freq "$GPU"
     if [ -e $G/max_pwrlevel ] && [ -e $G/freq_table_mhz ]; then
@@ -175,7 +130,6 @@ restore)
         rm -f /data/local/tmp/hl-profile.stopped
     fi
     if [ -f $SAVE ]; then
-        # msm_performance first (its limits bound the rest), then the plain files
         while read f v; do case "$f" in */msm_performance/*) echo "$v" > "$f" 2>/dev/null ;; esac; done < $SAVE
         while read f v; do case "$f" in */msm_performance/*) ;; *) w "$f" "$v" ;; esac; done < $SAVE
         rm -f $SAVE
@@ -204,9 +158,6 @@ case "$cmd" in
     *) echo "usage: $0 [-s SERIAL] list|status|limit <profile>|restore" >&2; exit 1 ;;
 esac
 
-# as root: through su (HL_ROOT), or through the hlprofile app and the PServerBinder. The script is pushed to
-# /data/local/tmp first and the root side only gets "sh <file> <args>": the PServerBinder dies (DeadObjectException)
-# on long commands, so the command has to stay short.
 as_root() { # as_root <args for the device script>
     tmp=$(mktemp); device_script > "$tmp"
     "${adb[@]}" push -q "$tmp" "$remote" >/dev/null; rm -f "$tmp"
@@ -237,7 +188,6 @@ if [ "$cmd" = limit ] || [ "$cmd" = restore ]; then
     as_root "$cmd" "${arg:-x}" "${HL_STOP_PERF:-0}" >/dev/null
     "${adb[@]}" shell "cat /data/local/tmp/hl-profile.log" 2>/dev/null | tr -d '\r' || echo "(no log from the device)"
 else
-    # list and status read the sysfs as the shell user: no root needed
     tmp=$(mktemp); device_script > "$tmp"
     "${adb[@]}" push -q "$tmp" "$remote" >/dev/null; rm -f "$tmp"
     "${adb[@]}" shell "sh $remote $cmd"

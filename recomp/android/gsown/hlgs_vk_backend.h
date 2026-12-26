@@ -1,9 +1,3 @@
-// hlgs_vk_backend: backend Vulkan mandiri (Etapa B1) untuk menggantikan GSDeviceVK ARMSX2.
-// Memakai hlgs_state (PipelineKey + DrawParams), hlgs_texcache (LRU RGBA), hlgs_vertex (GpuVertex),
-// dan shader shaders/gs_tfx.{vert,frag}.spv.
-//
-// Dikompilasi dengan -DHLGS_HAS_VULKAN=1 pada Android NDK (atau PC dengan Vulkan SDK).
-// Tanpa HLGS_HAS_VULKAN, kelas tetap bisa di-link sebagai stub non-aktif agar build/tes PC tidak gagal.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -18,11 +12,15 @@ namespace hlgs
 {
     struct VkBackendConfig
     {
-        void *nativeWindow = nullptr; // ANativeWindow* di Android
+        void *nativeWindow = nullptr;
         int32_t width = 640;
         int32_t height = 448;
         float upscale = 1.0f;
-        std::string shaderDir;        // folder berisi gs_tfx.vert.spv & gs_tfx.frag.spv
+        std::string shaderDir;
+        std::string customDriverPath;
+        std::string customDriverDir;
+        std::string customDriverLib;
+        std::string customHookDir;
         bool enableValidation = false;
         size_t texCacheBytes = 64u * 1024u * 1024u;
     };
@@ -30,7 +28,7 @@ namespace hlgs
     struct VkPushConstants
     {
         float invTargetSize[2];
-        uint32_t flags;     // bit 0: TME, bit 1: TCC, bit 2: FGE, bit 3: FST, bit 4: alphaTestEnable
+        uint32_t flags;
         uint32_t tfx;
         float fogColor[3];
         float alphaRef;
@@ -50,6 +48,15 @@ namespace hlgs
         void shutdown();
         void surfaceChanged(void *nativeWindow, int32_t width, int32_t height);
         void surfaceDestroyed();
+        void setAspect(float aspect);
+        void setWideCamera(bool wide);
+        void setHudScale(float hudScale);
+        void setFilter(int filter);
+        void setResPct(int pct);
+        void setTargetFps(int fps);
+        void setVsync(bool enabled);
+        void setFxOff(uint32_t mask);
+        int measuredPresentFps() const;
         bool isReady() const { return m_ready; }
 
         void draw(const DrawCall &call) override;
@@ -73,4 +80,4 @@ namespace hlgs
         bool m_ready = false;
         Impl *m_impl = nullptr;
     };
-} // namespace hlgs
+}

@@ -2,7 +2,7 @@ name: Build NSUN5 APK
 
 on:
   push:
-    branches: [ main, master, full-native ]
+    branches: [ main, master, full-native, tes-fix ]
   workflow_dispatch:
 
 concurrency:
@@ -112,7 +112,7 @@ jobs:
           here="$PWD"
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
           mkdir -p "$B_GEN"
-          python3 "$here/tools/un5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/un5_split.elf"
+          python3 "$here/tools/nsun5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/nsun5_split.elf"
           git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
           git -C "$B/PS2Recomp" checkout -q -f e563698
           for p in "$here"/recomp/patches/*.patch; do
@@ -132,31 +132,31 @@ jobs:
             -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
           cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
           cd "$B_GEN"
-          "$B/PS2Recomp/build-tools/ps2xAnalyzer/ps2_analyzer" un5_split.elf un5_config.toml > analyzer.log 2>&1
-          sed -i 's|^output = .*|output = "./output/"|' un5_config.toml
-          python3 "$here/tools/un5.py" stubfix un5_config.toml
+          "$B/PS2Recomp/build-tools/ps2xAnalyzer/ps2_analyzer" nsun5_split.elf nsun5_config.toml > analyzer.log 2>&1
+          sed -i 's|^output = .*|output = "./output/"|' nsun5_config.toml
+          python3 "$here/tools/nsun5.py" stubfix nsun5_config.toml
           rm -rf output
-          "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" un5_config.toml > recomp.log 2>&1
+          "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" nsun5_config.toml > recomp.log 2>&1
           for bin in "$B_DISC"/PRG/*.BIN; do
-            head -c 4 "$bin" | grep -q MWo3 && python3 "$here/tools/un5.py" ovlelf "$bin" "ovl_$(basename "$bin" .BIN).elf" >/dev/null
+            head -c 4 "$bin" | grep -q MWo3 && python3 "$here/tools/nsun5.py" ovlelf "$bin" "ovl_$(basename "$bin" .BIN).elf" >/dev/null
           done
-          python3 "$here/tools/un5.py" fnmap un5_split.elf output un5_map.csv --also ovl_*.elf
+          python3 "$here/tools/nsun5.py" fnmap nsun5_split.elf output nsun5_map.csv --also ovl_*.elf
           rm -f ovl_*.elf
-          sed -i 's|^ghidra_output = .*|ghidra_output = "un5_map.csv"|' un5_config.toml
+          sed -i 's|^ghidra_output = .*|ghidra_output = "nsun5_map.csv"|' nsun5_config.toml
           rm -rf output
-          "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" un5_config.toml > recomp.log 2>&1
+          "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" nsun5_config.toml > recomp.log 2>&1
           rm -rf "$B_GEN/ovl"; mkdir -p "$B_GEN/ovl/modules"; names=()
           for bin in "$B_DISC"/PRG/*.BIN; do
             n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
             head -c 4 "$bin" | grep -q MWo3 || continue
             mkdir -p "$B_GEN/ovl/$n"
-            python3 "$here/tools/un5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" >/dev/null
+            python3 "$here/tools/nsun5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" >/dev/null
           done
           for bin in "$B_DISC"/PRG/*.BIN; do
             n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
             head -c 4 "$bin" | grep -q MWo3 || continue
             others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$B_GEN/ovl/$n/$n.elf" ] || others+=("$e"); done
-            python3 "$here/tools/un5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" --from "$B_GEN/un5_split.elf" "${others[@]}" >/dev/null
+            python3 "$here/tools/nsun5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" --from "$B_GEN/nsun5_split.elf" "${others[@]}" >/dev/null
           done
           for bin in "$B_DISC"/PRG/*.BIN; do
             n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
@@ -168,7 +168,7 @@ jobs:
               sed -i 's|^output = .*|output = "./output/"|' cfg.toml
               "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
               others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$d/$n.elf" ] || others+=("$e"); done
-              python3 "$here/tools/un5.py" fnmap "$n.elf" output map.csv --also "$B_GEN/un5_split.elf" "${others[@]}" >/dev/null
+              python3 "$here/tools/nsun5.py" fnmap "$n.elf" output map.csv --also "$B_GEN/nsun5_split.elf" "${others[@]}" >/dev/null
               sed -i 's|^ghidra_output = .*|ghidra_output = "map.csv"|' cfg.toml
               rm -rf output
               "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
@@ -220,6 +220,10 @@ jobs:
           export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
           export ARMSX2="$RUNNER_TEMP/ARMSX2"
           export HL_NOMINUM_DIR="$RUNNER_TEMP/nominum_stub"
+          if [ ! -d "$RUNNER_TEMP/libadrenotools/.git" ]; then
+            git clone --depth 1 --recurse-submodules https://github.com/bylaws/libadrenotools.git "$RUNNER_TEMP/libadrenotools"
+          fi
+          export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
           bash recomp/android/build_nsun5port.sh
           ls -lh app/src/main/jniLibs/arm64-v8a/
 

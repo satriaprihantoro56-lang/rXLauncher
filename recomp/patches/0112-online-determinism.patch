@@ -26,7 +26,7 @@ index c5e31c4..058ec40 100644
  
  namespace
  {
-+    // Hidden Leaf: the last top-level dispatches (pc, ra, sp) of each thread, for HL_EE_DUMP
++    // NSUN5: the last top-level dispatches (pc, ra, sp) of each thread, for HL_EE_DUMP
 +    struct HlDispatchRing
 +    {
 +        std::array<std::array<uint32_t, 3>, 64> pcs{};
@@ -39,7 +39,7 @@ index c5e31c4..058ec40 100644
 +        return rings;
 +    }
 +
-+    // Hidden Leaf (patch 0063): per thread, the last scheduler events and the base context (the thread's own, under any
++    // NSUN5 (patch 0063): per thread, the last scheduler events and the base context (the thread's own, under any
 +    // invocation) at each: 'P' an invocation pushed (kind), 'O' one finished (after its onComplete), 'R' the thread made
 +    // running. Printed with the dispatches when a thread jumps into nothing.
 +    struct HlEventRing
@@ -97,7 +97,7 @@ index c5e31c4..058ec40 100644
      publishSnapshot();
  }
  
-+// Hidden Leaf: back to the dispatcher. Guest threads switch thousands of times a frame in places, and a C++ throw costs
++// NSUN5: back to the dispatcher. Guest threads switch thousands of times a frame in places, and a C++ throw costs
 +// milliseconds on Android (the unwinder walks every loaded library for every frame on the way, in dl_iterate_phdr, twice).
 +// What lies between here and run() is generated code and syscall stubs with nothing to destroy; the one caller with
 +// something to destroy (invokeCurrentSequence) still throws.
@@ -140,7 +140,7 @@ index c5e31c4..058ec40 100644
              GuestThread *next = selectReady();
              if (!next && m_pendingInvocations.empty())
              {
-+                // Hidden Leaf: with HL_EE_DUMP=1, every 5 s of an idle EE, what each thread waits for
++                // NSUN5: with HL_EE_DUMP=1, every 5 s of an idle EE, what each thread waits for
 +                static const bool s_dump = std::getenv("HL_EE_DUMP") != nullptr;
 +                static auto s_lastDump = std::chrono::steady_clock::now();
 +                if (s_dump && std::chrono::steady_clock::now() - s_lastDump > std::chrono::seconds(5))
@@ -222,7 +222,7 @@ index c5e31c4..058ec40 100644
              }
 +            if (running->id > 0 && std::getenv("HL_EE_DUMP") != nullptr)
 +            {
-+                // Hidden Leaf: a thread that ran into pc 0 (returned from its entry, or jumped to 0)
++                // NSUN5: a thread that ran into pc 0 (returned from its entry, or jumped to 0)
 +                const auto &ring = hlDispatchRing()[running->id];
 +                std::cerr << "[ee-dump] thread " << running->id << " ran into pc 0 (dormant); last dispatches:" << std::hex;
 +                for (uint32_t i = 0; i < 64u; ++i)
@@ -253,7 +253,7 @@ index c5e31c4..058ec40 100644
              else
              {
 +                {
-+                    // Hidden Leaf: the thread that jumps into nothing, and its last dispatches (which return got a bad ra)
++                    // NSUN5: the thread that jumps into nothing, and its last dispatches (which return got a bad ra)
 +                    const auto &ring = hlDispatchRing()[running->id];
 +                    std::cerr << "[ee-dump] thread " << running->id << " jumps to 0x" << std::hex << context.pc << "; last dispatches:";
 +                    for (uint32_t i = 0; i < 64u; ++i)
@@ -387,7 +387,7 @@ index c5e31c4..058ec40 100644
  
 -void EeScheduler::accountCycles(uint32_t cycles) noexcept
 +// (the timers and the IOP in small batches, and the calls were most of the cost)
-+// Hidden Leaf: 4096 EE cycles (12 us of the PS2) per trip to the IOP, not 1024: each trip costs the IOP's slice
++// NSUN5: 4096 EE cycles (12 us of the PS2) per trip to the IOP, not 1024: each trip costs the IOP's slice
 +// setup, the SPU2's catch-up and the meter's switches. The game's state stays PCSX2's in the bench's fights; on the Mi
 +// A3 the fights run 1-3 fps faster. 8192 changed how the route's fight went: not used. HL_IOP_BATCH=<cycles> sets it.
 +void EeScheduler::advanceBatchedCycles() noexcept
@@ -457,7 +457,7 @@ index c5e31c4..058ec40 100644
      GuestThread *self = currentThread();
      if (self && self->currentPriority == priority)
      {
-+        // Hidden Leaf: with no other thread ready, the one that yields runs again at once. UN5's idle thread
++        // NSUN5: with no other thread ready, the one that yields runs again at once. UN5's idle thread
 +        // (0x1007d0) does nothing but yield, ~24 cycles a turn and a transfer (a C++ exception) each; it keeps
 +        // running instead, and the EE clock moves on to the next event as an idle EE does in waitForEvent
 +        if (!interruptSafe && !m_insideInterrupt && !hasReadyAtOrAbovePriority(kPriorityCount - 1))
@@ -465,7 +465,7 @@ index c5e31c4..058ec40 100644
 +            skipIdleCycles();
 +            return KE_OK;
 +        }
-+        // Hidden Leaf: threads that only hand the EE to each other are an idle EE too. UN5 at each film's end: two or more
++        // NSUN5: threads that only hand the EE to each other are an idle EE too. UN5 at each film's end: two or more
 +        // ready threads yield in turn for 1.5 s of the game's time, each turn a transfer, so the EE clock crawls (~170 ms of
 +        // host time a vsync on the Cube, the picture at 6 fps for 12 s). After 32 turns in a row with under 512 cycles (a
 +        // few calls: the runtime counts 8 a call) between them, the clock moves on to the next event before the turn. HL_YIELD_SKIP=0: off.
@@ -536,7 +536,7 @@ index c5e31c4..058ec40 100644
      }
      constexpr uint32_t kInvocationStackSize = 0x4000u;
 -    const uint32_t top = m_runtime.reserveAsyncCallbackStack(kInvocationStackSize, 16u);
-+    // Hidden Leaf: the stack of a deleted thread goes back to use. UN5 creates a loader thread per file: with a new
++    // NSUN5: the stack of a deleted thread goes back to use. UN5 creates a loader thread per file: with a new
 +    // stack per thread id, the area ran out in the loading of the first fight
 +    uint32_t top = 0u;
 +    if (!m_freeInvocationStacks.empty())
@@ -582,7 +582,7 @@ index c5e31c4..058ec40 100644
          {
 +            const bool wasOff = (mask & (1u << cause)) == 0u;
              mask |= 1u << cause;
-+            // Hidden Leaf: a DMAC channel that ended while its cause was disabled interrupts when it is enabled, as on the
++            // NSUN5: a DMAC channel that ended while its cause was disabled interrupts when it is enabled, as on the
 +            // PS2 (the channel's bit stays set in D_STAT until the game clears it). UN5 starts its VIF1 packet chain and
 +            // only then calls EnableDmac(1); when the end was dispatched in between, the handler never ran and the frame
 +            // loop waited for it forever (Neji's Ougi, 2026-11-12).
@@ -668,7 +668,7 @@ index c5e31c4..058ec40 100644
  
  void EeScheduler::publishSnapshot()
  {
-+    // Hidden Leaf: at most every 20 ms of host time. Only the PC's debug panel reads it, and building it (a sorted copy of
++    // NSUN5: at most every 20 ms of host time. Only the PC's debug panel reads it, and building it (a sorted copy of
 +    // every thread, semaphore and event flag, with allocations) at each scheduler call was ~20% of the EE in UN5's
 +    // yield loops.
 +    {
@@ -702,7 +702,7 @@ index c5e31c4..058ec40 100644
  void EeScheduler::processPendingEvents()
  {
      assertExecutor();
-+    // Hidden Leaf: nothing to do (no timer interrupt; no event, since a posted one sets m_checkpointPending under the lock
++    // NSUN5: nothing to do (no timer interrupt; no event, since a posted one sets m_checkpointPending under the lock
 +    // and only the end of this function clears it, under the lock, with m_events empty; no deadline reached): the same as
 +    // the way below, without its three locks (1-2% of the game thread on the RG Cube, 2026-11-12)
 +    if (m_pendingEeTimerInterrupts == 0u && !m_checkpointPending.load(std::memory_order_acquire))
@@ -864,7 +864,7 @@ index c5e31c4..058ec40 100644
                                EeEvent{EeEventType::VBlankEnd, 0, m_vsyncTick + 1u});
 -                scheduleEvent(scheduled.deadlineCycle + kVBlankPeriodCycles,
 -                              scheduled.hostDeadline + kVBlankPeriod,
-+                // Hidden Leaf: a vblank that came late in host time (a slow stretch: loading, the first frames of a
++                // NSUN5: a vblank that came late in host time (a slow stretch: loading, the first frames of a
 +                // scene) does not bring the next ones sooner; with the lag kept, the game ran above 50 Hz until it
 +                // caught up (~53 vsyncs/s for minutes after the boot)
 +                // (HL_FAST_UNTIL=<vsync>: no waiting for the clock before it: shorter test runs to a fixed scene)

@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The game menu, the drawer over the frozen game (engine/GameMenu.kt) -->
 <resources>
     <string name="gm_tab_game">Game</string>
     <string name="gm_tab_pad">Gamepad</string>

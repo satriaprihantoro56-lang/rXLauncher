@@ -105,13 +105,6 @@
     <string name="mod_info">%1$d files · %2$s</string>
     <string name="cheats_title">Cheats</string>
     <string name="cheats_sub">Shenron\'s wishes</string>
-    <string name="skip_intro">Skip the opening</string>
-    <string name="skip_intro_text">The logos and the opening movies are skipped and the game goes straight to the title. The language choice stays.</string>
-    <string name="native_render">Native renderer (experimental)</string>
-    <string name="native_render_text">Draws the fights with NSUN5\'s own renderer: a little faster, but some effects and textures may be missing or wrong. Off, PCSX2\'s renderer draws everything.</string>
-    <string name="light_mode">Light mode</string>
-    <string name="light_mode_text">Faster on weaker phones (Snapdragon 665 class): another VU1 (the PS2\'s geometry processor) and, where it helps, the GS in two threads. Some effects may be missing or flicker. Off, the game is drawn as on the PS2.</string>
-    <string name="light_mode_short">light mode</string>
     <string name="unlock_all">Unlock everything</string>
     <string name="unlock_all_text">All characters and links open in Free Battle. Saving in the game writes this to the memory card, and it stays even after switching this off.</string>
     <string name="unlock_pending">Will be applied the next time the game starts</string>
@@ -178,7 +171,6 @@
     <string name="about">About</string>
     <string name="about_text">Naruto Shippuden: Ultimate Ninja 5 (PlayStation 2) recompiled to native code for Android with PS2Recomp. A fan project, not affiliated with the game\'s developers, publishers or rights holders, and it contains no game data: your own copy is needed.</string>
     <string name="game_folder">Game folder</string>
-    <!-- on-screen controller -->
     <string name="nav_controls">Controls</string>
     <string name="controls_subtitle">The on-screen controller: when it shows, its look, its layout and macros</string>
     <string name="touch_skin">Controller button symbols</string>
@@ -211,7 +203,6 @@
     <string name="macro_repeat_text">Plays again for as long as the button is held (turbo)</string>
     <string name="macro_step_n">Step %1$d</string>
     <string name="macro_add_step">Add step</string>
-    <!-- GPU drivers and bug reports -->
     <string name="gpu_driver">GPU driver (Adreno)</string>
     <string name="gpu_driver_text">For Snapdragon (Adreno) GPUs: another Vulkan driver, such as Turnip or a newer Qualcomm driver, from an AdrenoTools .zip. It can make the game start or run better where the phone\'s own driver fails. If the game does not start with it, choose System driver again.</string>
     <string name="gpu_driver_system">System driver</string>
@@ -224,7 +215,6 @@
     <string name="log_share">Send log</string>
     <string name="log_saved">Saved in Downloads: %1$s</string>
     <string name="log_failed">The log could not be saved: %1$s</string>
-    <!-- Downloads and updates -->
     <string name="tex_dl_card">Download</string>
     <string name="tex_dl_card_text">Download a texture pack from the internet and install it from here. Packs from the list, or any direct link to a .zip.</string>
     <string name="tex_dl_button">Download packs</string>
@@ -413,7 +403,7 @@
     <string name="err_permission">Android did not let the app keep access to this file. Pick it again from the files app (not from a gallery or a download notification).</string>
     <string name="err_not_ps2">This image has no PlayStation 2 boot program (SYSTEM.CNF). Is it the right ISO?</string>
     <string name="err_is_mod">This is %1$s, a mod. Import the original European ISO here as the base, and then add this image on the Mods page.</string>
-    <string name="err_not_un5">This is another game or release (%1$s). NSUN5 needs Naruto Shippuden: Ultimate Ninja 5, European release (SLES-55605).</string>
+    <string name="err_not_nsun5">This is another game or release (%1$s). NSUN5 needs Naruto Shippuden: Ultimate Ninja 5, European release (SLES-55605).</string>
     <string name="err_base_modified">This European ISO has been modified (its program or overlays differ from the original). Use a clean dump as the base; a mod is added afterwards on the Mods page.</string>
     <string name="err_base_not_redump">The program on this European ISO is the right one, but the image as a whole is not the original dump: some other file on it is damaged or patched (a DVD-to-CD patch, a bad download).\nSHA-256 of this image: %1$s\nExpected (Redump): %2$s\nDump the disc again, or use an image that matches Redump.</string>
     <string name="err_missing_file">A file of the game is missing from the image: %1$s</string>
@@ -492,12 +482,6 @@
     <string name="mash_multiplier_text">In the steps that ask to press repeatedly.</string>
     <string name="tc_menu_touch">Direct touch in menus</string>
     <string name="tc_menu_touch_text">Tap menu items and drag to scroll natively instead of showing the virtual pad in menus.</string>
-    <string name="un5_gfx_title">Graphics Options</string>
-    <string name="un5_gfx_video">Resolution &amp; Aspect</string>
-    <string name="un5_gfx_filters">Filters &amp; Frame Rate</string>
-    <string name="un5_gfx_engine">Engine &amp; Performance</string>
-    <string name="un5_gfx_help">Tap or D-pad: choose  ·  ✕: OK  ·  △ / Back: return</string>
-    <string name="un5_gfx_open">Open in-game UN5 Graphics Menu</string>
     <string name="online_err_input_mode">This room is restricted to another control type (Touch vs Controller).</string>
     <string name="online_input_mode">Control matchmaking</string>
     <string name="online_input_any">Any</string>

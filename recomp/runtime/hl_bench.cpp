@@ -1,23 +1,3 @@
-// Comparison bench against PCSX2 (PC only; docs/plano.md "Bancada contra o PCSX2"). The same records as the PCSX2 bench
-// hook (build/pcsx2-bench/src/pcsx2/HLBench.cpp, kept out of this repository), read by tools/hlbench.py.
-//
-//   HLB_OUT=<prefix>   <prefix>.bin (records) and <prefix>.txt (events); nothing is hooked without it
-//   HLB_RNG=1          at the start of each fight the Mersenne Twister's index (gp-0x7FA8 = 0x60FF48) becomes 0x271, so its
-//                      next number reseeds it with the game's default seed: the same state in both
-//   HLB_SHOT=N         a frame dump (the runtime's hl_shot trigger) every N fight frames
-//   HLB_FRAMES=N       records per fight at most
-//   HLB_QUIT=<vsync>   exit at this vsync
-//   HLB_RAM=1          the EE RAM at each fight's first call (before HLB_RNG), in <prefix>_ramNN.bin
-//   HLB_RAMAT=1,30,50  the EE RAM at these frames of the first fighter, in <prefix>_ramNN_fFFFFF.bin
-//   HLB_MARK=1         "[hlb] v.. fight .. frame .." on stderr at each frame of the first fighter (to date other logs)
-//   HLB_CDBUSY=N       experiment: sceCdSync(1) answers busy for N vsyncs after each sceCdRead, once a fight began
-//   HLB_RNGLOG=F,T     every call of the Mersenne Twister (0x180BA0) and rand (0x17C558) in frames F..T: "rng ..." lines
-//   HLB_P1CPU=0x23     the first fighter's kind (low byte of fighter+0x60) becomes this at its first frame of each fight,
-//                      as the second (CPU) fighter has it: CPU against CPU
-// The buttons come from the runtime's HL_PADROUTE (the same syntax as HLB_ROUTE on the PCSX2 side).
-//
-// A record is written at the entry of 0x21E660, the per-frame input of each fighter (a0 = the fighter): the fighter's
-// 0xC00 bytes, the first camera's 0x280 (*(0x617ACC)), the twister's index and a hash of its 624 64-bit words (0x627D40).
 
 #if !defined(__ANDROID__)
 
@@ -38,7 +18,7 @@ extern std::mutex g_hlGifCapMutex;
 extern std::FILE *g_hlGifCap;
 extern std::FILE *g_hlVuCap;
 
-void hlProfDump(); // recomp/runtime/hl_prof.cpp
+void hlProfDump();
 
 namespace
 {
@@ -49,7 +29,7 @@ namespace
     constexpr uint32_t kMtIndex = 0x60FF48u;
     constexpr uint32_t kMtState = 0x627D40u;
     constexpr uint32_t kMtBytes = 624u * 8u;
-    constexpr uint32_t kImpure = 0x412DD8u; // newlib _impure_ptr; rand()'s 64-bit state at +0xA8
+    constexpr uint32_t kImpure = 0x412DD8u;
     constexpr uint32_t kOverlayBase = 0x6C6D00u;
 
     FILE *s_bin = nullptr;
@@ -64,10 +44,6 @@ namespace
     bool s_mark = false;
     std::vector<uint32_t> s_ramAt;
     PS2Runtime::RecompiledFunction s_inputOriginal = nullptr;
-    // The game's pool at newlib's address, as hl_game.cpp does on Android: at boot (0x118D34, then 0x118D50) the game asks
-    // malloc for the RAM from its ELF's end ($s7) to its stack and keeps its own heap there; newlib gives end + 0x10, the
-    // runtime's heap something else (here 0x80 off the PCSX2 side). Asked for 0x100 more, the pool starts at end + 0x10
-    // when the runtime's block begins at most 0x100 under it ("pool" line in the text).
     PS2Runtime::RecompiledFunction s_mallocOriginal = nullptr;
     void gameMalloc(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
@@ -86,48 +62,33 @@ namespace
         if (got != 0u)
             std::fprintf(stderr, "[hlb] pool 0x%x bytes: runtime 0x%x, given 0x%x (newlib end+0x10 = 0x%x)\n", size, got, GPR_U32(ctx, 2), want);
     }
-    // HLB_CDBUSY=N (an experiment): sceCdSync(non-blocking) says "busy" for N vsyncs after each sceCdRead, as a disc that
-    // takes time to seek and read would
     constexpr uint32_t kCdRead = 0x174308u, kCdSync = 0x1738D0u;
     uint32_t s_cdBusy = 0, s_cdReadVsync = 0;
-    bool s_cdLog = false; // HLB_CDLOG=1: "v.. cdread lbn .. sectors .." at each EE sceCdRead, as the PCSX2 side's HLB_CDLOG
-    // HLB_FROUTE="[fight.]frame:WORDS,...": buttons by the first fighter's frame (fight 1 by default), as the PCSX2 side's
+    bool s_cdLog = false;
     struct FStep
     {
         uint32_t fight, frame;
         std::string word;
     };
     std::vector<FStep> s_froute;
-    // HLB_OROUTE="ovl.off:WORDS,...": buttons off vsyncs after overlay ovl first appears; HLB_OSHOT=ovl,step,count: a shot
-    // (hl_shot) every step vsyncs from it, "v.. oshot N" (the PCSX2 side's)
     std::vector<FStep> s_oroute;
     uint32_t s_oshotOvl = 0, s_oshotStep = 0, s_oshotCount = 0, s_ovlSeen[64] = {};
 
-    // HLB_RNGLOG=F,T: every call of the Mersenne Twister and of rand in frames F..T
     constexpr uint32_t kMtNext = 0x180BA0u, kRand = 0x17C558u;
-    // and the game's helpers on top of it: a float in [0, f12) (0x1810D0), an int in [0, a0] (0x181020), a word (0x180FF0)
     constexpr uint32_t kRandHelpers[3] = {0x1810D0u, 0x181020u, 0x180FF0u};
     PS2Runtime::RecompiledFunction s_helperOriginal[3] = {};
-    // HLB_SFLOG=1 with HLB_RNGLOG: the soft-float double routines called from the effect loop (0x34BC9C..0x34BCE4), with
-    // their 64-bit arguments and result, to check them against exact IEEE arithmetic
-    constexpr uint32_t kSoftFloat[5] = {0x172108u /* fptodp */, 0x16F4B0u /* fabs */, 0x172598u /* dpsub */,
-                                         0x172600u /* dpmul */, 0x172BF0u /* dptoli */};
+    constexpr uint32_t kSoftFloat[5] = {0x172108u , 0x16F4B0u , 0x172598u ,
+                                         0x172600u , 0x172BF0u };
     PS2Runtime::RecompiledFunction s_sfOriginal[5] = {};
     uint32_t s_rngFrom = 0, s_rngTo = 0;
     PS2Runtime::RecompiledFunction s_mtOriginal = nullptr, s_randOriginal = nullptr;
     PS2Runtime::RecompiledFunction s_cdReadOriginal = nullptr, s_cdSyncOriginal = nullptr;
     void (*s_prevVsync)(PS2Runtime *, uint64_t) = nullptr;
-    // HLB_GIFCAP=F[,N]: the GIF packets of N vsyncs (6) from frame F of the first fighter of fight 1, in <prefix>_gif.cap
-    // (the HL_GSCAP format, a 0xFF record at each vsync: tools/gscap.py); the writer is in the runtime's ps2_memory.cpp
     uint32_t s_gifCapAt = 0, s_gifCapN = 6, s_gifCapLeft = 0;
-    uint32_t s_vuCapAt = 0, s_vuCapN = 0, s_vuCapLeft = 0; // HLB_VU1CAP=F,N: each VU1 start in N vsyncs from fight 1's frame F
-    // HLB_GIFCAPV=V,N: the same from vsync V (for the loading before a fight)
+    uint32_t s_vuCapAt = 0, s_vuCapN = 0, s_vuCapLeft = 0;
     uint32_t s_gifCapV = 0;
-    // HLB_RAMV=V,V,...: the runtime's hl_ram dump (EE RAM, GS VRAM, VU1 data in hl_frames/) at these vsyncs
     std::vector<uint32_t> s_ramV;
-    // HLB_SHOTV=V,V,...: the runtime's hl_shot at these vsyncs ("v.. shotv" in the txt; the frame lands in hl_frames/)
     std::vector<uint32_t> s_shotV;
-    // HLB_TRAPV=V: raise SIGTRAP at vsync V (to stop under gdb at a known point)
     uint32_t s_trapV = 0;
 
     inline uint32_t rd32(uint32_t a)
@@ -188,7 +149,7 @@ namespace
             ++s_frame;
             for (const FStep &st : s_froute)
                 if (st.fight == s_fight && st.frame == s_frame)
-                {   // the runtime's hl_pad file (patch 0026): each button held 6 vsyncs and let go 6, from the next vsync
+                {
                     std::ofstream("hl_pad", std::ios::app) << st.word << ' ';
                     std::fprintf(s_txt, "v%u fight %u frame %u froute %s\n", s_vsync, s_fight, s_frame, st.word.c_str());
                 }
@@ -201,7 +162,7 @@ namespace
             std::snprintf(name, sizeof(name), "_ram%02u_f%05u.bin", s_fight, s_frame);
             if (FILE *r = std::fopen((s_prefix + name).c_str(), "wb"))
                 std::fwrite(s_ram, 1, 0x2000000u, r), std::fclose(r);
-            if (FILE *t = std::fopen("hl_ram", "w")) // and the runtime's dump of the EE RAM and the GS VRAM, next vsync
+            if (FILE *t = std::fopen("hl_ram", "w"))
                 std::fclose(t);
         }
         if (s_p1cpu != 0 && s_frame == 1 && f == s_first)
@@ -244,7 +205,6 @@ namespace
         s_inputOriginal(rdram, ctx, runtime);
     }
 
-    // HLB_FNLOG=addr,addr,... (up to 8): "fn v.. addr ra .. a0 .. a1 .." at each entry; the PCSX2 side has the same
     uint32_t s_fnAddr[8] = {}, s_fnCount = 0;
     PS2Runtime::RecompiledFunction s_fnOriginal[8] = {};
     template <int I>
@@ -301,7 +261,6 @@ namespace
         {
             uint32_t f12;
             std::memcpy(&f12, &ctx->f[12], 4);
-            // the effect loop at 0x34BB20 compares *(s2 + s1*16 + 0x48) + 0x1E4 with the number drawn
             const uint32_t ra = GPR_U32(ctx, 31);
             uint32_t obj = 0, cnt = 0;
             if (ra == 0x34BC98u || ra == 0x34BE48u)
@@ -461,7 +420,7 @@ namespace
             std::fprintf(s_txt, "v%u quit\n", s_vsync);
             std::fclose(s_bin);
             std::fclose(s_txt);
-            hlProfDump(); // (HL_PROF: the samples, before the _Exit skips atexit)
+            hlProfDump();
             std::_Exit(0);
         }
     }
@@ -577,6 +536,6 @@ namespace
             g_hlVsyncHook = onVsync;
         }
     } s_install;
-} // namespace
+}
 
 #endif

@@ -19,4 +19,4 @@ namespace hl::vu1
     };
 
     std::unique_ptr<Processor> makeLegacyNominumProcessor();
-} // namespace hl::vu1
+}

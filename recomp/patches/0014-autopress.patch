@@ -16,7 +16,7 @@ index b50a4cf..7b72dbf 100644
              }
          }
  
-+        // Hidden Leaf: HL_AUTOPRESS="5:CROSS,8:START" presses each button on port 0 for 0.25 s at that many seconds
++        // NSUN5: HL_AUTOPRESS="5:CROSS,8:START" presses each button on port 0 for 0.25 s at that many seconds
 +        // after the first pad read, to get through menus without a controller
 +        struct AutoPress
 +        {

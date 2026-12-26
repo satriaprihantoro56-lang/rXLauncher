@@ -1,4 +1,3 @@
-# imgs.py <a.cap> <b.cap>: every host->local transfer (dbp dpsm dbw w h dx dy, data md5) on each side; what one has and the other lacks
 import struct, sys, hashlib, collections
 BPP = {0x00: 32, 0x01: 24, 0x02: 16, 0x0a: 16, 0x13: 8, 0x14: 4, 0x1b: 8, 0x24: 4, 0x2c: 4, 0x30: 32, 0x31: 24, 0x32: 16, 0x3a: 16}
 def load(fn):

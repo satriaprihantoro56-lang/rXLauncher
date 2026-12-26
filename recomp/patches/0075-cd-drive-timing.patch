@@ -6,7 +6,7 @@ index 0000000..c0fc2b8
 @@ -0,0 +1,201 @@
 +#pragma once
 +
-+// Hidden Leaf: how long the disc drive takes for each read.
++// NSUN5: how long the disc drive takes for each read.
 +//
 +// The runtime reads the extracted disc at once, on the EE (sceCdRead is HLE) and on the IOP (cdvdman's sceCdRead). A
 +// game that keeps playing while the drive works (Ultimate Ninja 5 loads during the round's opening and polls
@@ -157,7 +157,7 @@ index 0000000..c0fc2b8
 +        return cycles;
 +    }
 +
-+    // The sector where a file of the disc starts (hl_lbn.txt next to the extracted files, from tools/un5.py lbn), by
++    // The sector where a file of the disc starts (hl_lbn.txt next to the extracted files, from tools/nsun5.py lbn), by
 +    // its host path; 0 when the file is not on the disc or the table is missing
 +    inline uint32_t fileSector(const std::filesystem::path &root, const std::filesystem::path &file)
 +    {
@@ -221,12 +221,12 @@ index b80371a..7df1eac 100644
              case 6: // sceCdRead
              {
                  const bool ok = readSectors(a0, a1, a2);
-+                // Hidden Leaf: the read moves the drive's head (ps2x/iop/hl_cd_drive.h); its time is not modelled on the
++                // NSUN5: the read moves the drive's head (ps2x/iop/hl_cd_drive.h); its time is not modelled on the
 +                // IOP side yet, only its effect on the EE's next read
 +                uint8_t rmode[4] = {};
 +                (void)memory.readRam(cpu.gpr[7], rmode, sizeof(rmode));
 +                const double ms = hl_cd::enabled() && ok ? hl_cd::readMs(a0, a1, hl_cd::spindleFor(rmode[1])) : 0.0;
-                 // Hidden Leaf: every IOP read with HL_CD_LOG=1, as on the EE side
+                 // NSUN5: every IOP read with HL_CD_LOG=1, as on the EE side
                  static const bool s_cdLog = std::getenv("HL_CD_LOG") != nullptr;
                  if (s_cdLog)
                  {
@@ -254,7 +254,7 @@ index fbdd946..0324f19 100644
              }
              std::cerr << "[ioman] open " << guestPath << " size " << size << std::endl;
 -            m_files.push_back({handle, 0u, size});
-+            // Hidden Leaf: a file of the disc keeps its sector, so its reads move the drive's head (ps2x/iop/hl_cd_drive.h):
++            // NSUN5: a file of the disc keeps its sector, so its reads move the drive's head (ps2x/iop/hl_cd_drive.h):
 +            // UN5's sound driver reads SNDDATA.BIN through cdrom0: as the round starts, and the game's next read pays
 +            // the seek and the spindle's change from 4x CAV back to 2x CLV, as on the console
 +            uint32_t discSector = 0u;
@@ -286,7 +286,7 @@ index 382ca63..37491f1 100644
              uint64_t handle = 0u;
              uint64_t position = 0u;
              uint64_t size = 0u;
-+            uint32_t discSector = 0u; // Hidden Leaf: where a cdrom0: file starts on the disc, for the drive's time
++            uint32_t discSector = 0u; // NSUN5: where a cdrom0: file starts on the disc, for the drive's time
          };
  
          IopHost &m_host;
@@ -307,7 +307,7 @@ index 11930a0..edd0ef7 100644
              }
          }
  
-+        // Hidden Leaf: the drive's time for this read (ps2x/iop/hl_cd_drive.h): sceCdSync(1) answers "busy" until the
++        // NSUN5: the drive's time for this read (ps2x/iop/hl_cd_drive.h): sceCdSync(1) answers "busy" until the
 +        // vsync in which the drive would finish, as the game sees it on the console and in PCSX2
 +        double driveMs = 0.0;
 +        uint8_t spindlctrl = 1u;
@@ -323,7 +323,7 @@ index 11930a0..edd0ef7 100644
 +            g_cdBusyVsyncs = static_cast<uint64_t>(std::ceil(driveMs / frameMs));
 +        }
 +
-         // Hidden Leaf: every read with HL_CD_LOG=1 (where the game reads the disc, and into what)
+         // NSUN5: every read with HL_CD_LOG=1 (where the game reads the disc, and into what)
          static const bool s_cdLog = std::getenv("HL_CD_LOG") != nullptr;
          if (s_cdLog)
          {
@@ -339,7 +339,7 @@ index 11930a0..edd0ef7 100644
  
      void sceCdSync(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
      {
-+        // Hidden Leaf: the non-blocking form (mode 1) says "busy" while the drive model is still reading; the blocking
++        // NSUN5: the non-blocking form (mode 1) says "busy" while the drive model is still reading; the blocking
 +        // form returns at once, as before (Ultimate Ninja 5 does not use it while it plays)
 +        if (getRegU32(ctx, 4) != 0u && g_cdBusyVsyncs != 0u && runtime != nullptr &&
 +            runtime->eeScheduler().currentVSyncTick() - g_cdBusyFromTick < g_cdBusyVsyncs)

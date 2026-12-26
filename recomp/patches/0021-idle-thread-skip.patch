@@ -18,7 +18,7 @@ index ad0f001..27c7c0a 100644
      GuestThread *self = currentThread();
      if (self && self->currentPriority == priority)
      {
-+        // Hidden Leaf: with no other thread ready, the one that yields runs again at once. UN5's idle thread
++        // NSUN5: with no other thread ready, the one that yields runs again at once. UN5's idle thread
 +        // (0x1007d0) does nothing but yield, ~24 cycles a turn and a transfer (a C++ exception) each; it keeps
 +        // running instead, and the EE clock moves on to the next event as an idle EE does in waitForEvent
 +        if (!interruptSafe && !m_insideInterrupt && !hasReadyAtOrAbovePriority(kPriorityCount - 1))

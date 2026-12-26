@@ -47,7 +47,7 @@
 +        if (hl_nvu1::g_vu1CodeDirty)
 +            hl_nvu1::g_vu1CodeDirty();
 +    }
-     bool isScratchpad(uint32_t address) const { return ps2IsScratchpadAddress(address); } // (Hidden Leaf: in line)
+     bool isScratchpad(uint32_t address) const { return ps2IsScratchpadAddress(address); } // (NSUN5: in line)
      uint8_t *mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t &offset, uint32_t &limit);
      const uint8_t *mapVuMemory(uint32_t physAddr, uint32_t size, uint32_t &offset, uint32_t &limit) const;
 --- a/ps2xRuntime/src/lib/ps2_memory.cpp

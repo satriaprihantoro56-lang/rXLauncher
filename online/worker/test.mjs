@@ -3,7 +3,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import assert from "node:assert/strict";
-import worker, { handle, HiddenLeafRelay, GAME, quotaError } from "./worker.js";
+import worker, { handle, Nsun5Relay, GAME, quotaError } from "./worker.js";
 
 let written = 0;          // rows D1 would count as written (the free plan's daily limit)
 let beforeQueue = null;   // see run() below
@@ -266,7 +266,7 @@ assert.equal(bad.status, 404);
 const sockets = { h: [], g: [], s: [] };
 const mk = (tag) => { const s = { tag, got: [], send(m) { this.got.push(new Uint8Array(m)); } }; sockets[tag].push(s); return s; };
 const hs = mk("h"), gs = mk("g"), sp = mk("s");
-const relay = new HiddenLeafRelay({ getWebSockets: (tag) => sockets[tag] ?? [], getTags: (ws) => [ws.tag] });
+const relay = new Nsun5Relay({ getWebSockets: (tag) => sockets[tag] ?? [], getTags: (ws) => [ws.tag] });
 relay.webSocketMessage(hs, new Uint8Array([1, 2, 3]).buffer);
 relay.webSocketMessage(gs, new Uint8Array([9]).buffer);
 relay.webSocketMessage(sp, new Uint8Array([7, 7]).buffer); // ignored: spectators are read-only
@@ -355,6 +355,6 @@ relayCalls.length = 0;
 const wsSpec = await handle(new Request(`https://t/v1/ws?code=${specRoom.code}&role=spectator`, { headers: { upgrade: "websocket" } }), env, now);
 assert.equal(wsSpec.status, 200);
 assert.deepEqual(relayCalls.map((c) => [c.room, c.who]), [[specRoom.code, "s"]]);
-console.log("hiddenleaf-online worker: all tests passed");
+console.log("nsun5-online worker: all tests passed");
 
-console.log("hiddenleaf-online worker: all tests passed");
+console.log("nsun5-online worker: all tests passed");

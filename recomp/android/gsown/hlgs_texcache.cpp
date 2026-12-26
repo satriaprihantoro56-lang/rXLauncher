@@ -34,34 +34,38 @@ namespace hlgs
             v |= (static_cast<uint64_t>(t.rrh) & 0xFFFull) << 32;
             return v;
         }
-    } // namespace
+    }
 
     TextureCache::TextureCache(size_t maxBytes) : m_maxBytes(maxBytes) {}
 
     void TextureCache::beginUpload(const Transfer &t)
     {
+        ++m_uploadSeq;
         m_tracker.begin(packBitbltbuf(t), packTrxpos(t), packTrxreg(t));
     }
 
     void TextureCache::upload(const uint8_t *data, uint32_t size)
     {
-        if (m_tracker.receive(data, size))
-            ++m_generation;
+        ++m_uploadSeq;
+        m_tracker.receive(data, size);
     }
 
     void TextureCache::endUpload()
     {
-        // Bila upload selesai sebelum semua byte terkirim, biarkan generation naik saat upload berikutnya.
+    }
+
+    void TextureCache::localToLocal(const Transfer &t)
+    {
+        if (m_tracker.copySlot(t.sbp, t.spsm, t.dbp, t.dpsm))
+            ++m_uploadSeq;
     }
 
     void TextureCache::flush()
     {
-        ++m_generation;
     }
 
     void TextureCache::markRenderTarget(uint32_t fbp)
     {
-        // Satu halaman FRAME (FBP) = 32 blok TEX0 (TBP).
         m_rtPages.insert(fbp * 32u);
     }
 
@@ -72,7 +76,6 @@ namespace hlgs
 
     uint64_t TextureCache::makeKey(uint64_t tex0, const hl::gfx::Texa &texa)
     {
-        // Abaikan bit TFx (35..36) dan TCC (34) agar tekstur yang sama dengan fungsi blend berbeda berbagi entri cache.
         constexpr uint64_t kIgnoreMask = (0x7ull << 34);
         uint64_t h = tex0 & ~kIgnoreMask;
         h ^= (static_cast<uint64_t>(texa.ta0) | (static_cast<uint64_t>(texa.ta1) << 8) |
@@ -97,9 +100,29 @@ namespace hlgs
 
     const CachedTexture *TextureCache::getOrDecode(uint64_t tex0, const hl::gfx::Texa &texa, hl::gfx::TexResult *status)
     {
-        const uint64_t key = makeKey(tex0, texa);
+        uint64_t key = makeKey(tex0, texa);
+        const uint32_t psm = (tex0 >> 20) & 63u;
+        const int cls = hl::gfx::UploadTracker::psmClass(psm);
+        const uint32_t tbp = tex0 & 0x3FFFu;
+        const hl::gfx::Upload *src = cls < 0 ? nullptr : m_tracker.find(cls, tbp);
+        if (!src && (psm == hl::gfx::kPsmT8H || psm == hl::gfx::kPsmT4HH || psm == hl::gfx::kPsmT4HL))
+            src = m_tracker.find(0, tbp);
+        bool ready = src && src->complete;
+        if (ready)
+        {
+            key = (key ^ src->hash) * 0xc4ceb9fe1a85ec53ull;
+            if (cls >= 1 && cls <= 5)
+            {
+                const uint32_t cpsm = (tex0 >> 51) & 15u;
+                const int clutCls = (cpsm == hl::gfx::kPsmCt16 || cpsm == hl::gfx::kPsmCt16S) ? 7 : 0;
+                const hl::gfx::Upload *clut = m_tracker.find(clutCls, (tex0 >> 37) & 0x3FFFu);
+                ready = clut && clut->complete;
+                if (ready)
+                    key = (key ^ clut->hash) * 0x9e3779b97f4a7c15ull;
+            }
+        }
         auto it = m_entries.find(key);
-        if (it != m_entries.end() && it->second.tex.generation == m_generation)
+        if (ready && it != m_entries.end())
         {
             ++m_hits;
             m_lru.splice(m_lru.begin(), m_lru, it->second.lruIt);
@@ -112,7 +135,7 @@ namespace hlgs
         const hl::gfx::TexResult res = hl::gfx::resolveTexture(m_tracker, tex0, texa, decoded);
         if (status)
             *status = res;
-        if (res != hl::gfx::TexResult::Ok)
+        if (res != hl::gfx::TexResult::Ok || !ready)
             return nullptr;
 
         ++m_misses;
@@ -129,7 +152,7 @@ namespace hlgs
         e.tex.keyHash = key;
         e.tex.w = decoded.w;
         e.tex.h = decoded.h;
-        e.tex.generation = m_generation;
+        e.tex.generation = 1;
         e.tex.byteSize = sz;
         e.tex.rgba = std::move(decoded.rgba);
         e.lruIt = m_lru.begin();
@@ -141,4 +164,4 @@ namespace hlgs
         auto checkIt = m_entries.find(key);
         return checkIt != m_entries.end() ? &checkIt->second.tex : nullptr;
     }
-} // namespace hlgs
+}

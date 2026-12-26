@@ -5,9 +5,6 @@ import nsun5.port.touch.PadMap
 import nsun5.port.touch.PadScene
 import nsun5.port.touch.TouchConfig
 
-/**
- * Pure Kotlin state and action contracts for the in-game liquid glass menu (zero Compose).
- */
 class GameMenuState(
     var engine: Map<String, Int>,
     var touch: TouchConfig,
@@ -25,8 +22,17 @@ class GameMenuState(
     var helpScene: PadScene = PadScene.FIGHT,
     var padNav: Boolean = false,
     var focusTick: Int = 0,
+    val pendingRestart: LinkedHashSet<String> = LinkedHashSet(),
+    var restartBannerDismissed: Boolean = false,
 ) {
     fun get(key: String, default: Int): Int = engine[key] ?: default
+
+    fun markRestart(reason: String) {
+        pendingRestart.add(reason)
+        restartBannerDismissed = false
+    }
+
+    fun hasPendingRestart(): Boolean = pendingRestart.isNotEmpty()
 
     fun back(): Boolean = when {
         capture != null -> {
@@ -67,7 +73,10 @@ interface GameMenuActions {
     fun touch(c: TouchConfig)
     fun padMap(m: PadMap)
     fun editLayout()
-    fun openGraphicsMenu() {}
+    fun openOnline()
+    fun openMusic()
+    fun onlineBlocked(): String?
     fun resume()
+    fun restart()
     fun quit()
 }

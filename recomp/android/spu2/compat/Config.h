@@ -1,4 +1,3 @@
-// compat: the one setting the mixer reads
 #pragma once
 #include <cstdint>
 #include "R3000A.h"
