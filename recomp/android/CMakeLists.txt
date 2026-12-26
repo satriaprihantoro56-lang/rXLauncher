@@ -52,7 +52,7 @@ add_library(hl_spu2 STATIC spu2/hl_spu2.cpp ${SPU2_SRC}/ADSR.cpp ${SPU2_SRC}/Deb
 target_include_directories(hl_spu2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/spu2/compat" "${ARMSX2}/pcsx2" "${ARMSX2}"
     "${ARMSX2}/3rdparty/fmt/include" "${PS2R}/ps2xIOP/src" ${HL_SDL3_INCLUDE})
 target_compile_definitions(hl_spu2 PRIVATE PCSX2_CORE)
-target_compile_options(hl_spu2 PRIVATE -O3)
+target_compile_options(hl_spu2 PRIVATE -O3 -flto=thin)
 
 set(L "${RT}/src/lib")
 file(GLOB_RECURSE KERNEL_SRC CONFIGURE_DEPENDS "${L}/Kernel/*.cpp")
@@ -64,8 +64,8 @@ add_library(ps2_runtime STATIC
 target_include_directories(ps2_runtime PUBLIC "${RT}/include" "${L}/Kernel" "${L}/gs" "${HOST}")
 target_compile_definitions(ps2_runtime PUBLIC PS2X_IOP_RPC_TRACE=0 PS2X_ENABLE_IOP_RPC_TRACE=0)
 target_compile_definitions(ps2_runtime PRIVATE PS2X_HAS_FFMPEG=1)
-target_compile_options(ps2_runtime PRIVATE -O3)
-set_source_files_properties(${L}/vu/ps2_vu_fast.cpp PROPERTIES COMPILE_FLAGS "-mllvm -tail-dup-pred-size=4096 -mllvm -tail-dup-succ-size=4096")
+target_compile_options(ps2_runtime PRIVATE -O3 -flto=thin)
+set_source_files_properties(${L}/vu/ps2_vu_fast.cpp PROPERTIES COMPILE_FLAGS "-mllvm -tail-dup-pred-size=4096 -mllvm -tail-dup-succ-size=4096 -fno-lto")
 target_link_libraries(ps2_runtime PUBLIC ffmpeg ps2_iop)
 
 set(HL_NOMINUM_DIR "" CACHE PATH "Nominum Render's source (an export of one commit)")
@@ -104,7 +104,8 @@ set_source_files_properties("${RT}/src/main.cpp" PROPERTIES COMPILE_DEFINITIONS 
 file(GLOB NSUN5_TABLES CONFIGURE_DEPENDS "${RT}/src/runner/register_functions.cpp" "${RT}/src/runner/*overlays*.cpp" "${RT}/src/runner/*_register.cpp")
 set_source_files_properties(${NSUN5_TABLES} PROPERTIES COMPILE_OPTIONS "-O0" SKIP_UNITY_BUILD_INCLUSION ON)
 set(NSUN5_RUNNER_OPT "-O2" CACHE STRING "Optimisation of the generated game code")
-target_compile_options(nsun5 PRIVATE ${NSUN5_RUNNER_OPT})
+# whole-program optimisation across the generated game code and the runtime, as PotatoRecomp's ports build
+target_compile_options(nsun5 PRIVATE ${NSUN5_RUNNER_OPT} -flto=thin)
 target_include_directories(nsun5 PRIVATE "${RT}/include" "${L}" "${L}/Kernel" ${HL_SDL3_INCLUDE})
 option(HL_USE_NATIVE_SEAMS "Wire native/ seam layer (Tahap 1-2) into libnsun5port" OFF) # (forced ON by HL_NO_SDL3 above)
 if(HL_USE_NATIVE_SEAMS)

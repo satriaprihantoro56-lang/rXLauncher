@@ -29,7 +29,7 @@ target_include_directories(hlgs PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../native"
 )
 if(ANDROID)
-    target_compile_options(hlgs PRIVATE -O3 -ffast-math -ffp-contract=off -mtune=cortex-a76 -fno-stack-protector -fno-rtti)
+    target_compile_options(hlgs PRIVATE -O3 -ffast-math -ffp-contract=off -mtune=cortex-a76 -fno-stack-protector -fno-rtti -flto=thin)
 endif()
 
 option(HL_GSOWN_VULKAN "Enable standalone Vulkan backend in hlgs (requires Vulkan SDK or Android NDK)" OFF)

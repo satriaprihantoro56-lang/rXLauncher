@@ -589,6 +589,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     redirectOutput(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
+    setenv("HL_PERF", "1", 0);
     hlProfStart();
 #if defined(HL_WATCH_BUILD)
     hl_watch::setup();

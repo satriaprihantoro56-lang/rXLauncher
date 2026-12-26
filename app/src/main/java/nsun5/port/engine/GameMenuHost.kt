@@ -40,6 +40,7 @@ import nsun5.port.data.GpuDrivers
 import nsun5.port.data.IsoImage
 import nsun5.port.data.LogExport
 import nsun5.port.data.Mods
+import nsun5.port.data.SaveManager
 import nsun5.port.data.TexturePacks
 import nsun5.port.touch.PadMap
 import nsun5.port.touch.TouchMode
@@ -743,6 +744,19 @@ class GameMenuHost(
                 }
             }),
         )
+
+        addRow(gg, "plus", "Pasang Save 100%", "Tulis save tamat ke memory card, lalu restart game") {
+            val activity = context as? Activity ?: return@addRow
+            Rxl.confirm(activity, "Pasang save 100%?", "Save lama dicadangkan dulu. Setelah terpasang, restart game dan jangan save sebelum restart.", "Pasang") {
+                runCatching { SaveManager(context, paths).install100PercentSave() }
+                    .onSuccess {
+                        toast("Save 100% terpasang (save sebelumnya dicadangkan).")
+                        flagRestart("Save 100%")
+                        rerender()
+                    }
+                    .onFailure { toast("Gagal pasang save 100%: ${it.message}") }
+            }
+        }
 
         sectionLabel("DRIVER GPU (MALI & ADRENO)")
         val dg = glassGroup()
