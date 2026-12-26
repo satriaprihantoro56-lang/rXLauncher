@@ -1,4 +1,5 @@
 #include "hl_game.h"
+#include "hl_text_id.h"
 
 #if defined(HL_NO_SDL3)
 #include "hl_android_native.h"
@@ -46,6 +47,7 @@ namespace hl_game
     std::atomic<float> g_cameraXScale{1.0f};
     std::atomic<uint32_t> g_vsync{0u};
     std::atomic<bool> g_unlockAll{false};
+    std::atomic<bool> g_textId{false};
     std::atomic<bool> g_specialOn{false};
     std::atomic<uint32_t> g_specialMask{0x20u};
     std::atomic<int> g_mashPercent{100};
@@ -877,6 +879,37 @@ namespace
         const uint32_t id = read32(kTextOverlay + 4u);
         return id >= 4u && id <= 8u ? static_cast<int>(id - 4u) : 0;
     }
+    // Indonesian text: written over the English strings in guest memory (the files are never changed). A string
+    // is replaced only while it still is the English one (length and hash), so a repeat does nothing and a
+    // reloaded text module is translated again.
+    void applyTextId(uint8_t *base)
+    {
+        if (std::memcmp(base, "MWo3", 4) != 0)
+            return;
+        uint32_t id = 0;
+        std::memcpy(&id, base + 4, 4);
+        if (id != 4u) // 4 = TextEng.bin
+            return;
+        int done = 0;
+        for (const HlTextId &t : kHlTextId)
+        {
+            uint8_t *p = base + t.at;
+            if (p[t.oldLen] != 0 || std::memchr(p, 0, t.oldLen) != nullptr)
+                continue;
+            uint32_t h = 2166136261u;
+            for (uint32_t i = 0; i < t.oldLen; ++i)
+                h = (h ^ p[i]) * 16777619u;
+            if (h != t.oldHash)
+                continue;
+            const size_t n = std::strlen(t.text);
+            std::memcpy(p, t.text, n);
+            std::memset(p + n, 0, t.cap + 1u - n);
+            ++done;
+        }
+        if (done > 0)
+            std::fprintf(stderr, "[text] %d strings in Indonesian\n", done);
+    }
+
     const char *const kOnlineDescription[5] = {
         "<color00FFFF>Naruto Online<WHITE>: fight other players over the internet.",
         "<color00FFFF>Naruto Online<WHITE> : combattez d'autres joueurs sur Internet.",
@@ -1781,6 +1814,8 @@ namespace
                 std::memcpy(s_last, now, sizeof(now));
             }
         }
+        if (hl_game::g_textId.load(std::memory_order_relaxed) && tick % 5u == 0u)
+            applyTextId(g_rdram + kTextOverlay);
         if (hl_game::g_unlockAll.load(std::memory_order_relaxed) && tick % 50u == 0u)
             unlockEverything();
         {

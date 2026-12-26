@@ -551,6 +551,12 @@ class GameMenuHost(
         sectionLabel("TAMPILAN")
         val g = glassGroup()
         addRow(
+            g, null, "Teks Game Bahasa Indonesia", "Mati = Inggris. Terjemahan mesin, gambar tetap Inggris",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.TEXT_ID, 0) != 0) { on ->
+                setEng(EngineSettings.TEXT_ID, if (on) 1 else 0, "Teks Game")
+            }),
+        )
+        addRow(
             g, null, "Frame Tambahan", "FPS di atas frame asli game, hanya saat HP masih longgar",
             trailing = listOf(makeSwitch(state.get(EngineSettings.EXTRA_FRAMES, 0) != 0) { on ->
                 setEng(EngineSettings.EXTRA_FRAMES, if (on) 1 else 0, "Frame Tambahan")

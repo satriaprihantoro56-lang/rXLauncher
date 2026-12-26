@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.35). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.42). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -127,6 +127,8 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.30 | Limit FPS = gambar per detik (30/60/90/120) pada kecepatan asli; frameskip saat ketinggalan di semua limit | Disimulasikan di PC; belum di-build untuk Android |
 | v1.31 | Interpolasi per titik (tanpa celah/bayangan hitam), frameskip hanya kalau renderer yang lambat, waktu nyata (delta time), pacing lewat VK_GOOGLE_display_timing | Algoritma dan pacing dites di PC (tiruan); renderer BELUM di-compile untuk Android, belum dites di HP || v1.32 | Frameskip otomatis dibuang (v1.31 memotong hampir separuh gambar saat fight). Interpolasi jadi opsi "Frame Tambahan" (default mati, hanya pakai waktu luang). Refresh layar dibaca ulang tiap detik + `ANativeWindow_setFrameRate`. Saklar "VU1 Native" | Governor dan limit dites di PC (tiruan); BELUM di-compile untuk Android, belum dites di HP || v1.33 | VU1 native 94 -> 169 blok (dua program terberat). Di PC x86: 17-30% lebih cepat dari v1.32 pada dua program itu, output identik dengan non-native (62 program, 124 run) | Belum di-build ARM, belum dites di HP || v1.34 | Thread renderer ("CPU Thread") ditaruh di core besar + prioritas (penempatan lama hanya mengenal nama "GS"); Frame Tambahan mati saat game di bawah kecepatan penuh; `-mtune=cortex-a76` | Fungsi penempatan dites di Linux; belum di-build ARM, belum dites di HP |
 | v1.35 | PGO dua tahap: `recomp/android/pgo/RECORD` = build perekam; `pgo/*.profraw` = build dioptimasi. Profil ikut tersimpan saat Export Log | Potongan C++ perekam dites di PC (tiruan); CMake dan Kotlin BELUM di-build, belum dites di HP |
+| v1.36 | Teks game bahasa Indonesia (saklar di Grafik > Tampilan): 503 teks menu/sistem/tutorial (target: semua teks, bertahap), diganti di memori. Sumber `tools/textid/id.tsv`. Cerita, dialog, nama jurus, dan teks berupa gambar belum | Penggantian dites di PC pada TEXTENG.BIN asli; belum di-build ARM, belum dites di HP. v1.39: `tools/textid/auto.py` menerjemahkan sisanya otomatis di Termux (belum dicoba dengan Google asli) |
+| v1.41 | Terjemahan manual (`id.tsv`) dihapus atas permintaan; semua teks diterjemahkan `tools/textid/auto.py` di GitHub Actions | Diuji dengan penerjemah tiruan; Google asli dan Actions belum dicoba |
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
 ## Yang diketahui soal performa

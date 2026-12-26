@@ -50,6 +50,30 @@ jobs:
           unzip -q -o "$RUNNER_TEMP/un5_code/un5_code.zip" -d build/disc
           ls -lh build/disc/
 
+      - name: Restore Indonesian translation progress
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/textid/auto.tsv
+          key: textid-v1-${{ github.run_id }}
+          restore-keys: textid-v1-
+
+      - name: Translate game text to Indonesian
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          if [ -f build/disc/PRG/TEXTENG.BIN ]; then
+            python3 tools/textid/auto.py build/disc/PRG/TEXTENG.BIN
+          else
+            echo "::warning::PRG/TEXTENG.BIN tidak ada di un5_code.zip, hanya terjemahan manual yang dipakai"
+          fi
+
+      - name: Save Indonesian translation progress
+        if: always() && hashFiles('tools/textid/auto.tsv') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tools/textid/auto.tsv
+          key: textid-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Cache static FFmpeg arm64-v8a
         id: cache-ffmpeg
         uses: actions/cache/restore@v4

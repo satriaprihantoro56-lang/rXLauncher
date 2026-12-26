@@ -17,6 +17,7 @@ namespace hl_game
     int scene();
     bool inFightDeterministic();
     extern std::atomic<bool> g_unlockAll;
+    extern std::atomic<bool> g_textId;
     extern std::atomic<bool> g_specialOn;
     extern std::atomic<uint32_t> g_specialMask;
     extern std::atomic<int> g_mashPercent;

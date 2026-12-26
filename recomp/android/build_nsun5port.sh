@@ -64,6 +64,12 @@ else
     echo "WARN: glslc not found at $GLSLC; hlgs_vk_backend will load .spv from disk" >&2
 fi
 
+# The PGO recording is far over GitHub's 100 MB limit, so it is committed compressed.
+for gz in "$here"/recomp/android/pgo/*.profraw.gz; do
+    [ -e "$gz" ] || continue
+    gunzip -kf "$gz"
+done
+
 echo "=== Configuring unified libnsun5port.so ($MARCH) ==="
 cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \

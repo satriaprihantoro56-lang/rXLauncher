@@ -291,6 +291,8 @@ namespace
                 vuNative = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
                 accurate = v != 0;
+            else if (!std::strcmp(line, "text_id"))
+                hl_game::g_textId = v != 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
             else if (!std::strcmp(line, "special_one"))
