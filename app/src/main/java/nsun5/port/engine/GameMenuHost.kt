@@ -137,7 +137,7 @@ class GameMenuHost(
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
             setStroke(maxOf(1, (0.8f * density()).roundToInt()), 0x45FFFFFF)
         }
-        tabContainer.addView(tabIndicator, LayoutParams(0, LayoutParams.MATCH_PARENT))
+        tabContainer.addView(tabIndicator, LayoutParams(0, dp(32)))
 
         tabRow.orientation = LinearLayout.HORIZONTAL
         tabRow.gravity = Gravity.CENTER_VERTICAL
@@ -213,7 +213,7 @@ class GameMenuHost(
 
         val dm = resources.displayMetrics
         val cardW = (dm.widthPixels * 0.84f).roundToInt().coerceIn(dp(460), dp(820))
-        val cardH = (dm.heightPixels * 0.86f).roundToInt().coerceIn(dp(280), dp(520))
+        val cardH = (dm.heightPixels * 0.94f).roundToInt().coerceIn(dp(280), dp(520))
         addView(glassCard, LayoutParams(cardW, cardH, Gravity.CENTER))
     }
 
@@ -244,7 +244,7 @@ class GameMenuHost(
 
         val dm = resources.displayMetrics
         val cardW = (dm.widthPixels * 0.84f).roundToInt().coerceIn(dp(460), dp(820))
-        val cardH = (dm.heightPixels * 0.86f).roundToInt().coerceIn(dp(280), dp(520))
+        val cardH = (dm.heightPixels * 0.94f).roundToInt().coerceIn(dp(280), dp(520))
         glassCard.layoutParams = LayoutParams(cardW, cardH, Gravity.CENTER)
 
         updateTabBar(animate = false)
@@ -538,13 +538,14 @@ class GameMenuHost(
         )
         addSlider(g, "Resolusi Internal", 25, 200, pct, 5, ::resLabel) { setEng(EngineSettings.RES_PCT, it) }
 
-        val aspects = listOf(0, 1333, 1778, 2389)
+        val aspects = listOf(0, 1333, 1778, 2333)
+        val aspect = state.get(EngineSettings.ASPECT, 0)
         addRow(
             g, null, "Rasio Layar", null,
             trailing = listOf(
                 makeSegments(
-                    listOf("Full", "4:3", "16:9", "Wide"),
-                    aspects.indexOf(state.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
+                    listOf("Fullscreen", "4:3", "Widescreen", "Ultrawide"),
+                    if (aspect >= 2000) 3 else aspects.indexOf(aspect).coerceAtLeast(0),
                 ) { setEng(EngineSettings.ASPECT, aspects[it]) }
             ),
         )
