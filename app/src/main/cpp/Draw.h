@@ -394,7 +394,7 @@ struct Draw {
             vkCmdSetBlendConstants(cmd, constants);
             // AFAIL selain KEEP belum ditiru: alpha test dilewati.
             const bool at = (test & 1) && ((test >> 12) & 3) == 0;
-            const Push push{int32_t((b.state[1] >> 34) & 1 || !(b.state[0] & 16)),
+            const Push push{int32_t((b.state[1] >> 34) & 1 && (b.state[0] & 16)),
                             at ? int32_t((test >> 1) & 7) : 1, float((test >> 4) & 0xFF)};
             vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
             const uint64_t s = b.state[3];

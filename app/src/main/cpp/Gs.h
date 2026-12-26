@@ -1,4 +1,4 @@
-// Register GS menjadi daftar segitiga per batch. Titik dan garis belum digambar.
+// Register GS menjadi daftar segitiga per batch. Titik dan garis jadi quad selebar 1 piksel.
 #pragma once
 #include <algorithm>
 #include <array>
@@ -16,14 +16,14 @@ struct Assembler {
     uint64_t reg[128] = {};
     std::vector<Vertex> out;
     std::vector<Batch> batches;
-    uint32_t culled = 0, unsupported = 0;
+    uint32_t culled = 0;
     Vertex q[3] = {};
     int n = 0;
     bool split = true;
 
     Assembler() { reg[0x1A] = 1; }
     void barrier() { split = true; }  // panggil setelah upload tekstur
-    void clear() { out.clear(); batches.clear(); culled = unsupported = 0; split = true; }
+    void clear() { out.clear(); batches.clear(); culled = 0; split = true; }
 
     void write(uint8_t r, uint64_t v) {
         r &= 127;
@@ -59,10 +59,9 @@ struct Assembler {
     }
 
     void emit(uint32_t type, uint64_t attr) {
-        if (type < 3) { ++unsupported; return; }
         const int c = (attr >> 9) & 1;
         const uint64_t sc = reg[0x40 + c], frame = reg[0x4C + c], zbuf = reg[0x4E + c];
-        const int last = type == 6 ? 1 : 2;
+        const int last = type == 0 ? 0 : (type <= 2 || type == 6) ? 1 : 2;
         float x0 = q[0].x, x1 = x0, y0 = q[0].y, y1 = y0;
         for (int i = 1; i <= last; ++i) {
             x0 = std::min(x0, q[i].x); x1 = std::max(x1, q[i].x);
@@ -78,7 +77,25 @@ struct Assembler {
             batches.push_back({st, uint32_t(out.size()), 0});
             split = false;
         }
-        if (type == 6) {
+        if (type <= 2) {
+            Vertex a = q[0], d = q[last];
+            if (!(attr & 8)) a.rgba = d.rgba;  // flat shading
+            // Tebal 1 piksel pada sumbu pendek; titik melebar di kedua sumbu.
+            const float w = d.x - a.x, h = d.y - a.y;
+            const bool point = type == 0, steep = !point && h * h > w * w;
+            const float ox = point || steep ? 1.0f : 0.0f, oy = point || !steep ? 1.0f : 0.0f;
+            Vertex a2 = a, d2 = d;
+            if (point) {
+                Vertex tr = a, bl = a;
+                d2 = a;
+                tr.x += 1; bl.y += 1; d2.x += 1; d2.y += 1;
+                for (const Vertex &p : {a, tr, bl, bl, tr, d2}) out.push_back(p);
+            } else {
+                a2.x += ox; a2.y += oy; d2.x += ox; d2.y += oy;
+                for (const Vertex &p : {a, d, a2, a2, d, d2}) out.push_back(p);
+            }
+            batches.back().count += 6;
+        } else if (type == 6) {
             Vertex a = q[0], d = q[1];
             a.z = d.z; a.q = d.q; a.rgba = d.rgba; a.fog = d.fog;
             Vertex tr = d, bl = d;

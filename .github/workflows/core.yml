@@ -2,7 +2,12 @@ name: Generate game core
 
 on:
   push:
+    paths: ['recomp/**', 'tools/**', '.github/workflows/core.yml']
   workflow_dispatch:
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   core:
@@ -105,8 +110,20 @@ jobs:
           cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
           cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
 
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-core-
+
       - name: Compile game code for arm64
+        timeout-minutes: 200
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_MAXSIZE: 3G
+          CCACHE_COMPILERCHECK: content
         run: |
+          command -v ccache >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ccache; }
           rt="$PWD/build/PS2Recomp/ps2xRuntime"
           ndk="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
           export CXX="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang++"
@@ -121,10 +138,22 @@ jobs:
           done > build/files.txt
           echo "files: $(wc -l < build/files.txt)"
           status=0
-          xargs -P "$(nproc)" -I{} sh -c '"$CXX" $FLAGS -c "$1" -o "build/obj/$(basename "$1" .cpp).o" 2>&1' _ {} < build/files.txt > build/gen/compile.log || status=1
+          total=$(wc -l < build/files.txt)
+          ( while sleep 300; do echo "progres: $(ls build/obj | wc -l)/$total"; done ) &
+          beat=$!
+          xargs -P "$(nproc)" -I{} sh -c 'ccache "$CXX" $FLAGS -c "$1" -o "build/obj/$(basename "$1" .cpp).o" 2>&1' _ {} < build/files.txt > build/gen/compile.log || status=1
+          kill "$beat"
           echo "objects: $(ls build/obj | wc -l)"
+          ccache -s
           grep -m 40 'error:' build/gen/compile.log || true
           exit $status
+
+      # Disimpan juga saat gagal atau dibatalkan, supaya run berikutnya lanjut dari situ.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: ccache-core-${{ github.run_id }}-${{ github.run_attempt }}
 
       # Hanya log yang diunggah. Kode hasil recomp berasal dari game, jangan dipublikasikan.
       - uses: actions/upload-artifact@v4

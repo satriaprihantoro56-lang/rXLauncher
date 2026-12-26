@@ -27,3 +27,9 @@ Engine 1.9: workflow `core.yml` membuat kode C++ inti game. Belum pernah dijalan
 Engine 1.10: `Link.h` (penampung frame game ke render). Dites di `tests/link_test.cpp`, belum dipakai APK.
 
 Engine 1.11: `core.yml` juga meng-compile kode game ke arm64. Belum pernah dijalankan.
+
+Engine 1.12: cache ccache untuk compile kode game.
+Engine 1.13: cache tekstur LRU di `Link.h`; log progres compile di `core.yml`. Belum dites di HP.
+Engine 1.14: notifikasi engine belum selesai; perbaikan alpha primitif tanpa tekstur; core.yml hanya jalan bila inti game berubah. Belum dites di HP.
+Engine 1.15: layar game hitam polos (adegan uji, tombol, dan notifikasi tidak ditampilkan). Belum dites di HP.
+Engine 1.16: titik dan garis GS digambar (`Gs.h`). Dites di host saja.
