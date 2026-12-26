@@ -534,8 +534,21 @@ class GameMenuHost(
             }),
         )
 
+        addRow(
+            fg, null, "VU1 Native", "Matikan untuk cek tekstur hitam, lebih berat",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.VU_NATIVE, 1) != 0) { on ->
+                setEng(EngineSettings.VU_NATIVE, if (on) 1 else 0, "VU1 Native")
+            }),
+        )
+
         sectionLabel("TAMPILAN")
         val g = glassGroup()
+        addRow(
+            g, null, "Frame Tambahan", "FPS di atas frame asli game, hanya saat HP masih longgar",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.EXTRA_FRAMES, 0) != 0) { on ->
+                setEng(EngineSettings.EXTRA_FRAMES, if (on) 1 else 0, "Frame Tambahan")
+            }),
+        )
         addRow(
             g, null, "VSync", "Kurangi gambar robek",
             trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->

@@ -1658,6 +1658,8 @@ namespace hlgs
             VkAndroidSurfaceCreateInfoKHR sci{};
             sci.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
             sci.window = static_cast<ANativeWindow *>(nativeWindow);
+            surfaceWindow = sci.window;
+            hintedFps = -1;
             const VkResult res = vk.vkCreateAndroidSurfaceKHR(instance, &sci, nullptr, &surface);
             if (res != VK_SUCCESS)
             {
@@ -2122,7 +2124,7 @@ namespace hlgs
                 }
             }
 
-            const bool timed = hasDisplayTiming && smoothOn() && vk.vkGetRefreshCycleDurationGOOGLE;
+            const bool timed = hasDisplayTiming && vk.vkGetRefreshCycleDurationGOOGLE;
             if (timed)
                 presentMode = VK_PRESENT_MODE_FIFO_KHR; // queued pictures are shown one by one, none replaced
 
@@ -2283,38 +2285,57 @@ namespace hlgs
             pendingUploadByKey.clear();
         }
 
-        // The pictures between the game's own (hlgs_interp.h). HL_SMOOTH60=0 turns this off.
+        // Picture pacing and the optional pictures between the game's own (hlgs_interp.h).
         std::vector<GpuVertex> prevVerts, curVerts;
         std::vector<PendingDraw> prevDraws, curDraws;
         MotionField motion;
         PictureClock pictureClock;
         PictureGovernor governor;
         std::chrono::steady_clock::time_point lastVsyncAt{}, smoothLogAt{};
-        int64_t stepAvgUs = 0;
+        int64_t stepAvgUs = 0, costUs = 8000, limitCredit = 0;
         uint64_t idleMark = 0;
         int32_t curMaxX = 0, curMaxY = 0;
-        // Frameskip: only when the renderer itself is the slow part, never two in a row.
-        bool skipFrame = false, skippedDraws = false;
+        bool extraNow = false;
         // Pacing by the display (VK_GOOGLE_display_timing).
         bool hasDisplayTiming = false, pacedByDisplay = false;
         int64_t refreshUs = 0, pictureIntervalUs = 0;
         uint64_t lastDesiredNs = 0;
         uint32_t presentId = 0;
-        uint32_t logPictures = 0, logGame = 0, logSkipped = 0, logMoved = 0;
+        ANativeWindow *surfaceWindow = nullptr;
+        int hintedFps = -1;
+        std::chrono::steady_clock::time_point refreshAt{};
+        uint32_t logPictures = 0, logGame = 0, logDropped = 0, logMoved = 0;
 
-        static bool smoothOn()
+        // Setting "Frame Tambahan" (HL_EXTRA_FRAMES=1). Off: every picture shown is one the game drew.
+        static bool extraOn()
         {
-            static const bool on = [] { const char *e = std::getenv("HL_SMOOTH60"); return !(e && e[0] == '0'); }();
+            static const bool on = [] { const char *e = std::getenv("HL_EXTRA_FRAMES"); return e && e[0] == '1'; }();
             return on;
+        }
+
+        // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
+        // can change mode while the game runs, so a value read once at start would keep the game at 60.
+        void followDisplay(int fps, std::chrono::steady_clock::time_point now)
+        {
+            if (fps != hintedFps && surfaceWindow)
+            {
+                using SetRate = int32_t (*)(ANativeWindow *, float, int8_t);
+                static const SetRate setRate = reinterpret_cast<SetRate>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
+                if (setRate)
+                    setRate(surfaceWindow, fps > 0 ? static_cast<float>(fps) : 240.0f, 0);
+                hintedFps = fps;
+                refreshAt = {};
+            }
+            if (!pacedByDisplay || now - refreshAt < std::chrono::seconds(1))
+                return;
+            refreshAt = now;
+            VkRefreshCycleDurationGOOGLE cycle{};
+            if (vk.vkGetRefreshCycleDurationGOOGLE(device, swapchain, &cycle) == VK_SUCCESS)
+                refreshUs = static_cast<int64_t>(cycle.refreshDuration / 1000u);
         }
 
         void presentVsync()
         {
-            if (!smoothOn())
-            {
-                flushAndPresent();
-                return;
-            }
             static const int64_t vsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
 
             // Delta time: how long a vsync of the game really takes now (longer when the game is slow).
@@ -2329,12 +2350,63 @@ namespace hlgs
             lastVsyncAt = wall;
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
-            // Limit FPS = pictures a second, but never more than the screen can show.
             const int fps = targetFps.load(std::memory_order_relaxed);
+            followDisplay(fps, wall);
+            // Limit FPS = pictures a second, never more than the screen can show (0 = the screen's rate).
             int64_t targetUs = fps > 0 ? 1000000 / fps : (refreshUs > 0 ? refreshUs : 16666);
             targetUs = std::max(targetUs, refreshUs);
 
+            if (wall - smoothLogAt >= std::chrono::seconds(5))
+            {
+                if (smoothLogAt.time_since_epoch().count() != 0)
+                    HLGS_VK_LOGI("[pace] 5s: %u pictures, %u game pictures (%u interpolated, %u over limit), extra %s, limit %d, vsync %lld us, refresh %lld us, cost %lld us",
+                                 logPictures, logGame, logMoved, logDropped, extraOn() ? "on" : "off", fps,
+                                 static_cast<long long>(stepUs), static_cast<long long>(refreshUs),
+                                 static_cast<long long>(costUs));
+                smoothLogAt = wall;
+                logPictures = logGame = logDropped = logMoved = 0;
+            }
+
             const bool fresh = !pendingDraws.empty();
+            limitCredit = std::min(limitCredit + stepUs, targetUs * 2);
+            // true: this game picture is over Limit FPS (30 in a 50 Hz menu), do not show it
+            auto overLimit = [this, fps, targetUs] {
+                if (fps > 0 && limitCredit < targetUs * 95 / 100)
+                {
+                    ++logDropped;
+                    return true;
+                }
+                limitCredit = std::max<int64_t>(0, limitCredit - targetUs);
+                return false;
+            };
+            auto timed = [this](auto &&work) {
+                const auto from = std::chrono::steady_clock::now();
+                work();
+                return static_cast<int64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now() - from).count());
+            };
+
+            if (!extraOn())
+            {
+                // The game's own picture, shown at once. One is left out only when the game draws faster than
+                // Limit FPS.
+                extraNow = false;
+                pictureIntervalUs = 0;
+                if (!fresh)
+                    return;
+                ++logGame;
+                if (overLimit())
+                {
+                    // texture uploads stay pending: later pictures need them
+                    pendingVerts.clear();
+                    pendingDraws.clear();
+                    return;
+                }
+                ++logPictures;
+                flushAndPresent();
+                return;
+            }
+
             if (fresh)
             {
                 prevVerts.swap(curVerts);
@@ -2348,39 +2420,14 @@ namespace hlgs
                 pendingDraws.clear();
                 pictureClock.newGamePicture(stepUs);
                 const uint64_t idle = g_gsIdleUs.load(std::memory_order_relaxed);
-                governor.update(targetUs, pictureClock.frameLength, static_cast<int64_t>(idle - idleMark));
+                const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
+                extraNow = governor.update(want, static_cast<int64_t>(idle - idleMark), costUs) > 1;
                 idleMark = idle;
                 ++logGame;
-            }
-
-            // One picture per game picture: nothing to interpolate, so no matching cost either.
-            const bool single = governor.interval * 10 >= pictureClock.frameLength * 9 &&
-                                governor.interval * 10 <= pictureClock.frameLength * 11; // (longer: the limit must hold)
-            if (fresh)
-            {
-                if (single)
+                if (!extraNow)
                     motion.clear();
                 else if (motion.build(prevVerts, prevDraws, curVerts, curDraws))
                     ++logMoved;
-            }
-
-            if (skippedDraws)
-            {
-                skippedDraws = skipFrame = false;
-                ++logSkipped;
-            }
-            else if (fresh)
-                skipFrame = governor.skipNext;
-
-            if (wall - smoothLogAt >= std::chrono::seconds(5))
-            {
-                if (smoothLogAt.time_since_epoch().count() != 0)
-                    HLGS_VK_LOGI("[smooth] 5s: %u pictures, %u game pictures (%u interpolated, %u skipped), limit %d, interval %lld us, vsync %lld us, refresh %lld us",
-                                 logPictures, logGame, logMoved, logSkipped, fps,
-                                 static_cast<long long>(governor.interval), static_cast<long long>(stepUs),
-                                 static_cast<long long>(refreshUs));
-                smoothLogAt = wall;
-                logPictures = logGame = logSkipped = logMoved = 0;
             }
 
             if (curDraws.empty())
@@ -2389,26 +2436,30 @@ namespace hlgs
                 return;
             }
 
-            auto picture = [this](float alpha) {
-                motion.apply(curVerts, alpha, pendingVerts);
-                pendingDraws = curDraws;
-                maxDrawnX = curMaxX;
-                maxDrawnY = curMaxY;
+            auto picture = [this, &timed](float alpha) {
+                const int64_t took = timed([&] {
+                    motion.apply(curVerts, alpha, pendingVerts);
+                    pendingDraws = curDraws;
+                    maxDrawnX = curMaxX;
+                    maxDrawnY = curMaxY;
+                    flushAndPresent();
+                });
+                costUs = (costUs * 7 + std::min<int64_t>(took, 40000)) / 8;
                 ++logPictures;
-                flushAndPresent();
             };
-            if (single)
+            if (!extraNow)
             {
-                pictureIntervalUs = 0; // show at once
-                if (fresh)
+                pictureIntervalUs = 0;
+                if (fresh && !overLimit())
                     picture(1.0f);
                 pictureClock.now += stepUs;
                 pictureClock.next = pictureClock.now;
                 return;
             }
-            pictureIntervalUs = governor.interval;
+            const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
+            pictureIntervalUs = governor.pictures >= want ? targetUs : pictureClock.frameLength / governor.pictures;
             bool first = fresh;
-            pictureClock.tick(stepUs, governor.interval, [&](float alpha) {
+            pictureClock.tick(stepUs, pictureIntervalUs, [&](float alpha) {
                 // (a cut cannot be interpolated: draw it once, not over and over)
                 if (first || motion.ready())
                     picture(alpha);
@@ -3160,39 +3211,6 @@ namespace hlgs
                 }
             }
 
-            const int fpsSet = targetFps.load(std::memory_order_relaxed);
-            const int fpsLimit = smoothOn() && fpsSet <= 0 ? 60 : fpsSet;
-            // With display timing the compositor paces. Without it, sleep, but only while there is time to spare.
-            const bool rendererBusy = smoothOn() && governor.interval > (fpsLimit > 0 ? 1050000 / fpsLimit : 0);
-            if (fpsLimit > 0 && !pacedByDisplay && !rendererBusy)
-            {
-                const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
-                const auto nowP = std::chrono::steady_clock::now();
-                if (lastPresentTime.time_since_epoch().count() > 0)
-                {
-                    const auto nextAt = lastPresentTime + budget;
-                    if (nowP < nextAt)
-                    {
-                        std::this_thread::sleep_until(nextAt);
-                        g_gsIdleUs.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(nextAt - nowP).count()),
-                                             std::memory_order_relaxed); // waiting is spare time, not work
-                        lastPresentTime = nextAt;
-                    }
-                    else
-                    {
-                        lastPresentTime = nowP;
-                    }
-                }
-                else
-                {
-                    lastPresentTime = nowP;
-                }
-            }
-            else
-            {
-                lastPresentTime = std::chrono::steady_clock::now();
-            }
-
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();
             statUploadBytes += pendingTexBytes.size();
@@ -3819,11 +3837,6 @@ namespace hlgs
         }
 
         m_tex.markRenderTarget(p.frame.fbp);
-        if (m_impl->skipFrame)
-        {
-            m_impl->skippedDraws = true;
-            return;
-        }
         // Glow off: the offscreen pass is skipped and the main pass ignores these targets,
         // so drop them before paying for vertices and textures. Only once the frame has a main
         // scene, otherwise an aux target could be the one that is shown.

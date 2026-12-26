@@ -312,25 +312,32 @@ namespace hlgs
         }
     };
 
-    // How often to draw. Only a renderer with no spare time slows down or skips; a slow GAME (EE/VU1) does not,
-    // because dropping pictures would not make the game any faster.
+    // How many pictures to draw for one game picture. 1 = the game's own picture only. Extra (interpolated)
+    // pictures are added only out of time the GS thread really had to spare, so they never slow the game.
+    // Game pictures are never dropped to make room (v1.31 did that and halved the frame rate in fights).
     struct PictureGovernor
     {
-        int64_t interval = 0; // microseconds between pictures in use now
-        bool skipNext = false;
+        int pictures = 1;
+        double idleUs = 0; // spare time per game picture, smoothed
+        int calm = 0;
 
-        // once per game picture: its wall-clock length and how long the GS thread sat idle in it
-        void update(int64_t targetUs, int64_t frameUs, int64_t idleUs)
+        // once per game picture. want: pictures that would reach Limit FPS; idle: GS thread idle time in the
+        // last game picture; costUs: what one extra picture costs to draw.
+        int update(int want, int64_t idle, int64_t costUs)
         {
-            const bool busy = idleUs < std::max<int64_t>(2000, frameUs / 20);
-            if (interval < targetUs)
-                interval = targetUs;
-            const int64_t slowest = std::max(targetUs, frameUs);
-            skipNext = busy && !skipNext && interval * 10 >= slowest * 9;
-            if (busy)
-                interval = std::min(interval * 5 / 4, slowest);
-            else if (idleUs > frameUs / 7)
-                interval = std::max(interval * 9 / 10, targetUs);
+            idleUs = idleUs * 0.75 + double(idle) * 0.25;
+            const double cost = double(std::max<int64_t>(costUs, 1000));
+            // what would be free if no extra picture was drawn now
+            const double spare = idleUs + double(pictures - 1) * cost;
+            const int fits = 1 + static_cast<int>(spare * 0.7 / cost);
+            const int next = std::clamp(std::min(want, fits), 1, 8);
+            if (next < pictures)
+                pictures = next, calm = 0; // heavy: give the time back at once
+            else if (next > pictures && ++calm >= 8)
+                ++pictures, calm = 0; // lighter: add one at a time
+            else if (next == pictures)
+                calm = 0;
+            return pictures;
         }
     };
 

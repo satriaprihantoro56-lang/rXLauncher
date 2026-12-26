@@ -192,6 +192,7 @@ namespace
             return;
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
+        bool extraFrames = false, vuNative = true;
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -216,6 +217,10 @@ namespace
                 skipIntro = v != 0;
             else if (!std::strcmp(line, "fx_off"))
                 g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
+            else if (!std::strcmp(line, "extra_frames"))
+                extraFrames = v != 0;
+            else if (!std::strcmp(line, "vu_native"))
+                vuNative = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
                 accurate = v != 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
@@ -238,13 +243,11 @@ namespace
             setenv("HL_NATIVE", "0", 0);
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
-        if (std::getenv("HL_VBLANK_US") == nullptr)
-        {
-            // The game stays on its own 50 Hz (true speed); hlgs_interp.h makes the 60+ pictures.
-            const char *smooth = std::getenv("HL_SMOOTH60");
-            if (smooth != nullptr && smooth[0] == '0' && (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60))
-                setenv("HL_VBLANK_US", "16667", 0);
-        }
+        // The game stays on its own 50 Hz (true speed). Extra pictures and the compiled VU1 blocks are settings.
+        if (extraFrames)
+            setenv("HL_EXTRA_FRAMES", "1", 0);
+        if (!vuNative)
+            setenv("HL_VUNATIVE", "0", 0);
         std::fprintf(stderr, "nsun5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
                      std::getenv("HL_VBLANK_US") ? std::getenv("HL_VBLANK_US") : "(native)",

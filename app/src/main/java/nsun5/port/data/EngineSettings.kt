@@ -65,6 +65,8 @@ class EngineSettings(private val file: File) {
         const val SPECIAL_BUTTON = "special_button"
         const val MASH_PERCENT = "mash_percent"
         const val FPS_MODE = "fps_mode"
+        const val EXTRA_FRAMES = "extra_frames"
+        const val VU_NATIVE = "vu_native"
 
         const val UNLOCK_ALL = "dr_unlock_all"
         const val FPS60 = "dr_fps60"

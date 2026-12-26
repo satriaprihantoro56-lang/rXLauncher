@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.31). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.33). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -11,6 +11,48 @@ Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
 - Port Android **full native** Naruto Shippuden: Ultimate Ninja 5 (PAL, SLES-55605), playable di HP kelas menengah.
 - Cara kerjanya meniru port PotatoRecomp, dibuat untuk engine NSUN5 sendiri.
 - Akan di-open-source dan dirilis di GitHub **setelah semuanya matang**.
+
+## Target project (dari pemilik, 26 Des 2026)
+**NSUN5 port Android, full native, Vulkan.** Urutan di bawah = urutan pengerjaan.
+Status: SEBAGIAN = ada di kode tapi belum lengkap/terbukti di HP. BELUM = belum ada.
+
+### A. Lancar dan playable di HP low/mid (dikerjakan paling dulu)
+| Target | Penjelasan | Status | Dianggap selesai kalau |
+|---|---|---|---|
+| 40-60 fps di HP low/mid | Battle dan Master Mode tanpa drop parah | SEBAGIAN | Log `[perf]` fight stabil di HP uji |
+| Beban CPU/GPU ringan | CPU yang utama: VU1, GS, logika game (EE). Langkah: VU1 native, PGO, renderer di thread sendiri | SEBAGIAN (VU1 169 blok, v1.33) | Waktu per vsync di bawah 20 ms saat fight |
+| Tekstur/bayangan hitam | Cari sumbernya: VU1 native, renderer, atau interpolasi | BELUM terbukti | Screenshot fight bersih |
+| Master Mode | Cari bagian yang berat dari log, baru optimasi | BELUM | Master Mode bisa dimainkan |
+
+### B. FPS
+| Target | Penjelasan | Status | Catatan |
+|---|---|---|---|
+| Unlock 60 fps ke atas | Game asli PAL: logika 50 Hz, gambar 25/30 fps saat fight. Logika TIDAK boleh dipercepat (v1.24: game jadi 2x) | SEBAGIAN | Gambar di atas asli dibuat lewat interpolasi |
+| Ikut setting Limit FPS | 30/60/90/120/240 | SEBAGIAN (v1.32) | Maksimal sebatas refresh layar HP |
+| Frame generation | Pengali gambar, misal 60 terasa 120 | SEBAGIAN ("Frame Tambahan") | Perlu layar 120 Hz dan HP masih longgar; kalau berat tidak aktif |
+
+### C. Full native 100%
+| Komponen | Sekarang | Target |
+|---|---|---|
+| Kode game (EE) | Sudah recompile ke C++ | Tambah PGO |
+| Renderer | Vulkan buatan sendiri | Selesaikan bug tampilan |
+| VU1 | Sebagian native, sisanya diterjemahkan saat jalan | Semua program native |
+| IOP (modul suara/CD) | Diemulasi | Ganti dengan kode native |
+
+Selama VU1 dan IOP belum selesai, project ini masih **hybrid**, jangan disebut 100% native.
+
+### D. Fitur dan tampilan
+| Target | Penjelasan | Status |
+|---|---|---|
+| Game bahasa Indonesia | Terjemahkan teks game (`PRG/TEXT*.BIN`), dipasang sebagai pilihan bahasa. Teks yang berupa gambar dan suara tidak termasuk | BELUM |
+| Setting grafik dan online di dalam game | Jadi bagian menu game, bukan overlay terpisah | BELUM (menu sekarang masih overlay Android) |
+| UI app sesuai foto referensi, tema NSUN5 | Gaya seragam dengan UI musik | BELUM, foto referensi belum ada di project |
+| Sentuh layar langsung | Menu game bisa disentuh tanpa tombol HUD; tombol controller tetap bisa dipakai, jadi dua-duanya | SEBAGIAN (`nativeMenuTap`, belum semua menu) |
+
+### Aturan untuk setiap update
+- Harus ada perubahan yang terasa di HP, bukan cuma log atau catatan.
+- Cek dulu di PC kalau bisa, dan tulis apa yang belum di-compile/dites.
+- Tabel status ini diperbarui sesuai kenyataan.
 
 ## Aturan dari pemilik project
 1. Kirim **full source dalam satu zip**, bukan potongan file.
@@ -83,7 +125,7 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.28 | Interpolasi berbasis waktu: game 50 Hz asli, 60/90/120 gambar; gambar dilewati kalau renderer ketinggalan | Timing dan pencocokan disimulasikan di PC; belum di-build untuk Android |\n
 | v1.29 | Mode hemat (Limit FPS 30): tanpa interpolasi, frameskip maksimal 1 gambar berturut-turut saat ketinggalan | Potongan renderer dites dengan tiruan; belum di-build untuk Android |
 | v1.30 | Limit FPS = gambar per detik (30/60/90/120) pada kecepatan asli; frameskip saat ketinggalan di semua limit | Disimulasikan di PC; belum di-build untuk Android |
-| v1.31 | Interpolasi per titik (tanpa celah/bayangan hitam), frameskip hanya kalau renderer yang lambat, waktu nyata (delta time), pacing lewat VK_GOOGLE_display_timing | Algoritma dan pacing dites di PC (tiruan); renderer BELUM di-compile untuk Android, belum dites di HP |
+| v1.31 | Interpolasi per titik (tanpa celah/bayangan hitam), frameskip hanya kalau renderer yang lambat, waktu nyata (delta time), pacing lewat VK_GOOGLE_display_timing | Algoritma dan pacing dites di PC (tiruan); renderer BELUM di-compile untuk Android, belum dites di HP || v1.32 | Frameskip otomatis dibuang (v1.31 memotong hampir separuh gambar saat fight). Interpolasi jadi opsi "Frame Tambahan" (default mati, hanya pakai waktu luang). Refresh layar dibaca ulang tiap detik + `ANativeWindow_setFrameRate`. Saklar "VU1 Native" | Governor dan limit dites di PC (tiruan); BELUM di-compile untuk Android, belum dites di HP || v1.33 | VU1 native 94 -> 169 blok (dua program terberat). Di PC x86: 17-30% lebih cepat dari v1.32 pada dua program itu, output identik dengan non-native (62 program, 124 run) | Belum di-build ARM, belum dites di HP |
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
 ## Yang diketahui soal performa
@@ -107,7 +149,15 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 - Sensus VU1: 62 program. `27d901fa3e8d04bc` 48% dan `4d6733dafb975924` 27% dari siklus.
 
 ## Langkah berikutnya
-### v1.31 (tes dulu ini)
+### v1.32 (tes dulu ini)
+- [ ] Actions hijau, log berisi `[pace]`.
+- [ ] Fight yang sama, "Frame Tambahan" mati: bandingkan `[perf]`.
+- [ ] Tekstur hitam: tes "VU1 Native" mati (mulai ulang game). Sertakan screenshot.
+- [ ] Limit 90/120: lihat `refresh` di `[pace]`.
+- [ ] v1.33: bandingkan `VU1` di `[perf]` pada fight yang sama.
+- Catatan: 442 blok sekaligus (semua program) membuat compile >9 menit; fungsi terpisah per blok compile cepat tapi lebih lambat saat jalan.
+
+### v1.31 (lama)
 - [ ] Actions hijau.
 - [ ] Log: cari `display timing: yes/no` dan baris `[smooth]` (pictures, interpolated, skipped, interval).
 - [ ] Bayangan hitam hilang? Kalau masih: tes `HL_VUNATIVE=0`.
