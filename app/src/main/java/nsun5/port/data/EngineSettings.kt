@@ -67,6 +67,7 @@ class EngineSettings(private val file: File) {
         const val FPS_MODE = "fps_mode"
         const val EXTRA_FRAMES = "extra_frames"
         const val VU_NATIVE = "vu_native"
+        const val PIN_RENDER = "pin_render"
 
         const val UNLOCK_ALL = "dr_unlock_all"
         const val FPS60 = "dr_fps60"

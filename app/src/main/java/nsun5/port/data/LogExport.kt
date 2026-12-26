@@ -142,6 +142,28 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         sb.toString()
     }.getOrElse { "(logcat could not be read: ${it.message})\n" }
 
+    /** Copies the PGO recordings (<game folder>/pgo, only a recording build writes them) to Download/nsun5log. */
+    fun saveProfiles(): Int {
+        val files = File(paths.root, "pgo").listFiles()?.filter { it.name.endsWith(".profraw") && it.length() > 0 }
+            ?: return 0
+        val resolver = context.contentResolver
+        // The three longest runs hold the most play; more only makes the push bigger.
+        val picked = files.sortedByDescending { it.length() }.take(3)
+        for (file in picked) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/nsun5log")
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("folder Download tidak tersedia")
+            val os = resolver.openOutputStream(uri, "w")
+                ?: throw IllegalStateException("profil tidak bisa ditulis")
+            os.use { out -> file.inputStream().use { it.copyTo(out) } }
+        }
+        return picked.size
+    }
+
     fun saveToDownloads(): String {
         val bytes = build().toByteArray(Charsets.UTF_8)
         val name = "nsun5_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())

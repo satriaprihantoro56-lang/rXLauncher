@@ -1,0 +1,2 @@
+Selama file ini ada dan belum ada *.profraw di folder ini, build = mode REKAM PGO (lebih lambat).
+Taruh file *.profraw dari HP (Download/nsun5log) di sini lalu push: build otomatis pakai rekaman itu.

@@ -541,6 +541,13 @@ class GameMenuHost(
             }),
         )
 
+        addRow(
+            fg, null, "Renderer di Core Besar", "Lebih kencang saat battle; matikan kalau HP cepat panas",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.PIN_RENDER, 1) != 0) { on ->
+                setEng(EngineSettings.PIN_RENDER, if (on) 1 else 0, "Renderer di Core Besar")
+            }),
+        )
+
         sectionLabel("TAMPILAN")
         val g = glassGroup()
         addRow(
@@ -728,8 +735,16 @@ class GameMenuHost(
     private fun exportLog() {
         toast("Menyimpan log...")
         uiScope.launch {
-            runCatching { withContext(Dispatchers.IO) { LogExport(context, paths).saveToDownloads() } }
-                .onSuccess { toast("Log tersimpan: Download/nsun5log/$it") }
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val export = LogExport(context, paths)
+                    export.saveToDownloads() to export.saveProfiles()
+                }
+            }
+                .onSuccess { (name, profiles) ->
+                    val extra = if (profiles > 0) " + $profiles profil PGO" else ""
+                    toast("Tersimpan di Download/nsun5log: $name$extra")
+                }
                 .onFailure { toast("Gagal menyimpan log: ${it.message}") }
         }
     }

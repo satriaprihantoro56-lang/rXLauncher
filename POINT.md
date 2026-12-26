@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.33). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.35). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -125,7 +125,8 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.28 | Interpolasi berbasis waktu: game 50 Hz asli, 60/90/120 gambar; gambar dilewati kalau renderer ketinggalan | Timing dan pencocokan disimulasikan di PC; belum di-build untuk Android |\n
 | v1.29 | Mode hemat (Limit FPS 30): tanpa interpolasi, frameskip maksimal 1 gambar berturut-turut saat ketinggalan | Potongan renderer dites dengan tiruan; belum di-build untuk Android |
 | v1.30 | Limit FPS = gambar per detik (30/60/90/120) pada kecepatan asli; frameskip saat ketinggalan di semua limit | Disimulasikan di PC; belum di-build untuk Android |
-| v1.31 | Interpolasi per titik (tanpa celah/bayangan hitam), frameskip hanya kalau renderer yang lambat, waktu nyata (delta time), pacing lewat VK_GOOGLE_display_timing | Algoritma dan pacing dites di PC (tiruan); renderer BELUM di-compile untuk Android, belum dites di HP || v1.32 | Frameskip otomatis dibuang (v1.31 memotong hampir separuh gambar saat fight). Interpolasi jadi opsi "Frame Tambahan" (default mati, hanya pakai waktu luang). Refresh layar dibaca ulang tiap detik + `ANativeWindow_setFrameRate`. Saklar "VU1 Native" | Governor dan limit dites di PC (tiruan); BELUM di-compile untuk Android, belum dites di HP || v1.33 | VU1 native 94 -> 169 blok (dua program terberat). Di PC x86: 17-30% lebih cepat dari v1.32 pada dua program itu, output identik dengan non-native (62 program, 124 run) | Belum di-build ARM, belum dites di HP |
+| v1.31 | Interpolasi per titik (tanpa celah/bayangan hitam), frameskip hanya kalau renderer yang lambat, waktu nyata (delta time), pacing lewat VK_GOOGLE_display_timing | Algoritma dan pacing dites di PC (tiruan); renderer BELUM di-compile untuk Android, belum dites di HP || v1.32 | Frameskip otomatis dibuang (v1.31 memotong hampir separuh gambar saat fight). Interpolasi jadi opsi "Frame Tambahan" (default mati, hanya pakai waktu luang). Refresh layar dibaca ulang tiap detik + `ANativeWindow_setFrameRate`. Saklar "VU1 Native" | Governor dan limit dites di PC (tiruan); BELUM di-compile untuk Android, belum dites di HP || v1.33 | VU1 native 94 -> 169 blok (dua program terberat). Di PC x86: 17-30% lebih cepat dari v1.32 pada dua program itu, output identik dengan non-native (62 program, 124 run) | Belum di-build ARM, belum dites di HP || v1.34 | Thread renderer ("CPU Thread") ditaruh di core besar + prioritas (penempatan lama hanya mengenal nama "GS"); Frame Tambahan mati saat game di bawah kecepatan penuh; `-mtune=cortex-a76` | Fungsi penempatan dites di Linux; belum di-build ARM, belum dites di HP |
+| v1.35 | PGO dua tahap: `recomp/android/pgo/RECORD` = build perekam; `pgo/*.profraw` = build dioptimasi. Profil ikut tersimpan saat Export Log | Potongan C++ perekam dites di PC (tiruan); CMake dan Kotlin BELUM di-build, belum dites di HP |
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
 ## Yang diketahui soal performa
@@ -154,7 +155,8 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 - [ ] Fight yang sama, "Frame Tambahan" mati: bandingkan `[perf]`.
 - [ ] Tekstur hitam: tes "VU1 Native" mati (mulai ulang game). Sertakan screenshot.
 - [ ] Limit 90/120: lihat `refresh` di `[pace]`.
-- [ ] v1.33: bandingkan `VU1` di `[perf]` pada fight yang sama.
+- [ ] v1.34: Master Mode dengan "Renderer di Core Besar" nyala vs mati, bandingkan `GS` dan `VU1` di `[perf]`.
+- [ ] v1.35: push, main dengan APK perekam (Master Mode + free battle, minimal 10 menit), Export Log, push `*.profraw` ke `recomp/android/pgo/`, lalu bandingkan `[perf]`.
 - Catatan: 442 blok sekaligus (semua program) membuat compile >9 menit; fungsi terpisah per blok compile cepat tapi lebih lambat saat jalan.
 
 ### v1.31 (lama)

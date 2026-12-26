@@ -2422,6 +2422,13 @@ namespace hlgs
                 const uint64_t idle = g_gsIdleUs.load(std::memory_order_relaxed);
                 const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
                 extraNow = governor.update(want, static_cast<int64_t>(idle - idleMark), costUs) > 1;
+                // A game below full speed (EE/VU1 busy) leaves the GS thread idle too, but that is not spare
+                // time: an extra picture would take CPU and memory from the game itself.
+                if (stepAvgUs * 100 > vsyncUs * 108)
+                {
+                    governor.pictures = 1;
+                    extraNow = false;
+                }
                 idleMark = idle;
                 ++logGame;
                 if (!extraNow)

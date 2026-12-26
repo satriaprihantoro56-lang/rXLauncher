@@ -1,5 +1,7 @@
 #include "hl_game.h"
 #if defined(HL_USE_NATIVE_SEAMS)
+#include <sched.h>
+#include <sys/resource.h>
 #include <memory>
 #include "audio/audio.h"
 #include "gfx/gfx.h"
@@ -37,6 +39,11 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#include <ctime>
+#if defined(HL_PGO_RECORD)
+extern "C" void __llvm_profile_set_filename(const char *);
+extern "C" int __llvm_profile_write_file(void);
+#endif
 
 int ps2x_runtime_main(int argc, char *argv[]);
 #if defined(HL_WATCH_BUILD)
@@ -185,6 +192,65 @@ namespace
     Settings g_settings;
     bool g_lightMode = false;
 
+    // PGO recording build: the counters are written to <game folder>/pgo every 30 s, because Android kills the
+    // app without running exit handlers. Each write replaces this run's file with its totals so far.
+    void startProfileRecording(const std::string &root)
+    {
+#if defined(HL_PGO_RECORD)
+        const std::string dir = root + "/pgo";
+        mkdir(dir.c_str(), 0770);
+        static std::string file;
+        file = dir + "/nsun5_" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".profraw";
+        __llvm_profile_set_filename(file.c_str());
+        std::thread([] {
+            for (;;)
+            {
+                std::this_thread::sleep_for(std::chrono::seconds(30));
+                const int r = __llvm_profile_write_file();
+                std::fprintf(stderr, "[pgo] profile written: %d\n", r);
+            }
+        }).detach();
+        std::fprintf(stderr, "[pgo] RECORDING build, slower than normal: %s\n", file.c_str());
+#else
+        (void)root;
+#if defined(HL_PGO_USE)
+        std::fprintf(stderr, "[pgo] build optimised with a recorded profile\n");
+#endif
+#endif
+    }
+
+    // The renderer thread ("CPU Thread") is heavy in fights, but the thread placement of hl_perf only knows the
+    // EE, the VU1 and PCSX2's "GS": left alone it can end up on a small core. Put it on the fast ones.
+    // Setting "Renderer di Core Besar" (HL_PIN_RENDER=0 turns it off).
+    void placeRenderThread()
+    {
+        const char *want = std::getenv("HL_PIN_RENDER");
+        if (want && want[0] == '0')
+            return;
+        int capacity[32] = {};
+        int count = 0, lowest = 1 << 30;
+        for (; count < 32; ++count)
+        {
+            char path[96];
+            std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpu_capacity", count);
+            FILE *f = std::fopen(path, "r");
+            const bool ok = f && std::fscanf(f, "%d", &capacity[count]) == 1;
+            if (f)
+                std::fclose(f);
+            if (!ok)
+                break;
+            lowest = capacity[count] < lowest ? capacity[count] : lowest;
+        }
+        cpu_set_t fast;
+        CPU_ZERO(&fast);
+        for (int i = 0; i < count; ++i)
+            if (capacity[i] > lowest)
+                CPU_SET(i, &fast);
+        const int pinned = CPU_COUNT(&fast) > 0 ? sched_setaffinity(0, sizeof(fast), &fast) : -1;
+        const int niced = setpriority(PRIO_PROCESS, 0, -8); // 0: this thread, on Linux
+        std::fprintf(stderr, "[perf] pin renderer to %d fast core(s): %d, priority: %d\n", CPU_COUNT(&fast), pinned, niced);
+    }
+
     void loadSettings(const std::string &path)
     {
         FILE *fp = std::fopen(path.c_str(), "r");
@@ -192,7 +258,7 @@ namespace
             return;
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
-        bool extraFrames = false, vuNative = true;
+        bool extraFrames = false, vuNative = true, pinRender = true;
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -219,6 +285,8 @@ namespace
                 g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
             else if (!std::strcmp(line, "extra_frames"))
                 extraFrames = v != 0;
+            else if (!std::strcmp(line, "pin_render"))
+                pinRender = v != 0;
             else if (!std::strcmp(line, "vu_native"))
                 vuNative = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
@@ -248,6 +316,8 @@ namespace
             setenv("HL_EXTRA_FRAMES", "1", 0);
         if (!vuNative)
             setenv("HL_VUNATIVE", "0", 0);
+        if (!pinRender)
+            setenv("HL_PIN_RENDER", "0", 0);
         std::fprintf(stderr, "nsun5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",
                      g_settings.fpsMode,
                      std::getenv("HL_VBLANK_US") ? std::getenv("HL_VBLANK_US") : "(native)",
@@ -592,6 +662,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     const std::string iso = argc > 5 ? argv[5] : "";
     const std::string data = root + "/runtime/data";
     redirectOutput(root);
+    startProfileRecording(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
     setenv("HL_PERF", "1", 0);
@@ -856,6 +927,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
 #endif
     std::thread gs([&] {
         pthread_setname_np(pthread_self(), "CPU Thread");
+        placeRenderThread();
         const int code = gsxRun(&a);
         std::fprintf(stderr, "nsun5: the GS ended (%d)\n", code);
         if (code != 0 && !driverLib.empty())
