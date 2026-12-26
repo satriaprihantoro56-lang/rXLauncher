@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -49,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var managerView: ManagerScreenView
     private lateinit var settingsView: SettingsScreenView
     private lateinit var musicView: MusicScreenView
+    private lateinit var islandBackdrop: View
     private lateinit var dynamicIsland: DynamicIslandView
     private lateinit var noticeBanner: NoticeBannerView
 
@@ -124,9 +126,23 @@ class MainActivity : Activity() {
         root.addView(settingsView, fullMatch())
         root.addView(musicView, fullMatch())
 
+        // Full-screen translucent scrim behind the Dynamic Island so tapping ANYWHERE outside collapses it
+        islandBackdrop = View(this).apply {
+            setBackgroundColor(Color.argb(64, 0, 0, 0))
+            alpha = 0f
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = false
+            setOnClickListener {
+                dynamicIsland.collapse()
+            }
+        }
+        root.addView(islandBackdrop, fullMatch())
+
         // In-app Dynamic Island (zero overlay permission needed!)
         dynamicIsland = DynamicIslandView(
             context = this,
+            backdrop = islandBackdrop,
             onOpenMusic = { navigateTo(LauncherDestination.MUSIC) },
             onMusicAction = {
                 syncAmbientWithMusic()
@@ -140,7 +156,7 @@ class MainActivity : Activity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL,
             ).apply {
-                topMargin = dp(12)
+                topMargin = dp(10)
             },
         )
 
@@ -182,6 +198,7 @@ class MainActivity : Activity() {
                 if (best != null) {
                     val attrs = window.attributes
                     attrs.preferredDisplayModeId = best.modeId
+                    attrs.preferredRefreshRate = best.refreshRate
                     window.attributes = attrs
                 }
             }
@@ -217,6 +234,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (dynamicIsland.isExpanded()) {
+            dynamicIsland.collapse()
+            return
+        }
         if (destination != LauncherDestination.HOME) {
             navigateTo(LauncherDestination.HOME)
         } else {
@@ -546,7 +567,8 @@ class MainActivity : Activity() {
     }
 
     private fun navigateTo(target: LauncherDestination, animate: Boolean = true) {
-        val goingForward = target != LauncherDestination.HOME && destination == LauncherDestination.HOME
+        val prev = destination
+        val goingForward = target != LauncherDestination.HOME && prev == LauncherDestination.HOME
         destination = target
         backgroundView.setDimmed(target != LauncherDestination.HOME, animate = animate)
 
@@ -574,28 +596,31 @@ class MainActivity : Activity() {
             view.visibility = if (visible) View.VISIBLE else View.GONE
             return
         }
-        val slide = dpF(28f)
+        val slide = dpF(42f)
         if (visible) {
             view.alpha = 0f
-            view.scaleX = 0.965f
-            view.scaleY = 0.965f
+            view.scaleX = 0.96f
+            view.scaleY = 0.96f
             view.translationX = if (goingForward) slide else -slide
             view.translationY = 0f
             view.visibility = View.VISIBLE
-            view.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .translationX(0f)
-                .setDuration(Motion.DURATION_SCREEN_IN)
-                .setInterpolator(Motion.FluidEaseOut)
-                .withLayer()
-                .start()
+            // Wait one frame after VISIBLE so measure/layout finishes before starting the 120fps slide!
+            view.postOnAnimation {
+                view.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationX(0f)
+                    .setDuration(Motion.DURATION_SCREEN_IN)
+                    .setInterpolator(Motion.FluidEaseOut)
+                    .withLayer()
+                    .start()
+            }
         } else if (view.visibility == View.VISIBLE) {
             view.animate()
                 .alpha(0f)
-                .scaleX(0.975f)
-                .scaleY(0.975f)
+                .scaleX(0.97f)
+                .scaleY(0.97f)
                 .translationX(if (goingForward) -slide * 0.65f else slide * 0.65f)
                 .setDuration(Motion.DURATION_SCREEN_OUT)
                 .setInterpolator(Motion.FluidEaseInOut)

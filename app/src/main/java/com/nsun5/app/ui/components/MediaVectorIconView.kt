@@ -16,6 +16,7 @@ enum class MediaGlyph {
     PAUSE,
     NEXT,
     CLOSE,
+    QUEUE,
 }
 
 /**
@@ -100,6 +101,13 @@ class MediaVectorIconView(
                 canvas.drawPath(path, fillPaint)
             }
 
+            MediaGlyph.QUEUE -> {
+                val x1 = w * 0.18f
+                val x2 = w * 0.82f
+                canvas.drawLine(x1, h * 0.28f, x2, h * 0.28f, strokePaint)
+                canvas.drawLine(x1, h * 0.50f, x2, h * 0.50f, strokePaint)
+                canvas.drawLine(x1, h * 0.72f, w * 0.62f, h * 0.72f, strokePaint)
+            }
             MediaGlyph.CLOSE -> {
                 val d = minOf(w, h) * 0.28f
                 val cx = w / 2f

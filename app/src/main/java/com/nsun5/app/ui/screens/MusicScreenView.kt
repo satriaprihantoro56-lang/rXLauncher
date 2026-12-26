@@ -487,10 +487,16 @@ class MusicScreenView(
             isClickable = true
             isFocusable = true
             setOnClickListener {
+                if (activeTab == tab) {
+                    Motion.popValue(this)
+                    return@setOnClickListener
+                }
+                val prevIdx = activeTab.ordinal
                 activeTab = tab
                 if (tab == MusicPaneTab.LYRICS) loadLyricsIfNeeded()
                 refreshTabStyles()
                 renderActivePane()
+                Motion.slideInHorizontal(listContainer, direction = if (tab.ordinal >= prevIdx) 1 else -1)
                 Motion.popValue(this)
             }
         }
@@ -732,11 +738,24 @@ class MusicScreenView(
                     listContainer.addView(emptyStateText, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                     return
                 }
-                lyricsLines.forEach { line ->
+                val posNow = MusicService.currentPosMs()
+                var activeIdx = -1
+                for (i in lyricsLines.indices) {
+                    val ll = lyricsLines[i]
+                    if (ll.timeMs < 0) break
+                    if (ll.timeMs <= posNow + 800) activeIdx = i else break
+                }
+                lyricsLines.forEachIndexed { idx, line ->
+                    val isActive = idx == activeIdx
                     val tv = TextView(context).apply {
+                        tag = "lyric_$idx"
                         text = line.text
-                        setPadding(context.dp(16), context.dp(6), context.dp(16), context.dp(6))
-                        styleText(sizeSp = 12f, color = Colors.TextSecondary, bold = false)
+                        setPadding(context.dp(16), context.dp(if (isActive) 8 else 5), context.dp(16), context.dp(if (isActive) 8 else 5))
+                        styleText(
+                            sizeSp = if (isActive) 14f else 12f,
+                            color = if (isActive) Colors.AccentValueCyan else Colors.withAlpha(Colors.TextSecondary, 0.72f),
+                            bold = isActive,
+                        )
                     }
                     listContainer.addView(tv, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                 }

@@ -31,7 +31,7 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --stacktrace
 
-      - name: Obfuscate res/ paths (flatten & shorten filenames)
+      - name: Obfuscate res/ paths (flatten & shorten filenames) and sign with rxl.jks
         run: |
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           AAPT2="$BUILD_TOOLS_DIR/aapt2"
@@ -46,23 +46,26 @@ jobs:
           "$AAPT2" optimize --shorten-resource-paths -o "$OPT_APK" "$SRC_APK"
           "$ZIPALIGN" -f -p 4 "$OPT_APK" "$ALIGNED_APK"
 
-          DEBUG_KS="$HOME/.android/debug.keystore"
-          if [ ! -f "$DEBUG_KS" ]; then
-            mkdir -p "$HOME/.android"
-            keytool -genkeypair -v -keystore "$DEBUG_KS" \
-              -storepass android -alias androiddebugkey -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          KS_PROPS="keystore/keystore.properties"
+          if [ -f "$KS_PROPS" ]; then
+            STORE_FILE=$(grep '^storeFile=' "$KS_PROPS" | cut -d'=' -f2- | tr -d '\r')
+            STORE_PASS=$(grep '^storePassword=' "$KS_PROPS" | cut -d'=' -f2- | tr -d '\r')
+            KEY_ALIAS=$(grep '^keyAlias=' "$KS_PROPS" | cut -d'=' -f2- | tr -d '\r')
+            KEY_PASS=$(grep '^keyPassword=' "$KS_PROPS" | cut -d'=' -f2- | tr -d '\r')
+          else
+            echo "ERROR: keystore/keystore.properties tidak ditemukan!"
+            exit 1
           fi
 
           "$APKSIGNER" sign \
-            --ks "$DEBUG_KS" \
-            --ks-pass pass:android \
-            --ks-key-alias androiddebugkey \
-            --key-pass pass:android \
+            --ks "$STORE_FILE" \
+            --ks-pass "pass:$STORE_PASS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --key-pass "pass:$KEY_PASS" \
             --out "$OUT_APK" \
             "$ALIGNED_APK"
 
+          "$APKSIGNER" verify --print-certs "$OUT_APK" | head -n 5
           rm -f "$OPT_APK" "$ALIGNED_APK"
           echo "=== Preview isi folder res/ di dalam APK ==="
           unzip -l "$OUT_APK" | grep " res/" | head -n 40

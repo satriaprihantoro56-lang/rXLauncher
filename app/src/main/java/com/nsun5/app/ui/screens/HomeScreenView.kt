@@ -17,6 +17,7 @@ import com.nsun5.app.ui.components.SocialIconView
 import com.nsun5.app.ui.theme.Colors
 import com.nsun5.app.ui.theme.Motion
 import com.nsun5.app.ui.theme.dp
+import com.nsun5.app.ui.theme.dpF
 import com.nsun5.app.ui.theme.styleText
 
 enum class HomeMenuItem {
@@ -32,12 +33,15 @@ class HomeScreenView(
     private val onSocialClick: (SocialGlyph) -> Unit,
 ) : FrameLayout(context) {
 
-    private val menuRows = linkedMapOf<HomeMenuItem, Pair<FocusHighlightView, TextView>>()
+    private val menuWrapper: FrameLayout
+    private val glidingHighlight: FocusHighlightView
+    private val menuRows = linkedMapOf<HomeMenuItem, Pair<FrameLayout, TextView>>()
     private val descriptionText: TextView
     private val navHint: ControllerHintView
     private val selectHint: ControllerHintView
     private var currentFocused: HomeMenuItem = HomeMenuItem.PLAY
     private var currentStrings: AppStrings? = null
+    private var highlightPlaced = false
 
     init {
         setPadding(0, context.dp(22), 0, context.dp(22))
@@ -82,16 +86,26 @@ class HomeScreenView(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP),
         )
 
-        // Left vertical menu list balanced toward the center vertically
+        // Left vertical menu wrapped with a single physically gliding FocusHighlightView bar
+        menuWrapper = FrameLayout(context)
+
+        glidingHighlight = FocusHighlightView(context, gradientEndFraction = 0.96f).apply {
+            setFocusedHighlight(true, animate = false)
+        }
+        menuWrapper.addView(
+            glidingHighlight,
+            LayoutParams(LayoutParams.MATCH_PARENT, context.dp(50), Gravity.TOP),
+        )
+
         val menuList = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
         HomeMenuItem.entries.forEachIndexed { index, item ->
-            val row = FocusHighlightView(context, gradientEndFraction = 0.96f).apply {
+            val row = FrameLayout(context).apply {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    // 1st click moves highlight here; 2nd click enters the selected menu
+                    // 1st click glides highlight here; 2nd click enters the selected menu
                     if (currentFocused == item) {
                         onActivateItem(item)
                     } else {
@@ -114,8 +128,10 @@ class HomeScreenView(
                 },
             )
         }
+        menuWrapper.addView(menuList, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
         addView(
-            menuList,
+            menuWrapper,
             LayoutParams(context.dp(520), LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply {
                 marginStart = context.dp(26)
                 topMargin = context.dp(26)
@@ -176,16 +192,34 @@ class HomeScreenView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         val targetMenuWidth = (w * 0.72f).toInt().coerceAtLeast(context.dp(280))
-        val menuList = getChildAt(1) ?: return
-        val lp = menuList.layoutParams
+        val lp = menuWrapper.layoutParams
         if (lp.width != targetMenuWidth) {
             lp.width = targetMenuWidth
-            menuList.layoutParams = lp
+            menuWrapper.layoutParams = lp
         }
+        post { moveHighlightTo(currentFocused, animate = false) }
     }
 
     fun refreshTheme() {
-        menuRows.values.forEach { (row, _) -> row.refreshTheme() }
+        glidingHighlight.refreshTheme()
+    }
+
+    private fun moveHighlightTo(item: HomeMenuItem, animate: Boolean) {
+        val targetRow = menuRows[item]?.first ?: return
+        val targetY = targetRow.top.toFloat()
+        if (!animate || !highlightPlaced) {
+            glidingHighlight.animate().cancel()
+            glidingHighlight.translationY = targetY
+            highlightPlaced = targetRow.height > 0
+            return
+        }
+        glidingHighlight.animate().cancel()
+        glidingHighlight.animate()
+            .translationY(targetY)
+            .setDuration(Motion.DURATION_GLIDE)
+            .setInterpolator(Motion.SoftSpring)
+            .withLayer()
+            .start()
     }
 
     fun bind(strings: AppStrings, focusedItem: HomeMenuItem, animate: Boolean = true) {
@@ -194,7 +228,7 @@ class HomeScreenView(
         currentFocused = focusedItem
 
         menuRows.forEach { (item, pair) ->
-            val (row, label) = pair
+            val (_, label) = pair
             val isFocused = item == focusedItem
             label.text = when (item) {
                 HomeMenuItem.PLAY -> strings.menuPlay
@@ -207,8 +241,19 @@ class HomeScreenView(
                 bold = true,
                 letterSpacingEm = 0.055f,
             )
-            row.setFocusedHighlight(isFocused, animate = animate)
+            val targetTx = if (isFocused) context.dpF(6f) else 0f
+            if (animate) {
+                label.animate()
+                    .translationX(targetTx)
+                    .setDuration(Motion.DURATION_FOCUS)
+                    .setInterpolator(Motion.FluidEaseOut)
+                    .start()
+            } else {
+                label.translationX = targetTx
+            }
         }
+
+        post { moveHighlightTo(focusedItem, animate = animate && changed) }
 
         descriptionText.text = when (focusedItem) {
             HomeMenuItem.PLAY -> strings.descPlay
@@ -216,8 +261,17 @@ class HomeScreenView(
             HomeMenuItem.SETTINGS -> strings.descSettings
         }
         if (animate && changed) {
+            descriptionText.animate().cancel()
             descriptionText.alpha = 0f
-            descriptionText.animate().alpha(1f).setDuration(180L).setInterpolator(Motion.FluidEaseOut).start()
+            descriptionText.translationY = context.dpF(4f)
+            descriptionText.postOnAnimation {
+                descriptionText.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(240L)
+                    .setInterpolator(Motion.FluidEaseOut)
+                    .start()
+            }
         }
         navHint.setLabel(strings.hintNavigate)
         selectHint.setLabel(strings.hintSelect)
