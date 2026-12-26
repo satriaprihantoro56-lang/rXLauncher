@@ -473,6 +473,7 @@ class GameActivity : Activity() {
         override fun padMap(m: PadMap) = setPadMap(m)
         override fun editLayout() = startLayoutEdit()
         override fun openMusic() = this@GameActivity.openMusic()
+        override fun pickFile(onPick: (android.net.Uri) -> Unit) = this@GameActivity.pickFile(onPick)
         override fun openOnline() {
             closeMenu()
             openOnlineMenu()
@@ -491,6 +492,27 @@ class GameActivity : Activity() {
                 Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 120)
             }
         }
+    }
+
+    private var onFilePicked: ((android.net.Uri) -> Unit)? = null
+
+    private fun pickFile(onPick: (android.net.Uri) -> Unit) {
+        onFilePicked = onPick
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+        runCatching { startActivityForResult(intent, REQUEST_PICK) }
+            .onFailure {
+                android.widget.Toast.makeText(this, "Pemilih file tidak tersedia", android.widget.Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICK) return
+        val uri = data?.data
+        if (resultCode == RESULT_OK && uri != null) onFilePicked?.invoke(uri)
+        onFilePicked = null
     }
 
     private fun openMusic() {
@@ -586,6 +608,7 @@ class GameActivity : Activity() {
             }
             EngineSettings.VSYNC -> TouchBridge.setVsync(value != 0)
             EngineSettings.METER -> meterLevel = value
+            EngineSettings.FX_OFF -> TouchBridge.setFxOff(value)
             EngineSettings.SPECIAL_ONE, EngineSettings.SPECIAL_BUTTON, EngineSettings.MASH_PERCENT ->
                 TouchBridge.setAssist(
                     0,
@@ -1158,6 +1181,7 @@ class GameActivity : Activity() {
 
     companion object {
         const val EXTRA_FRESH = "fresh_start"
+        private const val REQUEST_PICK = 4101
         @Volatile private var processStarted = false
     }
 }

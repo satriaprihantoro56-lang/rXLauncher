@@ -191,7 +191,7 @@ namespace
         if (!fp)
             return;
         char line[128];
-        bool skipIntro = true, nativeRender = false;
+        bool skipIntro = true, nativeRender = false, accurate = true;
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -212,6 +212,12 @@ namespace
                 g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
+            else if (!std::strcmp(line, "skip_intro"))
+                skipIntro = v != 0;
+            else if (!std::strcmp(line, "fx_off"))
+                g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
+            else if (!std::strcmp(line, "gfx_accurate"))
+                accurate = v != 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
             else if (!std::strcmp(line, "special_one"))
@@ -224,6 +230,8 @@ namespace
                 gpuApi = v;
         }
         std::fclose(fp);
+        if (accurate)
+            setenv("HL_GS_AFAIL", "1", 0);
         if (skipIntro && std::getenv("HL_PADROUTE") == nullptr)
             setenv("HL_SKIP_INTRO", "1", 0);
         if (!nativeRender)

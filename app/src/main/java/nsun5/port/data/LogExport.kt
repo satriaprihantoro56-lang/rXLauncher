@@ -2,7 +2,6 @@ package nsun5.port.data
 
 import android.content.ContentValues
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -134,32 +133,20 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         sb.toString()
     }.getOrElse { "(logcat could not be read: ${it.message})\n" }
 
-    
-    fun saveToDownloads(): Triple<Uri, String, Int> {
+    fun saveToDownloads(): String {
         val bytes = build().toByteArray(Charsets.UTF_8)
-        val name = "nsun5.log"
+        val name = "nsun5_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
         val resolver = context.contentResolver
-        runCatching {
-            val sel = "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
-            resolver.delete(
-                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                sel,
-                arrayOf(name, "${Environment.DIRECTORY_DOWNLOADS}%")
-            )
-        }
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/nsun5log")
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("Downloads is not available")
+            ?: throw IllegalStateException("folder Download tidak tersedia")
         val os = resolver.openOutputStream(uri, "w")
-            ?: throw IllegalStateException("Cannot open Download/$name for writing")
-        os.use {
-            it.write(bytes)
-            it.flush()
-        }
-        return Triple(uri, name, bytes.size)
+            ?: throw IllegalStateException("file log tidak bisa ditulis")
+        os.use { it.write(bytes) }
+        return name
     }
 }

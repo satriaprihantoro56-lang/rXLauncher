@@ -18,6 +18,7 @@ namespace hl::audio
     {
         constexpr size_t kRingFrames = 32768;
         constexpr size_t kRingMask = kRingFrames - 1;
+        constexpr size_t kRefillFrames = 2048;
 
         class AAudioOutput final : public StreamOutput
         {
@@ -112,6 +113,15 @@ namespace hl::audio
                 const size_t r = m_read.load(std::memory_order_relaxed);
                 const size_t w = m_write.load(std::memory_order_acquire);
                 const size_t avail = w - r;
+                if (m_starved)
+                {
+                    if (avail < kRefillFrames)
+                    {
+                        std::memset(out, 0, frameCount * kChannels * sizeof(float));
+                        return;
+                    }
+                    m_starved = false;
+                }
                 const double ratio = static_cast<double>(m_ratio.load(std::memory_order_relaxed));
                 if (ratio == 1.0 && m_phase == 0.0)
                 {
@@ -124,6 +134,7 @@ namespace hl::audio
                     }
                     if (toRead < frameCount)
                     {
+                        m_starved = true;
                         float tailL = toRead > 0 ? out[(toRead - 1) * kChannels] : 0.0f;
                         float tailR = toRead > 0 ? out[(toRead - 1) * kChannels + 1] : 0.0f;
                         for (size_t i = toRead; i < frameCount; ++i)
@@ -153,6 +164,7 @@ namespace hl::audio
                 }
                 if (produced < frameCount)
                 {
+                    m_starved = true;
                     float tailL = produced > 0 ? out[(produced - 1) * kChannels] : 0.0f;
                     float tailR = produced > 0 ? out[(produced - 1) * kChannels + 1] : 0.0f;
                     for (size_t i = produced; i < frameCount; ++i)
@@ -208,6 +220,7 @@ namespace hl::audio
                     m_stream = nullptr;
                     return;
                 }
+                AAudioStream_setBufferSizeInFrames(m_stream, AAudioStream_getFramesPerBurst(m_stream) * 4);
                 if (!m_paused.load(std::memory_order_acquire))
                     AAudioStream_requestStart(m_stream);
             }
@@ -253,6 +266,7 @@ namespace hl::audio
             std::atomic<bool> m_clearPending{false};
             std::atomic<float> m_ratio{1.0f};
             double m_phase = 0.0;
+            bool m_starved = false;
         };
     }
 

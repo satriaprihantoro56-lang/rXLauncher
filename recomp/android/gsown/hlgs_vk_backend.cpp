@@ -693,6 +693,12 @@ namespace hlgs
         uint32_t frameSlot = 0;
 
         VkPipelineCache pipelineCache = VK_NULL_HANDLE;
+        std::thread cacheWriter;
+        ~Impl()
+        {
+            if (cacheWriter.joinable())
+                cacheWriter.join();
+        }
         std::string pipelineCachePath;
         bool pipelineCacheDirty = false;
         uint64_t lastCacheSave = 0;
@@ -2757,7 +2763,8 @@ namespace hlgs
                         runVertexCount = d.vertexCount;
                     };
 
-                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && pendingDraws.size() <= 300)
+                    static const bool s_afailFull = std::getenv("HL_GS_AFAIL") != nullptr;
+                    if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && (s_afailFull || pendingDraws.size() <= 300))
                     {
                         ++statAfailTwoPass;
                         const bool hasRgb = d.key.maskR || d.key.maskG || d.key.maskB;
@@ -3174,7 +3181,7 @@ namespace hlgs
                 statTexMissRt = statTexMissBadFmt = statTexMissNotUp = statTexMissIncomp = statTexMissNoClut = 0;
                 seenDrawFbpCount = 0;
             }
-            if (pipelineCacheDirty && (frameCounter - lastCacheSave >= 120 || statNewPipes >= 8))
+            if (pipelineCacheDirty && frameCounter - lastCacheSave >= 1800)
                 savePipelineCache();
 
             clearPendingFrame();
@@ -3382,13 +3389,17 @@ namespace hlgs
             std::vector<char> data(size);
             if (vk.vkGetPipelineCacheData(device, pipelineCache, &size, data.data()) != VK_SUCCESS)
                 return;
-            const std::string tmp = pipelineCachePath + ".tmp";
-            if (FILE *f = std::fopen(tmp.c_str(), "wb"))
-            {
-                const bool ok = std::fwrite(data.data(), 1, size, f) == size;
-                if (std::fclose(f) == 0 && ok)
-                    std::rename(tmp.c_str(), pipelineCachePath.c_str());
-            }
+            if (cacheWriter.joinable())
+                cacheWriter.join();
+            cacheWriter = std::thread([path = pipelineCachePath, data = std::move(data), size] {
+                const std::string tmp = path + ".tmp";
+                if (FILE *f = std::fopen(tmp.c_str(), "wb"))
+                {
+                    const bool ok = std::fwrite(data.data(), 1, size, f) == size;
+                    if (std::fclose(f) == 0 && ok)
+                        std::rename(tmp.c_str(), path.c_str());
+                }
+            });
         }
 
         void destroyPipelines()

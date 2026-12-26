@@ -26,16 +26,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.FileInputStream
 import nsun5.port.BuildInfo
 import nsun5.port.Fx
 import nsun5.port.Ic
 import nsun5.port.LiquidSwitch
 import nsun5.port.Rxl
-import nsun5.port.RxlBrowser
 import nsun5.port.Sfx
 import nsun5.port.data.EngineSettings
 import nsun5.port.data.GamePaths
 import nsun5.port.data.GpuDrivers
+import nsun5.port.data.IsoImage
+import nsun5.port.data.LogExport
 import nsun5.port.data.Mods
 import nsun5.port.data.TexturePacks
 import nsun5.port.touch.PadMap
@@ -307,7 +310,7 @@ class GameMenuHost(
     private fun handleResumeTapped() {
         if (state.hasPendingRestart() && !state.restartBannerDismissed && !promptedThisOpen) {
             promptedThisOpen = true
-            showRestartPrompt()
+            showRestartPrompt(closeOnLater = true)
             return
         }
         actions.resume()
@@ -316,6 +319,7 @@ class GameMenuHost(
     private fun flagRestart(reason: String) {
         state.markRestart(reason)
         syncRestartBar(animate = true)
+        showRestartPrompt(closeOnLater = false)
     }
 
     private fun syncRestartBar(animate: Boolean) {
@@ -358,7 +362,7 @@ class GameMenuHost(
             .start()
     }
 
-    private fun showRestartPrompt() {
+    private fun showRestartPrompt(closeOnLater: Boolean) {
         dismissRestartPrompt()
         val overlay = FrameLayout(context).apply {
             setBackgroundColor(Color.argb(140, 0, 0, 0))
@@ -383,7 +387,7 @@ class GameMenuHost(
             makePill("Nanti", primary = false) {
                 state.restartBannerDismissed = true
                 dismissRestartPrompt()
-                actions.resume()
+                if (closeOnLater) actions.resume()
             },
             LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)).apply { rightMargin = dp(8) },
         )
@@ -494,8 +498,44 @@ class GameMenuHost(
             return "$p% · ${w}x${h}"
         }
 
+        sectionLabel("PRESET PERFORMA")
+        val pg = glassGroup()
+        addRow(pg, "bolt", "Hemat", "HP kentang: 50%, 30 FPS, efek mati") { applyPreset(50, 30, 11, 0) }
+        addRow(pg, "sliders", "Seimbang", "75%, 60 FPS, glow mati") { applyPreset(75, 60, 8, 1) }
+        addRow(pg, "star", "HD", "100%, 60 FPS, semua efek") { applyPreset(100, 60, 0, 1) }
+        addRow(pg, "star", "Ultra Tajam", "150%, 60 FPS, untuk HP kencang") { applyPreset(150, 60, 0, 1) }
+
+        sectionLabel("HUD")
+        val hg = glassGroup()
+        addRow(hg, "target", "Ubah Posisi HUD", "Geser tombol sentuh sesuka lo") { actions.editLayout() }
+
+        sectionLabel("EFEK")
+        val fg = glassGroup()
+        val fx = state.get(EngineSettings.FX_OFF, 0)
+        for ((bit, title) in listOf(1 to "Bayangan", 2 to "Partikel", 8 to "Glow")) {
+            addRow(
+                fg, null, title, "Matikan biar lebih ringan",
+                trailing = listOf(makeSwitch(fx and bit == 0) { on ->
+                    val now = state.get(EngineSettings.FX_OFF, 0)
+                    setEng(EngineSettings.FX_OFF, if (on) now and bit.inv() else now or bit)
+                }),
+            )
+        }
+        addRow(
+            fg, null, "Tekstur Akurat", "Coba nyalakan kalau ada bagian karakter yang hilang",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.ACCURATE, 1) != 0) { on ->
+                setEng(EngineSettings.ACCURATE, if (on) 1 else 0, "Tekstur Akurat")
+            }),
+        )
+
         sectionLabel("TAMPILAN")
         val g = glassGroup()
+        addRow(
+            g, null, "VSync", "Kurangi gambar robek",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->
+                setEng(EngineSettings.VSYNC, if (on) 1 else 0)
+            }),
+        )
         addSlider(g, "Resolusi Internal", 25, 200, pct, 5, ::resLabel) { setEng(EngineSettings.RES_PCT, it) }
 
         val aspects = listOf(0, 1333, 1778, 2389)
@@ -506,6 +546,17 @@ class GameMenuHost(
                     listOf("Full", "4:3", "16:9", "Wide"),
                     aspects.indexOf(state.get(EngineSettings.ASPECT, 0)).coerceAtLeast(0),
                 ) { setEng(EngineSettings.ASPECT, aspects[it]) }
+            ),
+        )
+
+        val meters = listOf(0, 1, 3)
+        addRow(
+            g, null, "Penampil FPS", null,
+            trailing = listOf(
+                makeSegments(
+                    listOf("Mati", "FPS", "Lengkap"),
+                    meters.indexOf(state.get(EngineSettings.METER, 0)).coerceAtLeast(0),
+                ) { setEng(EngineSettings.METER, meters[it]) }
             ),
         )
 
@@ -621,18 +672,17 @@ class GameMenuHost(
                 addRow(tg, "layers", pack.name, "${pack.textures} tekstur", trailing = listOf(sw, delBtn))
             }
         }
-        addRow(tg, "plus", "Import Texture Pack (.zip)", "Pilih lewat browser file") {
-            val a = context as? Activity ?: return@addRow
-            RxlBrowser.open(a, "Pilih Texture Pack", setOf("zip")) { file ->
+        addRow(tg, "plus", "Import Texture Pack (.zip)", "Pilih lewat pemilih file HP") {
+            actions.pickFile { uri ->
+                toast("Mengimport texture pack...")
                 uiScope.launch {
-                    val res = runCatching { texPacks.import(Uri.fromFile(file)) {} }
-                    if (res.isSuccess) {
-                        toast("Texture pack terpasang")
-                        flagRestart("Texture Pack")
-                        rerender()
-                    } else {
-                        toast("Gagal import texture pack")
-                    }
+                    runCatching { texPacks.import(uri) {} }
+                        .onSuccess {
+                            toast("Texture pack terpasang")
+                            flagRestart("Texture Pack")
+                            rerender()
+                        }
+                        .onFailure { toast("Gagal import: ${it.message}") }
                 }
             }
         }
@@ -662,9 +712,73 @@ class GameMenuHost(
                 addRow(mg, "sliders", m.name, if (m.enabled) "Aktif" else "Nonaktif", trailing = listOf(sw, delBtn))
             }
         }
+        addRow(mg, "plus", "Import Mod ISO", "Proses bisa beberapa menit, jangan tutup game") {
+            actions.pickFile { uri -> importMod(uri) }
+        }
+    }
+
+    private fun importMod(uri: Uri) {
+        toast("Memeriksa mod ISO...")
+        uiScope.launch {
+            runCatching {
+                val base = Uri.parse(paths.isoUri.readText().trim())
+                val pfd = context.contentResolver.openFileDescriptor(base, "r")
+                    ?: throw IllegalStateException("ISO asli tidak bisa dibuka")
+                pfd.use {
+                    IsoImage(FileInputStream(it.fileDescriptor).channel).use { iso ->
+                        mods.importIso(uri, iso) {}
+                    }
+                }
+            }.onSuccess {
+                toast("Mod terpasang")
+                flagRestart("Mod ISO")
+                rerender()
+            }.onFailure { toast("Gagal import mod: ${it.message}") }
+        }
+    }
+
+    private fun exportLog() {
+        toast("Menyimpan log...")
+        uiScope.launch {
+            runCatching { withContext(Dispatchers.IO) { LogExport(context, paths).saveToDownloads() } }
+                .onSuccess { toast("Log tersimpan: Download/nsun5log/$it") }
+                .onFailure { toast("Gagal menyimpan log: ${it.message}") }
+        }
+    }
+
+    private fun applyPreset(res: Int, fps: Int, fxOff: Int, accurate: Int) {
+        setEng(EngineSettings.RES_PCT, res)
+        setEng(EngineSettings.FPS_MODE, fps)
+        setEng(EngineSettings.FX_OFF, fxOff)
+        val changed = state.get(EngineSettings.ACCURATE, 1) != accurate
+        setEng(EngineSettings.ACCURATE, accurate, if (changed) "Tekstur Akurat" else null)
+        toast("Preset diterapkan")
     }
 
     private fun buildSystemTab() {
+        sectionLabel("GAMEPLAY")
+        val gg = glassGroup()
+        addRow(
+            gg, null, "Lewati Intro", "Logo dan video pembuka",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.SKIP_INTRO, 1) != 0) { on ->
+                setEng(EngineSettings.SKIP_INTRO, if (on) 1 else 0, "Lewati Intro")
+            }),
+        )
+        addRow(
+            gg, null, "Buka Semua (Save 100%)", "Karakter, progres, dan Ryo penuh",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.UNLOCK_ALL, 0) != 0) { on ->
+                val activity = context as? Activity
+                if (!on) {
+                    setEng(EngineSettings.UNLOCK_ALL, 0, "Buka Semua")
+                } else if (activity != null) {
+                    Rxl.confirm(activity, "Buka semua?", "Kalau game disimpan, hasilnya permanen di save. Backup save dulu.", "Buka") {
+                        setEng(EngineSettings.UNLOCK_ALL, 1, "Buka Semua")
+                    }
+                    rerender()
+                }
+            }),
+        )
+
         sectionLabel("DRIVER GPU (MALI & ADRENO)")
         val dg = glassGroup()
         val selected = drivers.selected()
@@ -703,23 +817,26 @@ class GameMenuHost(
             )
         }
         addRow(dg, "plus", "Import Driver (.zip / .adpkg)", "Mali PanVK atau Adreno Turnip") {
-            val a = context as? Activity ?: return@addRow
-            RxlBrowser.open(a, "Pilih Driver GPU", setOf("zip", "adpkg")) { file ->
-                val drv = runCatching { drivers.import(Uri.fromFile(file)) }.getOrNull()
-                if (drv == null) {
-                    toast("File driver tidak valid")
-                } else {
-                    drivers.select(drv.id)
-                    toast("Driver '${drv.name}' dipilih")
-                    flagRestart("Driver GPU")
-                    rerender()
-                }
+            actions.pickFile { uri ->
+                runCatching { drivers.import(uri) }
+                    .onSuccess { drv ->
+                        if (drv == null) {
+                            toast("Tidak ada library driver (.so) di file itu")
+                        } else {
+                            drivers.select(drv.id)
+                            toast("Driver '${drv.name}' dipilih")
+                            flagRestart("Driver GPU")
+                            rerender()
+                        }
+                    }
+                    .onFailure { toast("Gagal import: ${it.message}") }
             }
         }
 
         sectionLabel("SISTEM")
         val sg = glassGroup()
         addRow(sg, "playfill", "Musik", "Buka pemutar musik") { actions.openMusic() }
+        addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5log") { exportLog() }
         addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
         addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {
             actions.restart()

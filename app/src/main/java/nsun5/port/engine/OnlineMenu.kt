@@ -1,5 +1,6 @@
 package nsun5.port.engine
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -70,6 +71,7 @@ class OnlineMenuHost(
         isFocusable = true
     }
     private var firstFocusView: View? = null
+    private val nameView = TextView(context)
 
     init {
         setBackgroundColor(Color.argb(115, 4, 6, 12))
@@ -96,9 +98,8 @@ class OnlineMenuHost(
             typeface = Rxl.font(context, 700)
             letterSpacing = 0.14f
         })
-        val playerName = lobby.prefs.state.value.name.ifBlank { "Ninja" }
-        titleStack.addView(TextView(context).apply {
-            text = playerName
+        titleStack.addView(nameView.apply {
+            text = lobby.prefs.state.value.name.ifBlank { "Ninja" }
             setTextColor(textPrimary)
             textSize = 19f
             typeface = Rxl.font(context, 700)
@@ -127,7 +128,7 @@ class OnlineMenuHost(
         })
         panel.addView(footerBtn, LinearLayout.LayoutParams(-1, -2))
 
-        val panelW = (context.resources.displayMetrics.widthPixels * 0.42f).roundToInt().coerceIn(dp(290), dp(400))
+        val panelW = (context.resources.displayMetrics.widthPixels * 0.72f).roundToInt().coerceIn(dp(440), dp(620))
         addView(panel, LayoutParams(panelW, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         setOnClickListener { back() }
@@ -240,40 +241,72 @@ class OnlineMenuHost(
             setOnClickListener { onClick() }
         }
 
+    private fun tileRow(left: View, right: View) {
+        val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, tile) in listOf(left, right).withIndex()) {
+            tile.background = Rxl.liquid(context, 18, 0, Lq.T_ROW)
+            line.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i == 1) leftMargin = dp(8) })
+        }
+        content.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    }
+
+    private fun editName() {
+        val input = EditText(context).apply {
+            setText(lobby.prefs.state.value.name)
+            inputType = InputType.TYPE_CLASS_TEXT
+            filters = arrayOf(InputFilter.LengthFilter(16))
+            setSingleLine()
+            selectAll()
+        }
+        AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Nick online")
+            .setView(input)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    lobby.update(lobby.prefs.state.value.copy(name = name))
+                    nameView.text = name
+                }
+            }
+            .show()
+    }
+
     private fun render() {
         content.removeAllViews()
         firstFocusView = null
 
         when (page) {
             OnlinePage.MAIN -> {
-                val grp = groupBox()
-                grp.addView(menuRow("bolt", "Quick Match", "Cari lawan acak", accentOrange) {
-                    lobby.cancel()
-                    lobby.quick(fp, ranked = false, start = start)
-                })
-                divider(grp)
-                grp.addView(menuRow("star", "Ranked Match", "Match kompetitif & ELO", accentGold) {
-                    lobby.cancel()
-                    lobby.quick(fp, ranked = true, start = start)
-                })
-                divider(grp)
-                grp.addView(menuRow("plus", "Create Room", "Buat room kode 6 digit", Color.parseColor("#60A5FA")) {
-                    lobby.cancel()
-                    lobby.create(fp, start = start)
-                })
-                divider(grp)
-                grp.addView(menuRow("hash", "Join Code", "Gabung pakai kode teman", Color.parseColor("#A78BFA")) {
-                    lobby.cancel()
-                    page = OnlinePage.CODE
-                    render()
-                })
-                divider(grp)
-                grp.addView(menuRow("wifi", "Local Wi-Fi", "Main satu hotspot / LAN", accentGreen) {
-                    lobby.cancel()
-                    page = OnlinePage.LAN
-                    render()
-                })
-                content.addView(grp)
+                tileRow(
+                    menuRow("bolt", "Quick Match", "Cari lawan acak", accentOrange) {
+                        lobby.cancel()
+                        lobby.quick(fp, ranked = false, start = start)
+                    },
+                    menuRow("star", "Ranked Match", "Kompetitif & ELO", accentGold) {
+                        lobby.cancel()
+                        lobby.quick(fp, ranked = true, start = start)
+                    },
+                )
+                tileRow(
+                    menuRow("plus", "Buat Room", "Kode 6 digit", Color.parseColor("#60A5FA")) {
+                        lobby.cancel()
+                        lobby.create(fp, start = start)
+                    },
+                    menuRow("hash", "Gabung Kode", "Pakai kode teman", Color.parseColor("#A78BFA")) {
+                        lobby.cancel()
+                        page = OnlinePage.CODE
+                        render()
+                    },
+                )
+                tileRow(
+                    menuRow("wifi", "Wi-Fi Lokal", "Hotspot atau LAN", accentGreen) {
+                        lobby.cancel()
+                        page = OnlinePage.LAN
+                        render()
+                    },
+                    menuRow("sliders", "Ganti Nick", "Nama yang dilihat lawan", accentOrange) { editName() },
+                )
             }
 
             OnlinePage.CODE -> {
