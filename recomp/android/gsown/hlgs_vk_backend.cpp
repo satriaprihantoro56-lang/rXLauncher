@@ -239,6 +239,8 @@ namespace hlgs
             PFN_vkDestroySurfaceKHR vkDestroySurfaceKHR = nullptr;
             PFN_vkCreateDevice vkCreateDevice = nullptr;
             PFN_vkGetDeviceProcAddr vkGetDeviceProcAddr = nullptr;
+            PFN_vkEnumerateDeviceExtensionProperties vkEnumerateDeviceExtensionProperties = nullptr;
+            PFN_vkGetRefreshCycleDurationGOOGLE vkGetRefreshCycleDurationGOOGLE = nullptr; // optional
             PFN_vkAcquireNextImageKHR vkAcquireNextImageKHR = nullptr;
             PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers = nullptr;
             PFN_vkAllocateDescriptorSets vkAllocateDescriptorSets = nullptr;
@@ -482,6 +484,7 @@ namespace hlgs
 #endif
                 vkDestroySurfaceKHR = reinterpret_cast<PFN_vkDestroySurfaceKHR>(vkGetInstanceProcAddr(inst, "vkDestroySurfaceKHR"));
                 vkCreateDevice = reinterpret_cast<PFN_vkCreateDevice>(vkGetInstanceProcAddr(inst, "vkCreateDevice"));
+                vkEnumerateDeviceExtensionProperties = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(vkGetInstanceProcAddr(inst, "vkEnumerateDeviceExtensionProperties"));
                 vkGetDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(vkGetInstanceProcAddr(inst, "vkGetDeviceProcAddr"));
                 const bool ok = vkDestroyInstance && vkEnumeratePhysicalDevices && vkGetPhysicalDeviceProperties && vkGetPhysicalDeviceQueueFamilyProperties && vkGetPhysicalDeviceFormatProperties && vkGetPhysicalDeviceMemoryProperties && vkGetPhysicalDeviceSurfaceSupportKHR && vkGetPhysicalDeviceSurfaceCapabilitiesKHR && vkGetPhysicalDeviceSurfaceFormatsKHR && vkDestroySurfaceKHR && vkCreateDevice && vkGetDeviceProcAddr;
 #if defined(__ANDROID__)
@@ -494,6 +497,7 @@ namespace hlgs
             bool loadDevice(VkDevice dev)
             {
                 if (!vkGetDeviceProcAddr || dev == VK_NULL_HANDLE) return false;
+                vkGetRefreshCycleDurationGOOGLE = reinterpret_cast<PFN_vkGetRefreshCycleDurationGOOGLE>(vkGetDeviceProcAddr(dev, "vkGetRefreshCycleDurationGOOGLE"));
                 vkAcquireNextImageKHR = reinterpret_cast<PFN_vkAcquireNextImageKHR>(vkGetDeviceProcAddr(dev, "vkAcquireNextImageKHR"));
                 vkAllocateCommandBuffers = reinterpret_cast<PFN_vkAllocateCommandBuffers>(vkGetDeviceProcAddr(dev, "vkAllocateCommandBuffers"));
                 vkAllocateDescriptorSets = reinterpret_cast<PFN_vkAllocateDescriptorSets>(vkGetDeviceProcAddr(dev, "vkAllocateDescriptorSets"));
@@ -1492,12 +1496,30 @@ namespace hlgs
             qci.pQueuePriorities = &prio;
 
             VkPhysicalDeviceFeatures enabledFeatures{};
-            const char *devExts[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+            // Display timing lets the compositor space the pictures, so the GS thread never has to sleep.
+            const char *devExts[2] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, nullptr};
+            uint32_t devExtCount = 1;
+            hasDisplayTiming = false;
+            if (vk.vkEnumerateDeviceExtensionProperties)
+            {
+                uint32_t n = 0;
+                vk.vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, nullptr);
+                std::vector<VkExtensionProperties> found(n);
+                if (n > 0 && vk.vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, found.data()) == VK_SUCCESS)
+                    for (const auto &e : found)
+                        if (std::strcmp(e.extensionName, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME) == 0)
+                        {
+                            devExts[devExtCount++] = VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME;
+                            hasDisplayTiming = true;
+                            break;
+                        }
+            }
+            HLGS_VK_LOGI("display timing: %s", hasDisplayTiming ? "yes (FIFO, compositor paces)" : "no (sleep limiter)");
             VkDeviceCreateInfo dci{};
             dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
             dci.queueCreateInfoCount = 1;
             dci.pQueueCreateInfos = &qci;
-            dci.enabledExtensionCount = 1;
+            dci.enabledExtensionCount = devExtCount;
             dci.ppEnabledExtensionNames = devExts;
             dci.pEnabledFeatures = &enabledFeatures;
             const VkResult res = vk.vkCreateDevice(phys, &dci, nullptr, &device);
@@ -2100,6 +2122,10 @@ namespace hlgs
                 }
             }
 
+            const bool timed = hasDisplayTiming && smoothOn() && vk.vkGetRefreshCycleDurationGOOGLE;
+            if (timed)
+                presentMode = VK_PRESENT_MODE_FIFO_KHR; // queued pictures are shown one by one, none replaced
+
             VkSwapchainCreateInfoKHR sci{};
             sci.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
             sci.surface = surface;
@@ -2193,6 +2219,16 @@ namespace hlgs
 
             swapchainDirty = false;
             suboptimalLogged = false;
+            pacedByDisplay = timed;
+            refreshUs = 0;
+            lastDesiredNs = 0;
+            if (timed)
+            {
+                VkRefreshCycleDurationGOOGLE cycle{};
+                if (vk.vkGetRefreshCycleDurationGOOGLE(device, swapchain, &cycle) == VK_SUCCESS)
+                    refreshUs = static_cast<int64_t>(cycle.refreshDuration / 1000u);
+                HLGS_VK_LOGI("display refresh: %lld us", static_cast<long long>(refreshUs));
+            }
             HLGS_VK_LOGI("swapchain ready: %ux%u, %u images, fmt=%d, pm=%d, xform=%u (cur=%u)",
                          swapExtent.width, swapExtent.height, scCount, static_cast<int>(swapFormat),
                          static_cast<int>(presentMode), static_cast<unsigned>(preTransform),
@@ -2250,26 +2286,21 @@ namespace hlgs
         // The pictures between the game's own (hlgs_interp.h). HL_SMOOTH60=0 turns this off.
         std::vector<GpuVertex> prevVerts, curVerts;
         std::vector<PendingDraw> prevDraws, curDraws;
-        std::vector<InterpPair> pairs;
+        MotionField motion;
         PictureClock pictureClock;
-        std::chrono::steady_clock::time_point clockEpoch{};
+        PictureGovernor governor;
+        std::chrono::steady_clock::time_point lastVsyncAt{}, smoothLogAt{};
+        int64_t stepAvgUs = 0;
+        uint64_t idleMark = 0;
         int32_t curMaxX = 0, curMaxY = 0;
-        // Frameskip: when behind, the next game picture is not even built (never two in a row).
+        // Frameskip: only when the renderer itself is the slow part, never two in a row.
         bool skipFrame = false, skippedDraws = false;
-
-        // How far the wall clock has run ahead of the game's: more than a vsync means we cannot keep up.
-        bool isLate(int64_t vsyncUs)
-        {
-            const auto wall = std::chrono::steady_clock::now();
-            const auto gameTime = std::chrono::microseconds(pictureClock.now);
-            auto lag = wall - clockEpoch - gameTime;
-            if (lag < std::chrono::microseconds(0) || lag > std::chrono::milliseconds(200))
-            {
-                clockEpoch = wall - gameTime;
-                lag = {};
-            }
-            return lag > std::chrono::microseconds(vsyncUs);
-        }
+        // Pacing by the display (VK_GOOGLE_display_timing).
+        bool hasDisplayTiming = false, pacedByDisplay = false;
+        int64_t refreshUs = 0, pictureIntervalUs = 0;
+        uint64_t lastDesiredNs = 0;
+        uint32_t presentId = 0;
+        uint32_t logPictures = 0, logGame = 0, logSkipped = 0, logMoved = 0;
 
         static bool smoothOn()
         {
@@ -2285,44 +2316,103 @@ namespace hlgs
                 return;
             }
             static const int64_t vsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
+
+            // Delta time: how long a vsync of the game really takes now (longer when the game is slow).
+            const auto wall = std::chrono::steady_clock::now();
+            if (stepAvgUs == 0)
+                stepAvgUs = vsyncUs;
+            else
+            {
+                const int64_t took = std::chrono::duration_cast<std::chrono::microseconds>(wall - lastVsyncAt).count();
+                stepAvgUs = (stepAvgUs * 15 + std::clamp<int64_t>(took, 0, vsyncUs * 4)) / 16;
+            }
+            lastVsyncAt = wall;
+            const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
+
+            // Limit FPS = pictures a second, but never more than the screen can show.
             const int fps = targetFps.load(std::memory_order_relaxed);
-            const int64_t pictureUs = 1000000 / (fps > 0 ? fps : 60); // Limit FPS = pictures a second
+            int64_t targetUs = fps > 0 ? 1000000 / fps : (refreshUs > 0 ? refreshUs : 16666);
+            targetUs = std::max(targetUs, refreshUs);
 
             const bool fresh = !pendingDraws.empty();
             if (fresh)
             {
                 prevVerts.swap(curVerts);
                 prevDraws.swap(curDraws);
-                curVerts = pendingVerts;
-                curDraws = pendingDraws;
+                curVerts.swap(pendingVerts);
+                curDraws.swap(pendingDraws);
                 curMaxX = maxDrawnX;
                 curMaxY = maxDrawnY;
-                // (kept in cur*; texture uploads stay pending until a picture is drawn)
+                // (texture uploads stay pending until a picture is drawn)
                 pendingVerts.clear();
                 pendingDraws.clear();
-                matchPictures(prevVerts, prevDraws, curVerts, curDraws, pairs);
-                pictureClock.newGamePicture(vsyncUs);
+                pictureClock.newGamePicture(stepUs);
+                const uint64_t idle = g_gsIdleUs.load(std::memory_order_relaxed);
+                governor.update(targetUs, pictureClock.frameLength, static_cast<int64_t>(idle - idleMark));
+                idleMark = idle;
+                ++logGame;
             }
+
+            // One picture per game picture: nothing to interpolate, so no matching cost either.
+            const bool single = governor.interval * 10 >= pictureClock.frameLength * 9 &&
+                                governor.interval * 10 <= pictureClock.frameLength * 11; // (longer: the limit must hold)
+            if (fresh)
+            {
+                if (single)
+                    motion.clear();
+                else if (motion.build(prevVerts, prevDraws, curVerts, curDraws))
+                    ++logMoved;
+            }
+
+            if (skippedDraws)
+            {
+                skippedDraws = skipFrame = false;
+                ++logSkipped;
+            }
+            else if (fresh)
+                skipFrame = governor.skipNext;
+
+            if (wall - smoothLogAt >= std::chrono::seconds(5))
+            {
+                if (smoothLogAt.time_since_epoch().count() != 0)
+                    HLGS_VK_LOGI("[smooth] 5s: %u pictures, %u game pictures (%u interpolated, %u skipped), limit %d, interval %lld us, vsync %lld us, refresh %lld us",
+                                 logPictures, logGame, logMoved, logSkipped, fps,
+                                 static_cast<long long>(governor.interval), static_cast<long long>(stepUs),
+                                 static_cast<long long>(refreshUs));
+                smoothLogAt = wall;
+                logPictures = logGame = logSkipped = logMoved = 0;
+            }
+
             if (curDraws.empty())
             {
                 flushAndPresent();
                 return;
             }
 
-            const bool late = isLate(vsyncUs);
-
-            if (skippedDraws)
-                skippedDraws = skipFrame = false;
-            else if (fresh)
-                skipFrame = late;
-
-            pictureClock.tick(vsyncUs, pictureUs, late, [this](float alpha) {
-                // (the first picture of this vsync also carries the new texture uploads)
-                lerpPictures(prevVerts, curVerts, pairs, alpha, pendingVerts);
+            auto picture = [this](float alpha) {
+                motion.apply(curVerts, alpha, pendingVerts);
                 pendingDraws = curDraws;
                 maxDrawnX = curMaxX;
                 maxDrawnY = curMaxY;
+                ++logPictures;
                 flushAndPresent();
+            };
+            if (single)
+            {
+                pictureIntervalUs = 0; // show at once
+                if (fresh)
+                    picture(1.0f);
+                pictureClock.now += stepUs;
+                pictureClock.next = pictureClock.now;
+                return;
+            }
+            pictureIntervalUs = governor.interval;
+            bool first = fresh;
+            pictureClock.tick(stepUs, governor.interval, [&](float alpha) {
+                // (a cut cannot be interpolated: draw it once, not over and over)
+                if (first || motion.ready())
+                    picture(alpha);
+                first = false;
             });
         }
 
@@ -3019,6 +3109,22 @@ namespace hlgs
             pi.pSwapchains = &swapchain;
             pi.pImageIndices = &imageIndex;
 
+            VkPresentTimeGOOGLE when{};
+            VkPresentTimesInfoGOOGLE times{};
+            if (pacedByDisplay)
+            {
+                const uint64_t nowNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+                const uint64_t want = lastDesiredNs + static_cast<uint64_t>(pictureIntervalUs) * 1000u;
+                lastDesiredNs = std::clamp<uint64_t>(want, nowNs, nowNs + 40000000u);
+                when.presentID = ++presentId;
+                when.desiredPresentTime = lastDesiredNs;
+                times.sType = VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE;
+                times.swapchainCount = 1;
+                times.pTimes = &when;
+                pi.pNext = &times;
+            }
+
             const VkResult pres = vk.vkQueuePresentKHR(queue, &pi);
             if (pres == VK_ERROR_OUT_OF_DATE_KHR)
             {
@@ -3056,7 +3162,9 @@ namespace hlgs
 
             const int fpsSet = targetFps.load(std::memory_order_relaxed);
             const int fpsLimit = smoothOn() && fpsSet <= 0 ? 60 : fpsSet;
-            if (fpsLimit > 0)
+            // With display timing the compositor paces. Without it, sleep, but only while there is time to spare.
+            const bool rendererBusy = smoothOn() && governor.interval > (fpsLimit > 0 ? 1050000 / fpsLimit : 0);
+            if (fpsLimit > 0 && !pacedByDisplay && !rendererBusy)
             {
                 const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
                 const auto nowP = std::chrono::steady_clock::now();
@@ -3066,6 +3174,8 @@ namespace hlgs
                     if (nowP < nextAt)
                     {
                         std::this_thread::sleep_until(nextAt);
+                        g_gsIdleUs.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(nextAt - nowP).count()),
+                                             std::memory_order_relaxed); // waiting is spare time, not work
                         lastPresentTime = nextAt;
                     }
                     else

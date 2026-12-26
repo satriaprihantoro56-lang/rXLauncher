@@ -1,6 +1,8 @@
 #pragma once
 #include <algorithm>
+#include <chrono>
 #include <cstring>
+#include "hlgs_interp.h"
 #include "hlgs_stream.h"
 #include "ps2_live_ring.h"
 
@@ -45,7 +47,13 @@ namespace hlgs
             m_r->consumerWaiting = 1u;
             __atomic_thread_fence(__ATOMIC_SEQ_CST);
             if (available() < bytes)
+            {
+                const auto from = std::chrono::steady_clock::now();
                 ps2live::eventWait(&ps2live::ringEvents(m_r)->data, ms);
+                g_gsIdleUs.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+                                         std::chrono::steady_clock::now() - from).count()),
+                                     std::memory_order_relaxed);
+            }
             m_r->consumerWaiting = 0u;
             return available() >= bytes;
         }

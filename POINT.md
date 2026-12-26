@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.30). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.31). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -83,6 +83,7 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.28 | Interpolasi berbasis waktu: game 50 Hz asli, 60/90/120 gambar; gambar dilewati kalau renderer ketinggalan | Timing dan pencocokan disimulasikan di PC; belum di-build untuk Android |\n
 | v1.29 | Mode hemat (Limit FPS 30): tanpa interpolasi, frameskip maksimal 1 gambar berturut-turut saat ketinggalan | Potongan renderer dites dengan tiruan; belum di-build untuk Android |
 | v1.30 | Limit FPS = gambar per detik (30/60/90/120) pada kecepatan asli; frameskip saat ketinggalan di semua limit | Disimulasikan di PC; belum di-build untuk Android |
+| v1.31 | Interpolasi per titik (tanpa celah/bayangan hitam), frameskip hanya kalau renderer yang lambat, waktu nyata (delta time), pacing lewat VK_GOOGLE_display_timing | Algoritma dan pacing dites di PC (tiruan); renderer BELUM di-compile untuk Android, belum dites di HP |
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
 ## Yang diketahui soal performa
@@ -106,6 +107,11 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 - Sensus VU1: 62 program. `27d901fa3e8d04bc` 48% dan `4d6733dafb975924` 27% dari siklus.
 
 ## Langkah berikutnya
+### v1.31 (tes dulu ini)
+- [ ] Actions hijau.
+- [ ] Log: cari `display timing: yes/no` dan baris `[smooth]` (pictures, interpolated, skipped, interval).
+- [ ] Bayangan hitam hilang? Kalau masih: tes `HL_VUNATIVE=0`.
+- [ ] Master Mode: kalau game (bukan gambar) masih lambat, bottleneck EE/VU1. Kirim log `[perf]` + `[smooth]`.
 ### Sekarang
 - [ ] Cek karakter hilang di v1.21. Kalau masih: aktifkan "Tekstur Akurat", lalu tes `HL_VUNATIVE=0`.
 - [ ] v1.28: Actions hijau, lalu tes di HP (kecepatan, bayangan/karakter melar).
