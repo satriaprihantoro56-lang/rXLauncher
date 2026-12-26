@@ -240,7 +240,9 @@ namespace
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         if (std::getenv("HL_VBLANK_US") == nullptr)
         {
-            if (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60)
+            // The game stays on its own 50 Hz (true speed); hlgs_interp.h makes the 60+ pictures.
+            const char *smooth = std::getenv("HL_SMOOTH60");
+            if (smooth != nullptr && smooth[0] == '0' && (g_settings.fpsMode == 0 || g_settings.fpsMode >= 60))
                 setenv("HL_VBLANK_US", "16667", 0);
         }
         std::fprintf(stderr, "nsun5: fps_mode=%d (env HL_VBLANK_US=%s HL_GFX_DIV=%s)\n",

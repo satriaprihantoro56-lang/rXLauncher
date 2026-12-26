@@ -518,7 +518,7 @@ class GameMenuHost(
         sectionLabel("EFEK")
         val fg = glassGroup()
         val fx = state.get(EngineSettings.FX_OFF, 0)
-        for ((bit, title) in listOf(1 to "Bayangan", 2 to "Partikel", 8 to "Glow")) {
+        for ((bit, title) in listOf(1 to "Bayangan", 8 to "Glow")) {
             addRow(
                 fg, null, title, "Matikan biar lebih ringan",
                 trailing = listOf(makeSwitch(fx and bit == 0) { on ->

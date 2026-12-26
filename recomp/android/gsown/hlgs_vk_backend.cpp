@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <vector>
 #include "hlgs_regs.h"
+#include "hlgs_interp.h"
+#include <cstdlib>
 #if defined(HLGS_HAS_VULKAN) && __has_include("hlgs_shaders_spv.h")
 #include "hlgs_shaders_spv.h"
 #define HLGS_VK_HAS_EMBEDDED_SPV 1
@@ -2245,6 +2247,85 @@ namespace hlgs
             pendingUploadByKey.clear();
         }
 
+        // The pictures between the game's own (hlgs_interp.h). HL_SMOOTH60=0 turns this off.
+        std::vector<GpuVertex> prevVerts, curVerts;
+        std::vector<PendingDraw> prevDraws, curDraws;
+        std::vector<InterpPair> pairs;
+        PictureClock pictureClock;
+        std::chrono::steady_clock::time_point clockEpoch{};
+        int32_t curMaxX = 0, curMaxY = 0;
+        // Frameskip: when behind, the next game picture is not even built (never two in a row).
+        bool skipFrame = false, skippedDraws = false;
+
+        // How far the wall clock has run ahead of the game's: more than a vsync means we cannot keep up.
+        bool isLate(int64_t vsyncUs)
+        {
+            const auto wall = std::chrono::steady_clock::now();
+            const auto gameTime = std::chrono::microseconds(pictureClock.now);
+            auto lag = wall - clockEpoch - gameTime;
+            if (lag < std::chrono::microseconds(0) || lag > std::chrono::milliseconds(200))
+            {
+                clockEpoch = wall - gameTime;
+                lag = {};
+            }
+            return lag > std::chrono::microseconds(vsyncUs);
+        }
+
+        static bool smoothOn()
+        {
+            static const bool on = [] { const char *e = std::getenv("HL_SMOOTH60"); return !(e && e[0] == '0'); }();
+            return on;
+        }
+
+        void presentVsync()
+        {
+            if (!smoothOn())
+            {
+                flushAndPresent();
+                return;
+            }
+            static const int64_t vsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
+            const int fps = targetFps.load(std::memory_order_relaxed);
+            const int64_t pictureUs = 1000000 / (fps > 0 ? fps : 60); // Limit FPS = pictures a second
+
+            const bool fresh = !pendingDraws.empty();
+            if (fresh)
+            {
+                prevVerts.swap(curVerts);
+                prevDraws.swap(curDraws);
+                curVerts = pendingVerts;
+                curDraws = pendingDraws;
+                curMaxX = maxDrawnX;
+                curMaxY = maxDrawnY;
+                // (kept in cur*; texture uploads stay pending until a picture is drawn)
+                pendingVerts.clear();
+                pendingDraws.clear();
+                matchPictures(prevVerts, prevDraws, curVerts, curDraws, pairs);
+                pictureClock.newGamePicture(vsyncUs);
+            }
+            if (curDraws.empty())
+            {
+                flushAndPresent();
+                return;
+            }
+
+            const bool late = isLate(vsyncUs);
+
+            if (skippedDraws)
+                skippedDraws = skipFrame = false;
+            else if (fresh)
+                skipFrame = late;
+
+            pictureClock.tick(vsyncUs, pictureUs, late, [this](float alpha) {
+                // (the first picture of this vsync also carries the new texture uploads)
+                lerpPictures(prevVerts, curVerts, pairs, alpha, pendingVerts);
+                pendingDraws = curDraws;
+                maxDrawnX = curMaxX;
+                maxDrawnY = curMaxY;
+                flushAndPresent();
+            });
+        }
+
         void flushAndPresent()
         {
             if (pendingDraws.empty() && presentedFrames > 0)
@@ -2973,7 +3054,8 @@ namespace hlgs
                 }
             }
 
-            const int fpsLimit = targetFps.load(std::memory_order_relaxed);
+            const int fpsSet = targetFps.load(std::memory_order_relaxed);
+            const int fpsLimit = smoothOn() && fpsSet <= 0 ? 60 : fpsSet;
             if (fpsLimit > 0)
             {
                 const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
@@ -3627,6 +3709,22 @@ namespace hlgs
         }
 
         m_tex.markRenderTarget(p.frame.fbp);
+        if (m_impl->skipFrame)
+        {
+            m_impl->skippedDraws = true;
+            return;
+        }
+        // Glow off: the offscreen pass is skipped and the main pass ignores these targets,
+        // so drop them before paying for vertices and textures. Only once the frame has a main
+        // scene, otherwise an aux target could be the one that is shown.
+        if ((m_impl->fxOffMask.load(std::memory_order_relaxed) & 8u) != 0u &&
+            (p.frame.fbp == 384u || p.frame.fbp == 448u || p.frame.fbp == 480u || p.frame.fbp == 488u))
+        {
+            uint32_t mainDraws = 0;
+            for (const auto &pd : m_impl->pendingDraws)
+                if (pd.fbp == 0u && ++mainDraws >= 4u) break;
+            if (mainDraws >= 4u) { ++m_impl->statEarlyDrop; return; }
+        }
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) { ++m_impl->statEarlyEmptyVerts; return; }
 
@@ -3641,26 +3739,7 @@ namespace hlgs
                 ++m_impl->statEarlyDrop;
                 return;
             }
-            if ((fxOff & 2u) != 0u && p.key.tme && m_verts.size() <= 6u)
-            {
-                float pMinX = v0.x, pMaxX = v0.x, pMinY = v0.y, pMaxY = v0.y;
-                for (const auto &vv : m_verts)
-                {
-                    if (vv.x < pMinX) pMinX = vv.x;
-                    if (vv.x > pMaxX) pMaxX = vv.x;
-                    if (vv.y < pMinY) pMinY = vv.y;
-                    if (vv.y > pMaxY) pMaxY = vv.y;
-                }
-                const float pw = pMaxX - pMinX;
-                const float ph = pMaxY - pMinY;
-                const bool inHudBand = (pMaxY <= 110.0f) || (pMinY >= 340.0f);
-                const bool isFullQuad = (pw >= 400.0f && ph >= 320.0f);
-                if (!inHudBand && !isFullQuad && pw <= 192.0f && ph <= 192.0f)
-                {
-                    ++m_impl->statEarlyDrop;
-                    return;
-                }
-            }
+            // (no "particles" filter: it guessed by size and also dropped small blended parts of characters)
         }
 
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
@@ -3958,7 +4037,7 @@ namespace hlgs
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
         if (priv.en1()) m_impl->recordDisplayFbp(static_cast<uint32_t>(priv.dispfb1 & 0x1FFu));
         if (priv.en2()) m_impl->recordDisplayFbp(static_cast<uint32_t>(priv.dispfb2 & 0x1FFu));
-        m_impl->flushAndPresent();
+        m_impl->presentVsync();
     }
 
     void VkBackend::flush()

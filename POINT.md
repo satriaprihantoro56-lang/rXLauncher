@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.20). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.30). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -74,7 +74,15 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.18 | VU1: rantai matriks (MULAx+MADDAy+MADDAz+MADDw) jadi satu op NEON (`patches/0113`) | Logika diuji di x86 (400 ribu kasus, sama persis); belum di-build untuk ARM, belum dites di HP |
 | v1.19 | CI ikut build `libnsun5port_v80.so` (HP ARMv8.0; sebelumnya tidak pernah di-build); perekam VU1 mati secara default | Belum di-compile, belum dites |
 | v1.20 | VU1 native untuk `27d901fa3e8d04bc` dan `4d6733dafb975924` (`patches/0114`, `HL_VUNATIVE=0` mematikan) | x86: hasil identik dengan v1.19 pada input acak, 1,8x dan 1,4x lebih cepat. Belum di-build ARM, belum dites di HP |
-
+| v1.21 | Saringan "Partikel" (`fx_off` bit 2) dicopot: menebak dari ukuran, tersangka bagian karakter hilang | Belum di-build, belum dites |
+| v1.22 | Glow mati: gambar ke target glow dibuang sebelum diolah CPU | Belum di-build, belum dites |
+| v1.23 | Build ARMv8.0 (`_v80`) dihapus: hanya HP ARMv8.2+ yang didukung | Belum di-build |
+| v1.24 | `HL_UNLOCK60=1`: pembagi frame 1 + patch kecepatan Master Mode (`tools/unlock60.py`). Free battle masih 2x | Belum di-build |
+| v1.25 | `HL_SMOOTH60=1`: interpolasi posisi di `hlgs_interp.h` (ide dari `hl_native` Hidden Leaf), kecepatan game tetap | Logika cocok-gambar dites di PC; renderer belum di-compile |
+| v1.26 | Interpolasi aktif otomatis, vblank 60 Hz tanpa tergantung Limit FPS; `HL_UNLOCK60` dan `HL_GFX_DIV` dibuang | Belum di-build |
+| v1.28 | Interpolasi berbasis waktu: game 50 Hz asli, 60/90/120 gambar; gambar dilewati kalau renderer ketinggalan | Timing dan pencocokan disimulasikan di PC; belum di-build untuk Android |\n
+| v1.29 | Mode hemat (Limit FPS 30): tanpa interpolasi, frameskip maksimal 1 gambar berturut-turut saat ketinggalan | Potongan renderer dites dengan tiruan; belum di-build untuk Android |
+| v1.30 | Limit FPS = gambar per detik (30/60/90/120) pada kecepatan asli; frameskip saat ketinggalan di semua limit | Disimulasikan di PC; belum di-build untuk Android |
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
 ## Yang diketahui soal performa
@@ -99,7 +107,8 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 
 ## Langkah berikutnya
 ### Sekarang
-- [ ] v1.19: pastikan log Actions tidak berisi `v80 build FAILED` dan APK berisi dua `.so`. Tes di HP ARMv8.0 kalau ada.
+- [ ] Cek karakter hilang di v1.21. Kalau masih: aktifkan "Tekstur Akurat", lalu tes `HL_VUNATIVE=0`.
+- [ ] v1.28: Actions hijau, lalu tes di HP (kecepatan, bayangan/karakter melar).
 - [ ] Sebelum rilis publik: keluarkan `keystore/` (file kunci + password) dari repo, pindahkan ke GitHub Secrets; matikan `HL_PERF`.
 - [ ] Tes v1.20: log harus berisi `[vunative] block pc ... runs compiled`; bandingkan `VU1` di `[perf]` dengan v1.19 di fight yang sama.
 - [ ] Regenerasi/uji blok native: `tools/vu_native/` (butuh source PS2Recomp + microcode dari log).

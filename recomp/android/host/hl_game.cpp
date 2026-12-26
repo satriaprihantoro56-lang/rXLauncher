@@ -1752,8 +1752,6 @@ namespace
                 g_testTap = std::atoi(t);
             if (const char *t = std::getenv("HL_SP_CPU"))
                 g_testCpu = std::atoi(t);
-            if (const char *d = std::getenv("HL_GFX_DIV"))
-                g_divider = std::atoi(d);
             if (const char *w = std::getenv("HL_CAM_X"))
                 hl_game::g_cameraXScale = static_cast<float>(std::atof(w));
         }

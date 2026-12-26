@@ -9,16 +9,9 @@ PS2R="${PS2R:-$B/PS2Recomp}"
 FFMPEG="${FFMPEG:-$B/deps/ffmpeg}"
 ARMSX2="${ARMSX2:-$B/deps/ARMSX2}"
 NOMINUM="${HL_NOMINUM_DIR:-$B/deps/Nominum-Render}"
-V80="${HL_V80:-0}"
 MARCH="armv8.2-a"
 OUT="$B/android-nsun5port"
 LIB_NAME="libnsun5port.so"
-
-if [ "$V80" = "1" ]; then
-    MARCH="armv8-a"
-    OUT="$B/android-nsun5port-v80"
-    LIB_NAME="libnsun5port_v80.so"
-fi
 
 missing=0
 for check_path in \
