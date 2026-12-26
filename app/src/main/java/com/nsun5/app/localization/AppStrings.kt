@@ -12,6 +12,7 @@ data class AppStrings(
     // Screen headers
     val managerTitle: String,
     val settingsTitle: String,
+    val musicTitle: String,
 
     // Manager strings
     val modsInstalledZero: String,
@@ -26,13 +27,30 @@ data class AppStrings(
     val tabOnline: String,
     val tabAdvanced: String,
 
-    // Settings rows (in Advanced tab: Language & Theme)
+    // Settings rows (in Advanced tab: Language, Theme, Ambient Sound)
     val settingLanguage: String,
     val settingTheme: String,
+    val settingAmbient: String,
     val themeBlue: String,
     val themeOrange: String,
+    val valueOn: String,
+    val valueOff: String,
     val settingsEmptyMessage: String,
     val settingsEmptyHint: String,
+
+    // Music player strings
+    val musicSearchHint: String,
+    val musicSearchAction: String,
+    val musicResultsTab: String,
+    val musicQueueTab: String,
+    val musicLyricsTab: String,
+    val musicEmptyResults: String,
+    val musicEmptyQueue: String,
+    val musicNoLyrics: String,
+    val musicLoading: String,
+    val musicNowPlayingIdle: String,
+    val musicRepeatOne: String,
+    val musicStop: String,
 
     // Gamepad / bottom bar hints
     val hintNavigate: String,
@@ -64,6 +82,7 @@ private val IndonesianStrings = AppStrings(
 
     managerTitle = "MANAGER",
     settingsTitle = "PENGATURAN",
+    musicTitle = "MUSIK",
 
     modsInstalledZero = "0 MOD TERPASANG",
     managerEmptyTitle = "Belum ada mod terpasang",
@@ -78,10 +97,26 @@ private val IndonesianStrings = AppStrings(
 
     settingLanguage = "BAHASA",
     settingTheme = "TEMA & IKON",
+    settingAmbient = "SUARA AMBIENT",
     themeBlue = "Biru",
     themeOrange = "Oranye",
+    valueOn = "Aktif",
+    valueOff = "Mati",
     settingsEmptyMessage = "Belum ada pengaturan",
     settingsEmptyHint = "Pengaturan tambahan dikosongkan untuk tahap tampilan awal.",
+
+    musicSearchHint = "Cari lagu, artis, atau OST Naruto...",
+    musicSearchAction = "CARI",
+    musicResultsTab = "HASIL CARI",
+    musicQueueTab = "ANTREAN",
+    musicLyricsTab = "LIRIK",
+    musicEmptyResults = "Ketik judul lagu lalu tekan CARI",
+    musicEmptyQueue = "Antrean musik masih kosong",
+    musicNoLyrics = "Lirik tidak tersedia untuk lagu ini",
+    musicLoading = "Memuat...",
+    musicNowPlayingIdle = "Pilih lagu untuk mulai memutar",
+    musicRepeatOne = "Ulang 1",
+    musicStop = "STOP",
 
     hintNavigate = "NAVIGASI",
     hintChange = "UBAH",
@@ -96,8 +131,8 @@ private val IndonesianStrings = AppStrings(
     noticeLanguageChanged = "Bahasa diubah ke Indonesia",
     noticeThemeChangedBlue = "Tema & ikon aplikasi diubah ke Biru",
     noticeThemeChangedOrange = "Tema & ikon aplikasi diubah ke Oranye (PS2)",
-    noticeAmbientOn = "Audio ambient aktif",
-    noticeAmbientOff = "Audio ambient dimatikan",
+    noticeAmbientOn = "Suara ambient aktif",
+    noticeAmbientOff = "Suara ambient dimatikan",
     noticeLinkUnavailable = "Tidak dapat membuka tautan di perangkat ini.",
 )
 
@@ -111,6 +146,7 @@ private val EnglishStrings = AppStrings(
 
     managerTitle = "MANAGER",
     settingsTitle = "SETTINGS",
+    musicTitle = "MUSIC",
 
     modsInstalledZero = "0 MODS INSTALLED",
     managerEmptyTitle = "No mods installed",
@@ -125,10 +161,26 @@ private val EnglishStrings = AppStrings(
 
     settingLanguage = "LANGUAGE",
     settingTheme = "THEME & ICON",
+    settingAmbient = "AMBIENT SOUND",
     themeBlue = "Blue",
     themeOrange = "Orange",
+    valueOn = "On",
+    valueOff = "Off",
     settingsEmptyMessage = "No settings yet",
     settingsEmptyHint = "Additional settings are left empty for the initial UI stage.",
+
+    musicSearchHint = "Search songs, artists, or Naruto OST...",
+    musicSearchAction = "SEARCH",
+    musicResultsTab = "RESULTS",
+    musicQueueTab = "QUEUE",
+    musicLyricsTab = "LYRICS",
+    musicEmptyResults = "Type a song title and tap SEARCH",
+    musicEmptyQueue = "Music queue is empty",
+    musicNoLyrics = "Lyrics are unavailable for this track",
+    musicLoading = "Loading...",
+    musicNowPlayingIdle = "Select a track to start playing",
+    musicRepeatOne = "Repeat 1",
+    musicStop = "STOP",
 
     hintNavigate = "NAVIGATE",
     hintChange = "CHANGE",

@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import com.nsun5.app.data.PreferencesStore
 import com.nsun5.app.localization.AppLanguage
 import com.nsun5.app.localization.strings
+import com.nsun5.app.music.MusicService
 import com.nsun5.app.ui.components.LauncherBackgroundView
 import com.nsun5.app.ui.components.NoticeBannerView
 import com.nsun5.app.ui.components.SocialGlyph
@@ -24,6 +25,7 @@ import com.nsun5.app.ui.screens.AdvancedRow
 import com.nsun5.app.ui.screens.HomeMenuItem
 import com.nsun5.app.ui.screens.HomeScreenView
 import com.nsun5.app.ui.screens.ManagerScreenView
+import com.nsun5.app.ui.screens.MusicScreenView
 import com.nsun5.app.ui.screens.SettingsScreenView
 import com.nsun5.app.ui.screens.SettingsTab
 import com.nsun5.app.ui.theme.AppTheme
@@ -34,6 +36,7 @@ enum class LauncherDestination {
     HOME,
     MANAGER,
     SETTINGS,
+    MUSIC,
 }
 
 class MainActivity : Activity() {
@@ -42,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var homeView: HomeScreenView
     private lateinit var managerView: ManagerScreenView
     private lateinit var settingsView: SettingsScreenView
+    private lateinit var musicView: MusicScreenView
     private lateinit var noticeBanner: NoticeBannerView
 
     private var ambientPlayer: MediaPlayer? = null
@@ -90,21 +94,29 @@ class MainActivity : Activity() {
             context = this,
             onSelectTab = { tab ->
                 activeSettingsTab = tab
-                settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                bindSettings()
             },
             onSelectAdvancedRow = { row ->
                 focusedAdvancedRow = row
-                settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                bindSettings()
             },
             onLanguageChange = { switchLanguage(it) },
             onThemeChange = { switchTheme(it) },
+            onAmbientToggle = { toggleAmbientSound() },
             onBack = { navigateTo(LauncherDestination.HOME) },
             onPlaceholderAction = { noticeBanner.show(currentLanguage.strings().noticeUiOnlyFeature) },
+        )
+
+        musicView = MusicScreenView(
+            context = this,
+            onBack = { navigateTo(LauncherDestination.HOME) },
+            onMusicStateChanged = { syncAmbientWithMusic() },
         )
 
         root.addView(homeView, fullMatch())
         root.addView(managerView, fullMatch())
         root.addView(settingsView, fullMatch())
+        root.addView(musicView, fullMatch())
 
         noticeBanner = NoticeBannerView(this)
         root.addView(
@@ -121,7 +133,6 @@ class MainActivity : Activity() {
         setContentView(root)
         hideSystemBars()
 
-        homeView.setAmbientMuted(ambientMuted)
         bindAll(animate = false)
         navigateTo(LauncherDestination.HOME, animate = false)
         initAmbientPlayer()
@@ -129,12 +140,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (!ambientMuted) {
-            startAmbientPlayback()
-        }
+        backgroundView.startMotion()
+        syncAmbientWithMusic()
     }
 
     override fun onPause() {
+        backgroundView.stopMotion()
         pauseAmbientPlayback()
         super.onPause()
     }
@@ -196,7 +207,8 @@ class MainActivity : Activity() {
                 }
             }
 
-            LauncherDestination.MANAGER -> {
+            LauncherDestination.MANAGER,
+            LauncherDestination.MUSIC -> {
                 when (keyCode) {
                     KeyEvent.KEYCODE_BUTTON_B,
                     KeyEvent.KEYCODE_ESCAPE -> {
@@ -215,18 +227,18 @@ class MainActivity : Activity() {
                 when (keyCode) {
                     KeyEvent.KEYCODE_BUTTON_L1 -> {
                         activeSettingsTab = tabs[(idx - 1 + tabs.size) % tabs.size]
-                        settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                        bindSettings()
                         true
                     }
                     KeyEvent.KEYCODE_BUTTON_R1 -> {
                         activeSettingsTab = tabs[(idx + 1) % tabs.size]
-                        settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                        bindSettings()
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         if (activeSettingsTab == SettingsTab.ADVANCED) {
                             focusedAdvancedRow = advRows[(advIdx - 1 + advRows.size) % advRows.size]
-                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                            bindSettings()
                             true
                         } else {
                             false
@@ -235,7 +247,7 @@ class MainActivity : Activity() {
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         if (activeSettingsTab == SettingsTab.ADVANCED) {
                             focusedAdvancedRow = advRows[(advIdx + 1) % advRows.size]
-                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                            bindSettings()
                             true
                         } else {
                             false
@@ -246,10 +258,11 @@ class MainActivity : Activity() {
                             when (focusedAdvancedRow) {
                                 AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.previous())
                                 AdvancedRow.THEME -> switchTheme(currentTheme.previous())
+                                AdvancedRow.AMBIENT -> toggleAmbientSound()
                             }
                         } else {
                             activeSettingsTab = tabs[(idx - 1 + tabs.size) % tabs.size]
-                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                            bindSettings()
                         }
                         true
                     }
@@ -258,10 +271,11 @@ class MainActivity : Activity() {
                             when (focusedAdvancedRow) {
                                 AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.next())
                                 AdvancedRow.THEME -> switchTheme(currentTheme.next())
+                                AdvancedRow.AMBIENT -> toggleAmbientSound()
                             }
                         } else {
                             activeSettingsTab = tabs[(idx + 1) % tabs.size]
-                            settingsView.bind(currentLanguage.strings(), currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+                            bindSettings()
                         }
                         true
                     }
@@ -272,6 +286,7 @@ class MainActivity : Activity() {
                             when (focusedAdvancedRow) {
                                 AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.next())
                                 AdvancedRow.THEME -> switchTheme(currentTheme.next())
+                                AdvancedRow.AMBIENT -> toggleAmbientSound()
                             }
                             true
                         } else {
@@ -291,7 +306,7 @@ class MainActivity : Activity() {
 
     private fun handleSocialClick(glyph: SocialGlyph) {
         when (glyph) {
-            SocialGlyph.MUSIC -> toggleAmbientSound()
+            SocialGlyph.MUSIC -> navigateTo(LauncherDestination.MUSIC)
             SocialGlyph.YOUTUBE -> openExternalUrl(YOUTUBE_URL)
             SocialGlyph.TELEGRAM -> openExternalUrl(TELEGRAM_URL)
             SocialGlyph.GITHUB -> openExternalUrl(GITHUB_URL)
@@ -315,11 +330,22 @@ class MainActivity : Activity() {
                 isLooping = true
                 setVolume(AMBIENT_VOLUME, AMBIENT_VOLUME)
             }
-            if (!ambientMuted) {
-                startAmbientPlayback()
-            }
+            syncAmbientWithMusic()
         } catch (_: Exception) {
             ambientPlayer = null
+        }
+    }
+
+    private fun syncAmbientWithMusic() {
+        val musicActive = MusicService.isPlaying || MusicService.isLoading
+        if (ambientMuted || musicActive) {
+            pauseAmbientPlayback()
+        } else {
+            if (ambientPlayer == null) {
+                initAmbientPlayer()
+            } else {
+                startAmbientPlayback()
+            }
         }
     }
 
@@ -359,18 +385,12 @@ class MainActivity : Activity() {
     private fun toggleAmbientSound() {
         ambientMuted = !ambientMuted
         preferencesStore.saveAmbientMuted(ambientMuted)
-        homeView.setAmbientMuted(ambientMuted)
-        if (ambientMuted) {
-            pauseAmbientPlayback()
-            noticeBanner.show(currentLanguage.strings().noticeAmbientOff)
-        } else {
-            if (ambientPlayer == null) {
-                initAmbientPlayer()
-            } else {
-                startAmbientPlayback()
-            }
-            noticeBanner.show(currentLanguage.strings().noticeAmbientOn)
-        }
+        bindSettings()
+        syncAmbientWithMusic()
+        noticeBanner.show(
+            if (ambientMuted) currentLanguage.strings().noticeAmbientOff
+            else currentLanguage.strings().noticeAmbientOn,
+        )
     }
 
     private fun activateHomeItem(item: HomeMenuItem) {
@@ -395,7 +415,9 @@ class MainActivity : Activity() {
             currentTheme = theme
             preferencesStore.saveTheme(theme)
             Colors.applyTheme(theme)
+            backgroundView.refreshTheme()
             homeView.refreshTheme()
+            musicView.refreshTheme()
             noticeBanner.refreshTheme()
             bindAll(animate = false)
             applyLauncherIcon(theme)
@@ -434,11 +456,23 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun bindSettings() {
+        settingsView.bind(
+            strings = currentLanguage.strings(),
+            language = currentLanguage,
+            theme = currentTheme,
+            ambientEnabled = !ambientMuted,
+            activeTab = activeSettingsTab,
+            focusedAdvancedRow = focusedAdvancedRow,
+        )
+    }
+
     private fun bindAll(animate: Boolean) {
         val strings = currentLanguage.strings()
         homeView.bind(strings, focusedHomeItem, animate = animate)
         managerView.bind(strings)
-        settingsView.bind(strings, currentLanguage, currentTheme, activeSettingsTab, focusedAdvancedRow)
+        bindSettings()
+        musicView.bind(strings)
     }
 
     private fun navigateTo(target: LauncherDestination, animate: Boolean = true) {
@@ -448,6 +482,13 @@ class MainActivity : Activity() {
         setScreenVisibility(homeView, target == LauncherDestination.HOME, animate)
         setScreenVisibility(managerView, target == LauncherDestination.MANAGER, animate)
         setScreenVisibility(settingsView, target == LauncherDestination.SETTINGS, animate)
+        setScreenVisibility(musicView, target == LauncherDestination.MUSIC, animate)
+
+        if (target == LauncherDestination.MUSIC) {
+            musicView.onScreenShown()
+        } else {
+            musicView.onScreenHidden()
+        }
     }
 
     private fun setScreenVisibility(view: View, visible: Boolean, animate: Boolean) {

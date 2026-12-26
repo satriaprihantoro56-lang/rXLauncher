@@ -35,7 +35,6 @@ class HomeScreenView(
     private val descriptionText: TextView
     private val navHint: ControllerHintView
     private val selectHint: ControllerHintView
-    private var musicIconView: SocialIconView? = null
     private var currentFocused: HomeMenuItem = HomeMenuItem.PLAY
     private var currentStrings: AppStrings? = null
 
@@ -65,9 +64,6 @@ class HomeScreenView(
         }
         SocialGlyph.entries.forEachIndexed { index, glyph ->
             val icon = SocialIconView(context, glyph) { onSocialClick(glyph) }
-            if (glyph == SocialGlyph.MUSIC) {
-                musicIconView = icon
-            }
             socialsRow.addView(
                 icon,
                 LinearLayout.LayoutParams(context.dp(34), context.dp(34)).apply {
@@ -84,7 +80,7 @@ class HomeScreenView(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP),
         )
 
-        // Left vertical menu list positioned directly below the game logo
+        // Left vertical menu list balanced toward the center vertically
         val menuList = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -117,9 +113,9 @@ class HomeScreenView(
         }
         addView(
             menuList,
-            LayoutParams(context.dp(520), LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+            LayoutParams(context.dp(520), LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START).apply {
                 marginStart = context.dp(26)
-                topMargin = context.dp(124)
+                topMargin = context.dp(26)
             },
         )
 
@@ -180,13 +176,8 @@ class HomeScreenView(
         }
     }
 
-    fun setAmbientMuted(muted: Boolean) {
-        musicIconView?.setMuted(muted)
-    }
-
     fun refreshTheme() {
         menuRows.values.forEach { (row, _) -> row.refreshTheme() }
-        musicIconView?.invalidate()
     }
 
     fun bind(strings: AppStrings, focusedItem: HomeMenuItem, animate: Boolean = true) {

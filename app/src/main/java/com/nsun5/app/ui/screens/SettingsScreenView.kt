@@ -36,6 +36,7 @@ enum class SettingsTab {
 enum class AdvancedRow {
     LANGUAGE,
     THEME,
+    AMBIENT,
 }
 
 class SettingsScreenView(
@@ -44,6 +45,7 @@ class SettingsScreenView(
     private val onSelectAdvancedRow: (AdvancedRow) -> Unit,
     private val onLanguageChange: (AppLanguage) -> Unit,
     private val onThemeChange: (AppTheme) -> Unit,
+    private val onAmbientToggle: () -> Unit,
     private val onBack: () -> Unit,
     private val onPlaceholderAction: () -> Unit,
 ) : LinearLayout(context) {
@@ -53,17 +55,9 @@ class SettingsScreenView(
     private val advancedContent: LinearLayout
     private val emptyContent: LinearLayout
 
-    private val languageRow: FocusHighlightView
-    private val languageLabelView: TextView
-    private val languageValueView: TextView
-    private val languageLeftArrow: ChevronView
-    private val languageRightArrow: ChevronView
-
-    private val themeRow: FocusHighlightView
-    private val themeLabelView: TextView
-    private val themeValueView: TextView
-    private val themeLeftArrow: ChevronView
-    private val themeRightArrow: ChevronView
+    private val languageRow: BuiltSelectorRow
+    private val themeRow: BuiltSelectorRow
+    private val ambientRow: BuiltSelectorRow
 
     private val advancedEmptyHintView: TextView
     private val otherEmptyTitleView: TextView
@@ -75,6 +69,7 @@ class SettingsScreenView(
     private var currentTab: SettingsTab = SettingsTab.DISPLAY
     private var currentLanguage: AppLanguage = AppLanguage.INDONESIAN
     private var currentTheme: AppTheme = AppTheme.BLUE
+    private var currentAmbientEnabled: Boolean = true
     private var currentFocusedRow: AdvancedRow = AdvancedRow.LANGUAGE
 
     init {
@@ -178,14 +173,13 @@ class SettingsScreenView(
             }
         }
 
-        // ADVANCED tab content: Language & Theme/Icon selector
+        // ADVANCED tab content: Language, Theme & Icon, and Ambient Sound
         advancedContent = LinearLayout(context).apply {
             orientation = VERTICAL
             visibility = View.GONE
         }
 
-        // Row 1: Language
-        val langBuilt = buildSelectorRow(
+        languageRow = buildSelectorRow(
             onRowClick = {
                 if (currentFocusedRow == AdvancedRow.LANGUAGE) {
                     onLanguageChange(currentLanguage.next())
@@ -202,20 +196,10 @@ class SettingsScreenView(
                 onLanguageChange(currentLanguage.next())
             },
         )
-        languageRow = langBuilt.row
-        languageLabelView = langBuilt.label
-        languageValueView = langBuilt.value
-        languageLeftArrow = langBuilt.leftArrow
-        languageRightArrow = langBuilt.rightArrow
-        advancedContent.addView(languageRow, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
+        advancedContent.addView(languageRow.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
+        advancedContent.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
 
-        val divider1 = View(context).apply {
-            setBackgroundColor(Colors.RowDivider)
-        }
-        advancedContent.addView(divider1, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
-
-        // Row 2: Theme & App Icon
-        val themeBuilt = buildSelectorRow(
+        themeRow = buildSelectorRow(
             onRowClick = {
                 if (currentFocusedRow == AdvancedRow.THEME) {
                     onThemeChange(currentTheme.next())
@@ -232,17 +216,28 @@ class SettingsScreenView(
                 onThemeChange(currentTheme.next())
             },
         )
-        themeRow = themeBuilt.row
-        themeLabelView = themeBuilt.label
-        themeValueView = themeBuilt.value
-        themeLeftArrow = themeBuilt.leftArrow
-        themeRightArrow = themeBuilt.rightArrow
-        advancedContent.addView(themeRow, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
+        advancedContent.addView(themeRow.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
+        advancedContent.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
 
-        val divider2 = View(context).apply {
-            setBackgroundColor(Colors.RowDivider)
-        }
-        advancedContent.addView(divider2, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
+        ambientRow = buildSelectorRow(
+            onRowClick = {
+                if (currentFocusedRow == AdvancedRow.AMBIENT) {
+                    onAmbientToggle()
+                } else {
+                    onSelectAdvancedRow(AdvancedRow.AMBIENT)
+                }
+            },
+            onPrevClick = {
+                onSelectAdvancedRow(AdvancedRow.AMBIENT)
+                onAmbientToggle()
+            },
+            onNextClick = {
+                onSelectAdvancedRow(AdvancedRow.AMBIENT)
+                onAmbientToggle()
+            },
+        )
+        advancedContent.addView(ambientRow.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
+        advancedContent.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
 
         val advancedEmptyBox = FrameLayout(context)
         advancedEmptyHintView = TextView(context).apply {
@@ -295,6 +290,7 @@ class SettingsScreenView(
                 when (currentFocusedRow) {
                     AdvancedRow.LANGUAGE -> onLanguageChange(currentLanguage.next())
                     AdvancedRow.THEME -> onThemeChange(currentTheme.next())
+                    AdvancedRow.AMBIENT -> onAmbientToggle()
                 }
             }
         }
@@ -302,6 +298,10 @@ class SettingsScreenView(
         footer.addView(backHint, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = context.dp(14) })
         footer.addView(selectHint, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = context.dp(14) })
         addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun buildDivider(): View = View(context).apply {
+        setBackgroundColor(Colors.RowDivider)
     }
 
     private data class BuiltSelectorRow(
@@ -337,17 +337,19 @@ class SettingsScreenView(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val leftArrowGlyph = ChevronView(context, isRight = false, color = Colors.AccentValueCyan)
+        val leftArrowGlyph = ChevronView(context, isRight = false, color = Colors.TextPrimary)
         val leftArrow = FrameLayout(context).apply {
             isClickable = true
             isFocusable = true
             setOnClickListener { onPrevClick() }
             addView(leftArrowGlyph, FrameLayout.LayoutParams(context.dp(10), context.dp(10), Gravity.CENTER))
         }
+        // Fixed width column keeps all < > arrows vertically aligned across every row
         val valueView = TextView(context).apply {
-            styleText(sizeSp = 14f, color = Colors.AccentValueCyan, bold = true, letterSpacingEm = 0.02f)
+            gravity = Gravity.CENTER
+            styleText(sizeSp = 14f, color = Colors.TextPrimary, bold = true, letterSpacingEm = 0.02f)
         }
-        val rightArrowGlyph = ChevronView(context, isRight = true, color = Colors.AccentValueCyan)
+        val rightArrowGlyph = ChevronView(context, isRight = true, color = Colors.TextPrimary)
         val rightArrow = FrameLayout(context).apply {
             isClickable = true
             isFocusable = true
@@ -355,10 +357,7 @@ class SettingsScreenView(
             addView(rightArrowGlyph, FrameLayout.LayoutParams(context.dp(10), context.dp(10), Gravity.CENTER))
         }
         valueSelector.addView(leftArrow, LayoutParams(context.dp(26), context.dp(26)))
-        valueSelector.addView(valueView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-            marginStart = context.dp(12)
-            marginEnd = context.dp(12)
-        })
+        valueSelector.addView(valueView, LayoutParams(context.dp(116), LayoutParams.WRAP_CONTENT))
         valueSelector.addView(rightArrow, LayoutParams(context.dp(26), context.dp(26)))
 
         rowInner.addView(
@@ -369,15 +368,29 @@ class SettingsScreenView(
         return BuiltSelectorRow(row, labelView, valueView, leftArrowGlyph, rightArrowGlyph)
     }
 
+    private fun bindSelectorRow(built: BuiltSelectorRow, label: String, value: String, focused: Boolean) {
+        val valueColor = if (focused) Colors.AccentValueCyan else Colors.TextPrimary
+        val arrowColor = if (focused) Colors.AccentValueCyan else Colors.TextPrimary
+        built.label.text = label
+        built.value.text = value
+        built.value.setTextColor(valueColor)
+        built.leftArrow.setColor(arrowColor)
+        built.rightArrow.setColor(arrowColor)
+        built.row.setFocusedHighlight(focused, animate = true)
+        built.row.refreshTheme()
+    }
+
     fun bind(
         strings: AppStrings,
         language: AppLanguage,
         theme: AppTheme,
+        ambientEnabled: Boolean,
         activeTab: SettingsTab,
         focusedAdvancedRow: AdvancedRow,
     ) {
         currentLanguage = language
         currentTheme = theme
+        currentAmbientEnabled = ambientEnabled
         currentTab = activeTab
         currentFocusedRow = focusedAdvancedRow
 
@@ -407,28 +420,27 @@ class SettingsScreenView(
             advancedContent.visibility = View.VISIBLE
             emptyContent.visibility = View.GONE
 
-            val langFocused = focusedAdvancedRow == AdvancedRow.LANGUAGE
-            val themeFocused = focusedAdvancedRow == AdvancedRow.THEME
-
-            languageLabelView.text = strings.settingLanguage
-            languageValueView.text = language.displayName
-            languageValueView.setTextColor(Colors.AccentValueCyan)
-            languageLeftArrow.setColor(Colors.AccentValueCyan)
-            languageRightArrow.setColor(Colors.AccentValueCyan)
-            languageRow.setFocusedHighlight(langFocused, animate = true)
-            languageRow.refreshTheme()
-
-            themeLabelView.text = strings.settingTheme
-            themeValueView.text = when (theme) {
-                AppTheme.BLUE -> strings.themeBlue
-                AppTheme.ORANGE -> strings.themeOrange
-            }
-            themeValueView.setTextColor(Colors.AccentValueCyan)
-            themeLeftArrow.setColor(Colors.AccentValueCyan)
-            themeRightArrow.setColor(Colors.AccentValueCyan)
-            themeRow.setFocusedHighlight(themeFocused, animate = true)
-            themeRow.refreshTheme()
-
+            bindSelectorRow(
+                languageRow,
+                strings.settingLanguage,
+                language.displayName,
+                focusedAdvancedRow == AdvancedRow.LANGUAGE,
+            )
+            bindSelectorRow(
+                themeRow,
+                strings.settingTheme,
+                when (theme) {
+                    AppTheme.BLUE -> strings.themeBlue
+                    AppTheme.ORANGE -> strings.themeOrange
+                },
+                focusedAdvancedRow == AdvancedRow.THEME,
+            )
+            bindSelectorRow(
+                ambientRow,
+                strings.settingAmbient,
+                if (ambientEnabled) strings.valueOn else strings.valueOff,
+                focusedAdvancedRow == AdvancedRow.AMBIENT,
+            )
             advancedEmptyHintView.text = strings.settingsEmptyHint
         } else {
             advancedContent.visibility = View.GONE
