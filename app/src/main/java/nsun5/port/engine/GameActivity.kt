@@ -132,6 +132,13 @@ class GameActivity : Activity() {
                 ui.edit().putBoolean("full_v1", true).apply()
                 es.set(EngineSettings.ASPECT, 2333)
             }
+            // start from the screen's own resolution (100%) once
+            if (!ui.getBoolean("res_native", false)) {
+                ui.edit().putBoolean("res_native", true).apply()
+                es.set(EngineSettings.RES_PCT, 100)
+                es.set(EngineSettings.SCALE4, 4)
+                es.set(EngineSettings.SCALE, 1)
+            }
             if ((totalRamGb in 1..4 || isMali) && es.get(EngineSettings.SCALE4, -1) == -1) {
                 es.set(EngineSettings.SCALE4, 2)
                 es.set(EngineSettings.SCALE, 1)

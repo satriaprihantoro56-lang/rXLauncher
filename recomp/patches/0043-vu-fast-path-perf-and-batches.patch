@@ -657,7 +657,7 @@ index c8a779d..e8f806b 100644
 +        VuCensus(bool vu1, const uint8_t *code, uint32_t size, PS2Memory *memory, uint32_t pc, const uint64_t &cycleRef)
 +            : cycle(cycleRef), start(cycleRef)
 +        {
-+            if (!vuCensusDir() || !memory)
++            if (!vu1 || !vuCensusDir() || !memory)
 +                return;
 +            static uint64_t s_gen[2] = {~0ull, ~0ull}, s_hash[2] = {};
 +            const uint64_t gen = vu1 ? memory->getVU1CodeGeneration() : memory->getVU0CodeGeneration();

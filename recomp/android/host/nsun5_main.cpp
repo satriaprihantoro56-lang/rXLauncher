@@ -590,6 +590,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
     setenv("HL_PERF", "1", 0);
+    // the VU1 programs this game runs (binaries and a table in the log): the input for native versions of them
+    static const std::string vuCensus = root + "/vucensus";
+    mkdir(vuCensus.c_str(), 0775);
+    setenv("HL_VUCENSUS", vuCensus.c_str(), 0);
     hlProfStart();
 #if defined(HL_WATCH_BUILD)
     hl_watch::setup();

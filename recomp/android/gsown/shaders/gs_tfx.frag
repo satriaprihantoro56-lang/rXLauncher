@@ -14,6 +14,16 @@ layout(push_constant) uniform GsPush {
     uint fba;
 } pc;
 
+// Diisi per pipeline (getOrCreatePipeline). Driver membuang cabang yang tidak dipakai, dan
+// pipeline tanpa alpha test tidak punya 'discard', sehingga Mali bisa membuang piksel tertutup lebih awal.
+layout(constant_id = 0) const bool kTme = false;
+layout(constant_id = 1) const bool kTcc = false;
+layout(constant_id = 2) const bool kFge = false;
+layout(constant_id = 3) const bool kFst = false;
+layout(constant_id = 4) const bool kAlphaTest = false; // true hanya jika alphaOp bukan ALWAYS
+layout(constant_id = 5) const uint kTfx = 0u;
+layout(constant_id = 6) const uint kAlphaOp = 1u;
+
 layout(location = 0) in vec4 inColor;
 layout(location = 1) in vec3 inSTQ;
 layout(location = 2) in float inFog;
@@ -34,38 +44,33 @@ bool alphaTestPass(float a, uint op, float ref) {
 
 void main() {
     vec4 col = inColor; // skala 0..255, dengan alpha 128 = 1.0
-    bool tme = (pc.flags & 1u) != 0u;
-    bool tcc = (pc.flags & 2u) != 0u;
-    bool fge = (pc.flags & 4u) != 0u;
-    bool fst = (pc.flags & 8u) != 0u;
-    bool atEn = (pc.flags & 16u) != 0u;
 
-    if (tme) {
-        vec2 uv = fst ? inSTQ.xy : (inSTQ.xy / (abs(inSTQ.z) > 1e-8 ? inSTQ.z : 1.0));
+    if (kTme) {
+        vec2 uv = kFst ? inSTQ.xy : (inSTQ.xy / (abs(inSTQ.z) > 1e-8 ? inSTQ.z : 1.0));
         // Tekstur disimpan dengan alpha GS yang sudah dinormalisasi 0..1 oleh upload; kalikan 255 untuk persamaan GS.
         vec4 texel = texture(uTex, uv) * 255.0;
-        if (pc.tfx == 0u) { // MODULATE
+        if (kTfx == 0u) { // MODULATE
             col.rgb = (texel.rgb * col.rgb) / 128.0;
-            if (tcc) col.a = (texel.a * col.a) / 128.0;
-        } else if (pc.tfx == 1u) { // DECAL
+            if (kTcc) col.a = (texel.a * col.a) / 128.0;
+        } else if (kTfx == 1u) { // DECAL
             col.rgb = texel.rgb;
-            if (tcc) col.a = texel.a;
-        } else if (pc.tfx == 2u) { // HIGHLIGHT
+            if (kTcc) col.a = texel.a;
+        } else if (kTfx == 2u) { // HIGHLIGHT
             col.rgb = (texel.rgb * col.rgb) / 128.0 + vec3(col.a);
-            if (tcc) col.a = texel.a + col.a;
+            if (kTcc) col.a = texel.a + col.a;
         } else { // HIGHLIGHT2
             col.rgb = (texel.rgb * col.rgb) / 128.0 + vec3(col.a);
-            if (tcc) col.a = texel.a;
+            if (kTcc) col.a = texel.a;
         }
     }
 
-    if (fge) {
+    if (kFge) {
         float f = clamp(inFog, 0.0, 1.0);
         col.rgb = col.rgb * f + pc.fogColor * (1.0 - f);
     }
 
     float aGs = clamp(floor(col.a + 0.5), 0.0, 255.0);
-    if (atEn && !alphaTestPass(aGs, pc.alphaOp, pc.alphaRef)) {
+    if (kAlphaTest && !alphaTestPass(aGs, kAlphaOp, pc.alphaRef)) {
         discard;
     }
 

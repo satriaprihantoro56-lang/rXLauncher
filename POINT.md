@@ -1,6 +1,6 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.13). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.16). **Baca file ini dulu sebelum mengubah apa pun.**
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -21,6 +21,7 @@ Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
 6. Save 100% harus berfungsi (tombol seperti di Hidden Leaf).
 7. Balas dalam bahasa Indonesia santai. Sertakan perintah push.
 8. Bilang terus terang kalau belum di-compile atau belum dites.
+9. **100% = resolusi asli HP (2436x1080).** Targetnya lancar di resolusi itu; jangan diturunkan atau diubah artinya.
 
 ## Perintah push (Termux)
 ```bash
@@ -66,18 +67,31 @@ Versi engine: `version.properties` (`ENGINE_VERSION`). `VERSION_NAME` masih 1.0,
 | v1.11 | `HL_PERF=1` default (catatan waktu per frame) | Belum dikonfirmasi |
 | v1.12 | ThinLTO untuk kode game, runtime, SPU2, renderer (`ps2_vu_fast.cpp` sengaja tanpa LTO) | Belum dikonfirmasi |
 | v1.13 | Menambah POINT.md (kode sama dengan v1.12) | |
+| v1.14 | Mengubah arti 100% jadi 448 baris (**ditolak pemilik, jangan dipakai**); latar putih penuh tidak dipersempit; rekam program VU1 (`HL_VUCENSUS`) | |
+| v1.15 | 100% kembali = resolusi asli HP; perbaikan v1.14 lainnya tetap | Belum dikonfirmasi |
+| v1.16 | Fragment shader jadi varian per pipeline (specialization constant); `discard` hanya ada di pipeline yang butuh alpha test | Belum di-compile, belum dites |
 
 "Belum dikonfirmasi" = belum ada hasil build Actions atau tes HP yang dilaporkan.
 
 ## Yang diketahui soal performa
-- Keluhan (build sebelum v1.9): loading 15 FPS, menu game 10 FPS.
-- Log 26 Des 16:00: renderer backend sendiri, driver custom PanVK `fristonerr v3.7.0`.
-  PanVK menulis "not a conformant Vulkan implementation" dan `KBASE_IOCTL_MEM_EXEC_INIT failed`.
-- Di log itu `fence 0.0 ms`: GPU tidak kelihatan membuat game menunggu. Dugaan berat di CPU, **belum terbukti**.
-- Run terakhir di log itu hanya sampai loading, jadi belum ada data fight.
-- Perbandingan dengan **Driver Bawaan HP** (tab Sistem) belum dilaporkan.
+- Log 26 Des 16:40 (build dengan `[perf]`, PanVK, sebagian besar di 25% = 608x270):
+  menu banyak di 60+, fight kebanyakan 38-61 FPS, terendah sekitar 29.
+- Saat fight: VU1 sekitar 6-16 ms dan GS (`replay`) 6-14 ms per frame; EE 4-12 ms.
+  Menurunkan resolusi tidak mengurangi waktu CPU ini.
+- `waitGS`/`waitVU` tinggi di bagian berat; penyebab persisnya belum diketahui.
+- Jalur cepat VU sudah ada (`ps2_vu_fast.cpp`, menerjemahkan microcode saat jalan), belum kode NEON per program.
+- Backend aktif sudah menggambar dengan rasterizer GPU, jadi "ganti ke renderer hardware" bukan prioritas.
+- Belum ada perbandingan PanVK vs Driver Bawaan HP. Belum ada data fight di resolusi tinggi.
+- `saves/` berisi 7 file, tapi belum dikonfirmasi save 100% terbaca di game.
 
 ## Langkah berikutnya
+### Sekarang: tes v1.16 di 100%
+- [ ] Actions hijau (shader di-compile `glslc` di sana).
+- [ ] Log berisi `frag shader: varian per pipeline (v1.16)`; gambar sama seperti v1.15 (cek rambut, daun, HUD, efek).
+- [ ] Fight yang sama di v1.15 dan v1.16, 100%, bandingkan `[perf]`. Besar kenaikannya belum diketahui.
+- [ ] Lihat baris `swapchain ready: ... xform=X (cur=Y)`. Kalau beda, layar diputar oleh sistem tiap frame;
+      kandidat berikutnya adalah pre-rotation (putar di vertex shader, viewport, dan scissor).
+
 ### 0. Pastikan v1.13 jalan
 - [ ] Actions hijau. Kalau merah, kirim log Actions (curigai LTO di `recomp/android/CMakeLists.txt` dan `gsown/CMakeLists.txt`).
 - [ ] Tes: ultrawide benar, HUD tidak ketarik, Pasang Save 100% lalu restart lalu load.
@@ -92,11 +106,11 @@ Pilih tahap 3 atau 4 dulu berdasarkan angka, bukan tebakan.
 - [ ] Simpan `pgo/nsun5.profdata`, build dengan `-fprofile-use`.
 
 ### 3. VU1 native khusus NSUN5 (cara Rumble: `tools/vu1gen.py`)
-- [ ] Rekam microcode dan input VIF dari HP (`HL_VIF_DUMP`, lihat `nsun5_main.cpp`).
+- [ ] Ambil microcode dari log (bagian `vucensus/`, gzip + base64) dan tabel `[vucensus]` (dipasang di v1.14).
 - [ ] Buat generator/kode NEON untuk program NSUN5. Kode VU Rumble tidak bisa dipakai langsung.
 - [ ] Aktif hanya kalau hash microcode cocok; bandingkan output dengan interpreter.
 
-### 4. Renderer hardware (cara Rumble: `gs_hw_backend.inl`)
+### 4. Renderer hardware Rumble (opsional, prioritas rendah)
 - [ ] Sekarang jalur RR memaksa `PS2_GS_HW=0` dan menyalin frame lewat CPU (`hlgs_export.cpp`, `makeRr`).
       Menyalakannya saja tidak cukup dan bisa lebih lambat.
 - [ ] Sambungkan presentasi tanpa salin CPU (`AHardwareBuffer`), lalu aspect, ultrawide, HUD.

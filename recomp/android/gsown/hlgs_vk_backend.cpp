@@ -3217,6 +3217,7 @@ namespace hlgs
             };
             if (!mkMod(vspv, vertMod) || !mkMod(fspv, fragMod))
                 return false;
+            HLGS_VK_LOGI("frag shader: varian per pipeline (v1.16)");
 
             VkDescriptorSetLayoutBinding b{};
             b.binding = 0;
@@ -3261,6 +3262,26 @@ namespace hlgs
             stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             stages[1].module = fragMod;
             stages[1].pName = "main";
+
+            // Urutan = constant_id di shaders/gs_tfx.frag. Semua nilai berasal dari PipelineKey,
+            // jadi jumlah pipeline tidak bertambah.
+            const uint32_t specData[7] = {
+                key.tme ? 1u : 0u,
+                key.tcc ? 1u : 0u,
+                key.fge ? 1u : 0u,
+                key.fst ? 1u : 0u,
+                (key.alphaTestEnable && key.alphaOp != hl::gfx::AlphaCompare::Always) ? 1u : 0u,
+                static_cast<uint32_t>(key.tfx),
+                static_cast<uint32_t>(key.alphaOp)};
+            VkSpecializationMapEntry specMap[7]{};
+            for (uint32_t i = 0; i < 7u; ++i)
+                specMap[i] = {i, static_cast<uint32_t>(i * sizeof(uint32_t)), sizeof(uint32_t)};
+            VkSpecializationInfo spec{};
+            spec.mapEntryCount = 7u;
+            spec.pMapEntries = specMap;
+            spec.dataSize = sizeof(specData);
+            spec.pData = specData;
+            stages[1].pSpecializationInfo = &spec;
 
             VkVertexInputBindingDescription bind{};
             bind.binding = 0;
@@ -3707,7 +3728,7 @@ namespace hlgs
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            const bool isFullBg = !isSolidWhiteBg && (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
+            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
             const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
             const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
                                      (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
