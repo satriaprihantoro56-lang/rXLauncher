@@ -6,6 +6,7 @@ import android.net.Uri
 import nsun5.port.data.EngineSettings
 import nsun5.port.data.GamePaths
 import nsun5.port.data.GpuDrivers
+import nsun5.port.data.SettingDefs
 import nsun5.port.launcher.ui.screens.SettingsTab
 import nsun5.port.touch.TouchConfig
 import nsun5.port.touch.TouchMode
@@ -32,14 +33,14 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         return values[Math.floorMod(at + by, values.size)]
     }
 
-    private fun choice(label: String, key: String, default: Int, values: List<Int>, names: List<String>) = SettingRow(
-        label,
-        value = { names.getOrElse(values.indexOf(engine().get(key, default))) { engine().get(key, default).toString() } },
-        step = { by -> engine().let { it.set(key, next(values, it.get(key, default), by)) } },
+    private fun choice(def: SettingDefs.Choice) = SettingRow(
+        def.label.uppercase(),
+        value = { def.names.getOrElse(def.values.indexOf(engine().get(def.key, def.default))) { engine().get(def.key, def.default).toString() }.uppercase() },
+        step = { by -> engine().let { it.set(def.key, next(def.values, it.get(def.key, def.default), by)) } },
     )
 
     private fun toggle(label: String, key: String, default: Int) =
-        choice(label, key, default, listOf(0, 1), listOf("MATI", "NYALA"))
+        choice(SettingDefs.Choice(label, key, default, listOf(0, 1), listOf("Mati", "Nyala")))
 
     private fun shadowRow() = SettingRow(
         "BAYANGAN",
@@ -62,21 +63,7 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
     /** "Kembalikan ke bawaan": the game's settings and the touch buttons. */
     fun reset() {
         val e = engine()
-        e.set(EngineSettings.ASPECT, 2333)
-        e.set(EngineSettings.METER, 0)
-        e.set(EngineSettings.FPS_MODE, 60)
-        e.set(EngineSettings.FRAMEGEN, 0)
-        e.set(EngineSettings.VSYNC, 1)
-        e.set(EngineSettings.RES_PCT, 100)
-        e.set(EngineSettings.FILTER, 0)
-        e.set(EngineSettings.FX_OFF, 0)
-        e.set(EngineSettings.ACCURATE, 0)
-        e.set(EngineSettings.VU_NATIVE, 1)
-        e.set(EngineSettings.TEXT_ID, 1)
-        e.set(EngineSettings.SKIP_INTRO, 1)
-        e.set("test_whitefix", 0)
-        e.set("test_fps", 0)
-        e.set("test_rpc", 0)
+        SettingDefs.DEFAULTS.forEach { (k, v) -> e.set(k, v) }
         touch.save(TouchConfig())
     }
 
@@ -84,19 +71,9 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         SettingRow(label, { value(touch.load()) }, { by -> touch.save(change(touch.load(), by)) })
 
     fun rows(tab: SettingsTab): List<SettingRow> = when (tab) {
-        SettingsTab.DISPLAY -> listOf(
-            choice("RASIO LAYAR", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "PENUH")),
-            choice("TAMPILKAN FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("MATI", "NYALA", "DETAIL")),
-            choice("BAHASA GAME", EngineSettings.TEXT_ID, 1, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
-        )
-        SettingsTab.GRAPHICS -> listOf(
-            choice(
-                "RESOLUSI RENDER", EngineSettings.RES_PCT, 100,
-                listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%"),
-            ),
-            choice("BATAS FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "MAKS")),
+        SettingsTab.DISPLAY -> SettingDefs.DISPLAY.map(::choice)
+        SettingsTab.GRAPHICS -> SettingDefs.GRAPHICS.map(::choice) + listOf(
             toggle("VSYNC", EngineSettings.VSYNC, 1),
-            choice("FILTER TEKSTUR", EngineSettings.FILTER, 0, listOf(0, 1), listOf("ASLI", "TAJAM")),
             shadowRow(),
             accuracyRow(),
         )
@@ -105,18 +82,14 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
             touchRow("KONTROL SENTUH", { if (it.mode == TouchMode.OFF) "MATI" else "NYALA" }) { c, _ ->
                 c.copy(mode = if (c.mode == TouchMode.OFF) TouchMode.AUTO else TouchMode.OFF)
             },
-            touchRow("SENTUH MENU GAME", { if (it.menuTouch) "NYALA" else "MATI" }) { c, _ -> c.copy(menuTouch = !c.menuTouch) },
             touchRow("OPASITAS TOMBOL", { "${it.opacity}%" }) { c, by -> c.copy(opacity = (c.opacity + by * 5).coerceIn(0, 100)) },
-            touchRow("UKURAN TOMBOL", { "${Math.round(it.scale * 100f)}%" }) { c, by ->
-                c.copy(scale = (Math.round(c.scale * 100f) + by * 5).coerceIn(60, 150) / 100f)
+            touchRow("UKURAN TOMBOL", { "${Math.round(it.scale / TouchConfig.DEFAULT_SCALE * 100f)}%" }) { c, by ->
+                c.copy(scale = (Math.round(c.scale / TouchConfig.DEFAULT_SCALE * 100f) + by * 5).coerceIn(60, 150) / 100f * TouchConfig.DEFAULT_SCALE)
             },
             touchRow("GETAR TOMBOL", { if (it.haptics) "NYALA" else "MATI" }) { c, _ -> c.copy(haptics = !c.haptics) },
         )
         SettingsTab.ADVANCED -> listOf(
-            toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
-            toggle("TES 1: FIX LAYAR PUTIH", "test_whitefix", 0),
-            toggle("TES 2: REKAM FPS", "test_fps", 0),
-            toggle("TES 3: REKAM SUARA", "test_rpc", 0),
+            choice(SettingDefs.SKIP_INTRO),
         )
     }
 

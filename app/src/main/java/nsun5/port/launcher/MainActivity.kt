@@ -492,12 +492,6 @@ class MainActivity : Activity() {
             SettingRow(strings.settingAmbient, { if (!ambientMuted) strings.valueOn else strings.valueOff }, { toggleAmbientSound() }),
         )
         val data = listOf(
-            SettingRow("CADANGKAN SAVE", { "PILIH" }, {
-                background(null) {
-                    val zip = SaveManager(applicationContext, GamePaths(applicationContext)).backup()
-                    runOnUiThread { noticeBanner.show(if (zip == null) "Belum ada save" else "Cadangan: ${zip.name}") }
-                }
-            }, action = true),
             SettingRow("PASANG SAVE 100%", { "PILIH" }, {
                 AlertDialog.Builder(this)
                     .setTitle("Pasang save 100%?")
@@ -511,7 +505,7 @@ class MainActivity : Activity() {
                     .show()
             }, action = true),
             SettingRow("EXPORT LOG KE DOWNLOAD", { "PILIH" }, {
-                background("Log tersimpan di Download/nsun5log") {
+                background("Log tersimpan di Download/nsun5.log") {
                     val export = LogExport(applicationContext, GamePaths(applicationContext))
                     export.saveToDownloads()
                     export.saveProfiles()

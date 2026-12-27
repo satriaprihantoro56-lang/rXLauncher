@@ -1,5 +1,6 @@
 package nsun5.port.engine
 
+import nsun5.port.touch.TouchConfig
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
@@ -35,6 +36,7 @@ import nsun5.port.LiquidSwitch
 import nsun5.port.Rxl
 import nsun5.port.Sfx
 import nsun5.port.data.EngineSettings
+import nsun5.port.data.SettingDefs
 import nsun5.port.data.GamePaths
 import nsun5.port.data.GpuDrivers
 import nsun5.port.data.IsoImage
@@ -80,7 +82,7 @@ class GameMenuHost(
     private var activeTab = 0
     private var promptedThisOpen = false
 
-    private val tabs = listOf("Grafis", "Kontrol", "Online", "Mod", "Sistem")
+    private val tabs = listOf("Tampilan", "Grafis", "Driver", "Kontrol", "Online", "Mod", "Sistem")
 
     init {
         isClickable = true
@@ -469,10 +471,12 @@ class GameMenuHost(
         subtitle.text = "${state.rendererInUse} · $drvName · Engine ${BuildInfo.ENGINE_VERSION}"
 
         when (activeTab) {
-            0 -> buildGraphicsTab()
-            1 -> buildControlsTab()
-            2 -> buildOnlineTab()
-            3 -> buildModsTab()
+            0 -> buildDisplayTab()
+            1 -> buildGraphicsTab()
+            2 -> buildDriverTab()
+            3 -> buildControlsTab()
+            4 -> buildOnlineTab()
+            5 -> buildModsTab()
             else -> buildSystemTab()
         }
 
@@ -489,7 +493,7 @@ class GameMenuHost(
     }
 
     // Same names and choices as the launcher (launcher/EngineRows.kt).
-    private fun buildGraphicsTab() {
+    private fun buildDisplayTab() {
         fun segments(g: LinearLayout, title: String, key: String, default: Int, values: List<Int>, names: List<String>, restart: Boolean = false) {
             addRow(
                 g, null, title, null,
@@ -503,21 +507,29 @@ class GameMenuHost(
 
         sectionLabel("TAMPILAN")
         val g = glassGroup()
-        segments(g, "Rasio Layar", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "Penuh"))
-        segments(g, "Tampilkan FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("Mati", "Nyala", "Detail"))
+        SettingDefs.DISPLAY.forEach { d ->
+            segments(g, d.label, d.key, d.default, d.values, d.names)
+        }
 
-        addRow(
-            g, null, "Bahasa Game", null,
-            trailing = listOf(makeSegments(listOf("Inggris", "Indonesia"), state.get(EngineSettings.TEXT_ID, 1).coerceIn(0, 1)) {
-                setEng(EngineSettings.TEXT_ID, it)
-            }),
-        )
+    }
+
+    private fun buildGraphicsTab() {
+        fun segments(g: LinearLayout, title: String, key: String, default: Int, values: List<Int>, names: List<String>, restart: Boolean = false) {
+            addRow(
+                g, null, title, null,
+                trailing = listOf(
+                    makeSegments(names, values.indexOf(state.get(key, default))) {
+                        setEng(key, values[it], if (restart) title else null)
+                    }
+                ),
+            )
+        }
 
         sectionLabel("GRAFIS")
         val q = glassGroup()
-        segments(q, "Resolusi Render", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%"))
-        segments(q, "Batas FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "Maks"))
-        segments(q, "Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam"))
+        SettingDefs.GRAPHICS.forEach { d ->
+            segments(q, d.label, d.key, d.default, d.values, d.names)
+        }
         addRow(
             q, null, "VSync", null,
             trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->
@@ -544,12 +556,11 @@ class GameMenuHost(
         sectionLabel("TOMBOL SENTUH")
         val g = glassGroup()
         addRow(
-            g, null, "Sentuh Menu Game", "Geser: pindah. Ketuk: pilih. Ketuk 2 jari: kembali",
-            trailing = listOf(makeSwitch(tc.menuTouch) { on ->
-                val next = state.touch.copy(menuTouch = on)
+            g, null, "Getar Tombol", null,
+            trailing = listOf(makeSwitch(tc.haptics) { on ->
+                val next = state.touch.copy(haptics = on)
                 state.touch = next
                 actions.touch(next)
-                rerender()
             }),
         )
         addRow(
@@ -568,8 +579,8 @@ class GameMenuHost(
             state.touch = next
             actions.touch(next)
         }
-        addSlider(g, "Ukuran Tombol", 60, 150, (tc.scale * 100f).roundToInt().coerceIn(60, 150), 1, { "$it%" }) { v ->
-            val next = state.touch.copy(scale = v / 100f)
+        addSlider(g, "Ukuran Tombol", 60, 150, (tc.scale / TouchConfig.DEFAULT_SCALE * 100f).roundToInt().coerceIn(60, 150), 1, { "$it%" }) { v ->
+            val next = state.touch.copy(scale = v / 100f * TouchConfig.DEFAULT_SCALE)
             state.touch = next
             actions.touch(next)
         }
@@ -703,7 +714,7 @@ class GameMenuHost(
             }
                 .onSuccess { (name, profiles) ->
                     val extra = if (profiles > 0) " + $profiles profil PGO" else ""
-                    toast("Tersimpan di Download/nsun5log: $name$extra")
+                    toast("Tersimpan di Download/$name$extra")
                 }
                 .onFailure { toast("Gagal menyimpan log: ${it.message}") }
         }
@@ -731,6 +742,10 @@ class GameMenuHost(
             }
         }
 
+        buildAppSection()
+    }
+
+    private fun buildDriverTab() {
         sectionLabel("DRIVER GPU (MALI & ADRENO)")
         val dg = glassGroup()
         val selected = drivers.selected()
@@ -785,10 +800,13 @@ class GameMenuHost(
             }
         }
 
+    }
+
+    private fun buildAppSection() {
         sectionLabel("SISTEM")
         val sg = glassGroup()
         addRow(sg, "playfill", "Musik", "Buka pemutar musik") { actions.openMusic() }
-        addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5log") { exportLog() }
+        addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5.log (timpa yang lama)") { exportLog() }
         addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
         addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {
             actions.restart()

@@ -703,6 +703,9 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
                 val my = e.h / 2 + 6 * dp
                 e.cx = (t.originX + x - t.downX).coerceIn(insetL + mx, max(insetL + mx, width - insetR - mx))
                 e.cy = (t.originY + y - t.downY).coerceIn(insetT + my, max(insetT + my, height - insetB - my))
+                // snap to the grid drawn in the editor (measured from the middle, so both sides match)
+                e.cx = width / 2f + ((e.cx - width / 2f) / gridStep).roundToInt() * gridStep
+                e.cy = height / 2f + ((e.cy - height / 2f) / gridStep).roundToInt() * gridStep
                 t.moved = true
                 invalidate()
             }
@@ -713,6 +716,23 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             }
         }
         return true
+    }
+
+    private val gridStep get() = 24f * dp
+
+    private fun drawGrid(c: Canvas) {
+        stroke.strokeWidth = 1f
+        for (axis in 0..1) {
+            val size = if (axis == 0) width else height
+            val mid = size / 2f
+            val n = (mid / gridStep).toInt()
+            for (i in -n..n) {
+                val v = mid + i * gridStep
+                stroke.color = if (i == 0) ORANGE else Color.argb(60, 255, 255, 255)
+                if (axis == 0) c.drawLine(v, 0f, v, height.toFloat(), stroke)
+                else c.drawLine(0f, v, width.toFloat(), v, stroke)
+            }
+        }
     }
 
     private fun tool(i: Int) {
@@ -745,7 +765,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             5 -> {
                 val prefix = "${scene.name}."
                 config = when {
-                    e == null -> config.copy(places = config.places.filterKeys { !it.startsWith(prefix) }, scale = TouchConfig.DEFAULT_SCALE, opacity = 75,
+                    e == null -> config.copy(places = config.places.filterKeys { !it.startsWith(prefix) }, scale = TouchConfig.DEFAULT_SCALE, opacity = 50,
                         macros = if (scene == PadScene.MENU) config.macros else config.macros.map { it.copy(place = null) })
                     e.ctl != null -> config.copy(places = config.places - e.key)
                     else -> config.copy(macros = config.macros.map { if ("M:" + it.id == e.key) it.copy(place = null) else it })
@@ -788,6 +808,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     override fun onDraw(canvas: Canvas) {
         if (!editing && (suppressed || hiddenForPad || config.mode == TouchMode.OFF)) return
         val alpha = config.opacity / 100f
+        if (editing) drawGrid(canvas)
         for (e in els) {
             if (!shown(e)) continue
             val k = if (!e.visible) 0.3f else alpha * (e.opacity / 100f)
@@ -1358,20 +1379,22 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             context.getString(R.string.touch_reset),
             context.getString(R.string.touch_done),
         )
-        val baseH = 24f * dp
-        val gap = 3f * dp
-        text.textSize = 11f * dp
-        val widths0 = labels.mapIndexed { i, l -> if (i < 4) baseH else text.measureText(l) + 14f * dp }
+        val baseH = 48f * dp
+        val gap = 8f * dp
+        text.textSize = 16f * dp
+        val widths0 = labels.mapIndexed { i, l -> if (i < 4) baseH * 1.2f else text.measureText(l) + 28f * dp }
         val left = insetL + 8f * dp
         val avail = (width - insetR - 8f * dp - left).coerceAtLeast(1f)
         val fit = min(1f, avail / (widths0.sum() + gap * (labels.size - 1)))
         val h = baseH * fit
         val widths = widths0.map { it * fit }
-        val y = insetT + 2f * dp
-        rect.set(left - 4f * dp, y - 2f * dp, left + widths.sum() + gap * fit * (labels.size - 1) + 4f * dp, y + h + 16f * dp)
+        val total = widths.sum() + gap * fit * (labels.size - 1)
+        val start = (width - total) / 2f
+        val y = (height - h) / 2f
+        rect.set(start - 8f * dp, y - 8f * dp, start + total + 8f * dp, y + h + 28f * dp)
         fill.color = Color.argb(236, 14, 16, 22)
         c.drawRect(rect, fill)
-        var x = left
+        var x = start
         labels.forEachIndexed { i, label ->
             toolRects[i].set(x, y, x + widths[i], y + h)
             fill.color = when {
@@ -1381,7 +1404,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             }
             c.drawRoundRect(toolRects[i], 4f * dp, 4f * dp, fill)
             text.color = if (i == 4 && selected != null) Color.rgb(20, 18, 16) else Color.WHITE
-            text.textSize = (if (i < 4) 14f else 11f) * dp * fit
+            text.textSize = (if (i < 4) 22f else 16f) * dp * fit
             val fm = text.fontMetrics
             c.drawText(label, toolRects[i].centerX(), toolRects[i].centerY() - (fm.ascent + fm.descent) / 2, text)
             x += widths[i] + gap * fit
@@ -1391,8 +1414,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         else context.getString(R.string.touch_edit_one, nameOf(sel).take(18), sel.opacity)
         text.textAlign = Paint.Align.LEFT
         text.color = Color.rgb(224, 226, 236)
-        text.textSize = 9f * dp * fit
-        c.drawText(status, left, y + h + 11.5f * dp, text)
+        text.textSize = 13f * dp * fit
+        c.drawText(status, start, y + h + 20f * dp, text)
         text.textAlign = Paint.Align.CENTER
     }
 

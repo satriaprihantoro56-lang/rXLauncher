@@ -2400,8 +2400,7 @@ namespace hlgs
                     std::chrono::steady_clock::now() - from).count());
             };
 
-            // Zero-copy direct path when extra pictures are off or during low-end hold-off recovery
-            // (avoids swapping prev/cur buffers and deep-copying every draw command each vsync).
+            // v1.71: Zero-copy direct path when extra pictures are off or during low-end hold-off recovery.
             if (frameGen() <= 1 || holdOff > 2)
             {
                 extraNow = false;
@@ -2468,7 +2467,6 @@ namespace hlgs
                 pictureIntervalUs = 0;
                 if (fresh && !overLimit())
                 {
-                    // Skip motion.apply math for alpha=1.0f (native game frame).
                     const int64_t took = timed([&] {
                         pendingVerts = curVerts;
                         pendingDraws = curDraws;
@@ -3960,38 +3958,9 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
-        // v1.65: A/B switch. Default on (behaviour up to v1.62): a full-screen white quad at z=0 also writes depth.
-        // HL_WHITEZ=0 in hl_env.txt turns it off, to test the stuck white screen in Ultimate Jutsu.
-        static const bool s_whiteZ = [] {
-            const char *v = std::getenv("HL_WHITEZ");
-            const bool on = v == nullptr || std::atoi(v) != 0;
-            std::fprintf(stderr, "[hlgs::vk] HL_WHITEZ=%d\n", on ? 1 : 0);
-            return on;
-        }();
-        if (s_whiteZ && p.frame.fbp == 0u && !p.key.tme && !d.key.depthWrite &&
-            d.key.depthOp == hl::gfx::CompareOp::Always &&
-            d.key.maskR && d.key.maskG && d.key.maskB &&
-            m_verts.size() == 6u &&
-            m_verts[0].r >= 254.0f && m_verts[0].g >= 254.0f &&
-            m_verts[0].b >= 254.0f && m_verts[0].a >= 254.0f &&
-            m_verts[0].z <= 1.0f &&
-            p.scissor.x0 <= 2 && p.scissor.y0 <= 2 && p.scissor.x1 >= 509 && p.scissor.y1 >= 445)
-        {
-            float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
-            float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
-            bool wAllOpaqueZ0 = true;
-            for (const auto &vv : m_verts)
-            {
-                if (vv.x < wMinX) wMinX = vv.x;
-                if (vv.x > wMaxX) wMaxX = vv.x;
-                if (vv.y < wMinY) wMinY = vv.y;
-                if (vv.y > wMaxY) wMaxY = vv.y;
-                if (vv.r < 254.0f || vv.g < 254.0f || vv.b < 254.0f || vv.a < 254.0f || vv.z > 1.0f)
-                    wAllOpaqueZ0 = false;
-            }
-            if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
-                d.key.depthWrite = true;
-        }
+        // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
+        // During Ultimate Jutsu flashes the game sets depthWrite=false (zmsk=1); forcing depthWrite=true
+        // wipes the Z-buffer at z=0 and leaves the center 4:3 screen stuck solid white.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
         if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())

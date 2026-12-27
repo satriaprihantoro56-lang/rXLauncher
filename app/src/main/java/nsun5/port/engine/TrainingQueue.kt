@@ -138,7 +138,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
             text = "Modo Treino"
-            typeface = font(R.font.shojumaru_regular, Typeface.DEFAULT_BOLD)
+            typeface = font(R.font.kanit_bold, Typeface.DEFAULT_BOLD)
             textSize = 32f
             setTextColor(0xFFFFE6A0.toInt())
             setShadowLayer(4f, 3f, 3f, 0xFF000000.toInt())

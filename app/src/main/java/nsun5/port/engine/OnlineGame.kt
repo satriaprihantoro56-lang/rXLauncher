@@ -69,7 +69,7 @@ class OnlineGame private constructor(
             text = r.getString(R.string.online_game_end_title)
             setTextColor(Color.WHITE)
             textSize = 22f
-            typeface = font(R.font.shojumaru_regular, Typeface.DEFAULT_BOLD)
+            typeface = font(R.font.kanit_bold, Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(ORANGE_DEEP, ORANGE, ORANGE_DEEP)).apply { cornerRadius = dp(10f) }
             setPadding(dp(22f).toInt(), dp(6f).toInt(), dp(22f).toInt(), dp(8f).toInt())
@@ -173,7 +173,7 @@ class OnlineGame private constructor(
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
             text = "Naruto Online"
-            typeface = font(R.font.shojumaru_regular, Typeface.DEFAULT_BOLD)
+            typeface = font(R.font.kanit_bold, Typeface.DEFAULT_BOLD)
             textSize = 34f
             setTextColor(GOLD)
             setShadowLayer(4f, 3f, 3f, 0xFF000000.toInt())

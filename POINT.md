@@ -1,4 +1,4 @@
-# POINT.md: serah terima NSUN5 port Android (v1.66, 27 Des 2026)
+# POINT.md: serah terima NSUN5 port Android (v1.73, 27 Des 2026)
 Baca file ini saja. Riwayat lama ada di `docs/HISTORI.md` (buka kalau perlu).
 
 ## Aturan pemilik
@@ -54,6 +54,17 @@ Tes: Ultimate Jutsu dengan default, lalu `HL_WHITEZ=0`; bandingkan.
 **Berikutnya:** hasil tes itu; I5 (handler CRI); log `[fps]` untuk F3; batas 200 baris `[rpc]`.
 
 **v1.66 (belum di-compile / dites):** pemilik tidak mau isi `hl_env.txt` manual. Saklar di launcher tab Lanjutan: TES 1 (fix layar putih = `HL_WHITEZ=0`), TES 2 (`HL_FPSPROBE`), TES 3 (`HL_RPC_LOG`). Saklar uji baru selalu dibuat di launcher.
+
+**v1.67 (belum di-compile / dites):** tes `HL_WHITEZ=0` di HP malah memunculkan lapisan putih, jadi renderer + `hl_game.cpp` kembali persis v1.62 dan semua saklar TES dibuang. Layar putih Ultimate Jutsu **belum fix**; `HL_LOGIC50` dan jalur holdOff v1.64 ikut dibuang.
+UI: tab launcher = menu game (Tampilan, Grafis, Driver, Kontrol, Sistem), cadangkan save dibuang, sentuh layar game mati, ukuran 100% = skala 1.3 lama, opasitas bawaan 50%, editor HUD bergrid + snap, toolbar besar di tengah.
+FPS 25: game PAL; gambar tambahan mati kalau game melambat (log `[pace]` 0-2 interpolasi). Belum diubah.
+
+**v1.68:** font Inter pindah dari `assets/fonts` ke `res/font`; workflow `kotlin-check.yml` memberi tahu error Kotlin lebih cepat.
+
+**v1.69 (belum di-compile):** satu font saja (Kanit, `res/font`); Inter dan Shojumaru dibuang.
+
+**v1.70:** langkah 1 susunan ala HCTP/God Hand: `hl_game.cpp` dipecah ke `host/game/` dan `host/common/` (.inc, satu unit compile, isi identik byte per byte; perilaku tidak berubah, jangan push cuma untuk ini).
+**Berikutnya:** (2) satu daftar setting untuk launcher dan menu game, (3) `host/game/fps60/`. Referensi = susunan engine, bukan copas.
 
 ## Target pemilik
 Full native. Game tidak terkunci 25 fps: FPS mengikuti Batas FPS di pengaturan, waktu dan kecepatan tetap normal (delta time).
@@ -142,8 +153,23 @@ Tes HP: (a) D-pad baru di fight dan menu game; (b) layar loading pindah area, ka
 ## Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_66-full-source.zip &&
-git add -A && git commit -m "v1.66" &&
+unzip -qo /sdcard/Download/NSUN5-v1_70-full-source.zip &&
+git rm -rq --ignore-unmatch app/src/main/assets/fonts app/src/main/res/font/inter_display_*.otf app/src/main/res/font/shojumaru_regular.ttf &&
+git add -A && git commit -m "v1.70" &&
 git push origin full-native
 ```
 `unzip` tidak menghapus file lama; file yang dihapus perlu `git rm`.
+
+## Update v1.71 (27 Des 2026, belum di-compile Android / dites HP)
+- **Step 2 (Setting tunggal):** `app/src/main/java/nsun5/port/data/SettingDefs.kt` jadi satu-satunya sumber daftar setting untuk launcher (`EngineRows.kt`) dan menu dalam game (`GameMenuHost.kt`). Mode HP Kentang tetap tidak ada.
+- **Step 3 (`game/fps60/`):** tambah modul terisolasi `recomp/android/host/game/fps60/` (`fps60.h`, `fps60.inc`, `hooks.inc`) mengikuti pola God Hand `src/fps60/` tanpa mengubah `build.yml` (cache CI aman). Disambungkan ke `game/vsync.inc` di balik `HL_LOGIC50=1` / `HL_FPS60=1` (default mati).
+- **Merge fix v1.64 ke v1.70 (`hlgs_vk_backend.cpp`):**
+  - Hapus override `wAllOpaqueZ0 -> d.key.depthWrite = true` (fix layar putih stuck saat Ultimate Jutsu) dan pastikan quad flash putih layar penuh tidak menyusut jadi kotak 4:3.
+  - Jalur *zero-copy* langsung `flushAndPresent()` saat `holdOff > 2` + skip `motion.apply(1.0f)` saat `!extraNow`.
+- **I1 selesai (log HP `nsun5_20261227_140025`):** `CRI_ADXI` SID terkonfirmasi `0x90000200`, seluruh `fno` aktif `0x12346`, `0x80000701`, `0x90000200` sudah tercatat.
+
+## Update v1.72 (27 Des 2026, belum di-compile Android / dites HP)
+- **Tanpa `hl_env.txt`:** perekam `[fps]` di `game/input.inc` sekarang **jalan otomatis 1 window saja (250 sampel ~10 detik saat fight pertama)** lalu **langsung mati sendiri**. Pemilik cukup main 1 fight lalu Export Log, tidak perlu edit file env apa pun.
+
+## Update v1.73 (27 Des 2026, belum di-compile Android / dites HP)
+- **Export Log dirapikan (`LogExport.kt`):** selalu simpan ke **`sdcard/Download/nsun5.log`**. Log lama dihapus dulu lewat `MediaStore` sebelum ditulis ulang agar selalu menimpa dan tidak pernah dobel (`nsun5 (1).log`). Label di `GameMenuHost.kt` & `MainActivity.kt` diperbarui.

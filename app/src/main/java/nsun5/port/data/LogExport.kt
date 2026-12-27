@@ -166,16 +166,26 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
 
     fun saveToDownloads(): String {
         val bytes = build().toByteArray(Charsets.UTF_8)
-        val name = "nsun5_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+        val name = "nsun5.log"
+        val relPath = "${Environment.DIRECTORY_DOWNLOADS}/"
         val resolver = context.contentResolver
+        // Remove previous nsun5.log so MediaStore never creates duplicates like "nsun5 (1).log".
+        runCatching {
+            resolver.delete(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                arrayOf(name, relPath),
+            )
+        }
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-            put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/nsun5log")
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, relPath)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: throw IllegalStateException("folder Download tidak tersedia")
-        val os = resolver.openOutputStream(uri, "w")
+        val os = resolver.openOutputStream(uri, "wt")
+            ?: resolver.openOutputStream(uri, "w")
             ?: throw IllegalStateException("file log tidak bisa ditulis")
         os.use { it.write(bytes) }
         return name

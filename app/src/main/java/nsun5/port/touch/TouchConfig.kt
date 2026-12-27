@@ -163,7 +163,7 @@ data class TouchConfig(
     val mode: TouchMode = TouchMode.AUTO,
     val skin: PadSkin = PadSkin.PLAYSTATION,
     val style: PadStyle = PadStyle.INK,
-    val opacity: Int = 75,
+    val opacity: Int = 50,
     val scale: Float = DEFAULT_SCALE,
     val haptics: Boolean = true,
     val sticksFloat: Boolean = true,
@@ -172,7 +172,7 @@ data class TouchConfig(
     val autoMode: Boolean = true,
     val classicPlaces: Map<String, Placement> = emptyMap(),
     val macros: List<Macro> = emptyList(),
-    val menuTouch: Boolean = true,
+    val menuTouch: Boolean = false,
     val showNames: Boolean = false,
     val pro: ProTouch = ProTouch(),
 ) {
@@ -183,7 +183,7 @@ data class TouchConfig(
         put("mode", mode.name)
         put("skin", skin.name)
         put("style", style.name)
-        put("opacity", opacity)
+        put("opacity2", opacity)
         put("scale", scale.toDouble())
         put("haptics", haptics)
         put("sticksFloat", sticksFloat)
@@ -243,7 +243,7 @@ data class TouchConfig(
                 mode = runCatching { TouchMode.valueOf(o.optString("mode")) }.getOrDefault(TouchMode.AUTO),
                 skin = runCatching { PadSkin.valueOf(o.optString("skin")) }.getOrDefault(PadSkin.PLAYSTATION),
                 style = runCatching { PadStyle.valueOf(o.optString("style")) }.getOrDefault(PadStyle.INK),
-                opacity = o.optInt("opacity", 75).coerceIn(10, 100),
+                opacity = o.optInt("opacity2", 50).coerceIn(10, 100),
                 scale = o.optDouble("scale", DEFAULT_SCALE.toDouble()).toFloat().coerceIn(0.5f, 2f),
                 haptics = o.optBoolean("haptics", true),
                 sticksFloat = o.optBoolean("sticksFloat", true),
@@ -252,7 +252,7 @@ data class TouchConfig(
                 autoMode = o.optBoolean("autoMode", true),
                 classicPlaces = classic,
                 macros = macros,
-                menuTouch = o.optBoolean("menuTouch2", true), // new key: on by default, buttons stay
+                menuTouch = false, // touching the game picture does nothing; only the buttons work
                 showNames = o.optBoolean("showNames", false),
                 pro = o.optJSONObject("pro")?.let { ProTouch.fromJson(it) } ?: ProTouch(),
             )
