@@ -259,6 +259,7 @@
                              static_cast<double>(readf(f + kFighterChakra)), read16(f + kFighterAction), read32(f + kFighterMove));
         }
         g_fighterTick = g_tick;
+        hl_fps60::onFighterTick(g_rdram, f, g_tick);
         special(f);
         cpuHealthRoute(f);
         static const uint64_t s_p1At = std::getenv("HL_P1_HP") ? std::strtoull(std::getenv("HL_P1_HP"), nullptr, 10) : 0u;

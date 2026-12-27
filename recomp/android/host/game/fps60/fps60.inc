@@ -7,13 +7,62 @@ namespace hl_fps60
     {
 #include "game/fps60/hooks.inc"
         float g_scale = 1.0f;
+        int g_mode = -1;
+        PS2Runtime::RecompiledFunction g_divGetterOrig = nullptr;
+
+        int readConfigFps60()
+        {
+            static const char *paths[] = {
+                "/sdcard/Android/data/nsun5.port/files/nsun5_config.txt",
+                "nsun5_config.txt",
+            };
+            for (const char *path : paths)
+            {
+                FILE *f = std::fopen(path, "r");
+                if (!f)
+                    continue;
+                char line[128];
+                while (std::fgets(line, sizeof(line), f))
+                {
+                    if (std::strncmp(line, "dr_fps60=", 9) == 0)
+                    {
+                        const int v = std::atoi(line + 9);
+                        std::fclose(f);
+                        return (v == 1 || v == 2) ? v : 0;
+                    }
+                }
+                std::fclose(f);
+            }
+            return 0;
+        }
+
+        // God Hand-style C++ hook on SLES_556.05 divider getter (0x105EE0).
+        // Returns 1 frame-step per vsync when native 50/60 Hz logic is enabled in battle.
+        void dividerGetterHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        {
+            if (g_divGetterOrig != nullptr)
+                g_divGetterOrig(rdram, ctx, runtime);
+            if (enabled() && hl_game::overlay() == 1)
+                SET_GPR_U32(ctx, 2, 1u);
+        }
+    }
+
+    int mode()
+    {
+        if (g_mode >= 0)
+            return g_mode;
+        if (const char *e = std::getenv("HL_FPS60"))
+            g_mode = (std::atoi(e) != 0) ? 2 : 0;
+        else if (const char *e2 = std::getenv("HL_LOGIC50"))
+            g_mode = (std::atoi(e2) != 0) ? 1 : 0;
+        else
+            g_mode = readConfigFps60();
+        return g_mode;
     }
 
     bool enabled()
     {
-        static const bool s_on = (std::getenv("HL_LOGIC50") != nullptr && std::atoi(std::getenv("HL_LOGIC50")) != 0) ||
-                                 (std::getenv("HL_FPS60") != nullptr && std::atoi(std::getenv("HL_FPS60")) != 0);
-        return s_on;
+        return mode() != 0;
     }
 
     float stepScale()
@@ -21,14 +70,36 @@ namespace hl_fps60
         return g_scale;
     }
 
+    int64_t vblankUs()
+    {
+        return (mode() == 2) ? 16666 : 20000;
+    }
+
+    void installHooks(PS2Runtime *runtime)
+    {
+        if (runtime == nullptr)
+            return;
+        if (g_divGetterOrig == nullptr)
+        {
+            g_divGetterOrig = runtime->lookupFunction(0x105EE0u);
+            if (g_divGetterOrig != nullptr)
+            {
+                runtime->registerFunction(0x105EE0u, dividerGetterHook);
+                std::fprintf(stderr, "[fps60] hooked divider getter 0x105EE0 (mode=%d)
+", mode());
+            }
+        }
+    }
+
     void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider)
     {
         if (rdram == nullptr || gfxPtr == 0u || tick < divFrom)
             return;
-        if (enabled() && overlay == 1)
+        const int m = mode();
+        if (m != 0 && overlay == 1)
         {
             rdram[(gfxPtr + 1u) & 0x1FFFFFFu] = 1u;
-            g_scale = 0.5f; // 25 Hz baseline -> 50 Hz native step
+            g_scale = (m == 2) ? (25.0f / 60.0f) : 0.5f;
         }
         else if (envDivider > 0)
         {

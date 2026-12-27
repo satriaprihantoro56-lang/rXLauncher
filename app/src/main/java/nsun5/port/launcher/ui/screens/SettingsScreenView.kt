@@ -303,6 +303,9 @@ class SettingsScreenView(
         Motion.attachPressFeedback(leftArrow, 0.80f)
         val valueView = TextView(context).apply {
             gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = false
+            setOnClickListener { onNextClick() }
             styleText(sizeSp = 14f, color = Colors.TextPrimary, bold = true, letterSpacingEm = 0.02f)
         }
         val rightArrowGlyph = ChevronView(context, isRight = true, color = Colors.TextPrimary)
@@ -313,9 +316,9 @@ class SettingsScreenView(
             addView(rightArrowGlyph, FrameLayout.LayoutParams(context.dp(10), context.dp(10), Gravity.CENTER))
         }
         Motion.attachPressFeedback(rightArrow, 0.80f)
-        valueSelector.addView(leftArrow, LayoutParams(context.dp(26), context.dp(26)))
-        valueSelector.addView(valueView, LayoutParams(context.dp(116), LayoutParams.WRAP_CONTENT))
-        valueSelector.addView(rightArrow, LayoutParams(context.dp(26), context.dp(26)))
+        valueSelector.addView(leftArrow, LayoutParams(context.dp(36), context.dp(44)))
+        valueSelector.addView(valueView, LayoutParams(context.dp(120), context.dp(44)))
+        valueSelector.addView(rightArrow, LayoutParams(context.dp(36), context.dp(44)))
 
         rowInner.addView(
             valueSelector,
@@ -328,7 +331,7 @@ class SettingsScreenView(
     private fun bindSelectorRow(built: BuiltSelectorRow, label: String, value: String, focused: Boolean, animate: Boolean) {
         val valueColor = if (focused) Colors.AccentValueCyan else Colors.TextPrimary
         built.label.text = label
-        built.value.text = value
+        built.value.text = value.uppercase()
         built.value.setTextColor(valueColor)
         built.leftArrow.setColor(valueColor)
         built.rightArrow.setColor(valueColor)
@@ -344,8 +347,14 @@ class SettingsScreenView(
         val item = rows.getOrNull(index) ?: return
         focus = index
         item.step(by)
-        if (!item.action) Motion.popValue(built[index].value)
-        post { renderRows() }
+        // Update highlight and value immediately on first tap so touch feels instant.
+        paint(animate = true)
+        if (!item.action) {
+            built.getOrNull(index)?.value?.let { Motion.popValue(it) }
+        }
+        if (item.action || currentTab == SettingsTab.DRIVER) {
+            post { renderRows() }
+        }
     }
 
     /** Builds the rows of the current tab again. */

@@ -206,20 +206,18 @@ class GameActivity : Activity() {
         runCatching {
             val esNow = EngineSettings(paths.settings)
             val fpsMode = esNow.get(EngineSettings.FPS_MODE, 60).let {
-                if (it == 0 || it == 30 || it == 60 || it == 90 || it == 120 || it == 240) it else 60
+                if (it == 30 || it == 60 || it == 90 || it == 120 || it == 144) it else if (it == 0 || it > 144) 144 else 60
             }
             val display = windowManager.defaultDisplay
             val now = display.mode
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
-            val best = when {
-                fpsMode == 0 || fpsMode >= 240 -> sameRes.maxByOrNull { it.refreshRate }
-                else -> {
-                    val target = fpsMode.toFloat()
-                    sameRes.filter { it.refreshRate + 0.5f >= target }.minByOrNull { it.refreshRate }
-                        ?: sameRes.maxByOrNull { it.refreshRate }
-                }
-            } ?: return
+            val target = fpsMode.toFloat().coerceAtMost(144f)
+            val best = sameRes.filter { Math.round(it.refreshRate).toFloat() >= target }
+                .minByOrNull { Math.abs(Math.round(it.refreshRate) - target) }
+                ?: sameRes.filter { it.refreshRate <= 144.5f }.maxByOrNull { it.refreshRate }
+                ?: sameRes.maxByOrNull { it.refreshRate }
+                ?: return
             window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
             android.util.Log.i("nsun5", "render-v1.0 display: fps_mode=$fpsMode -> mode ${best.modeId} at ${best.refreshRate} Hz")
         }

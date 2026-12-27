@@ -64,15 +64,19 @@
             }
         }
     }
+#include "game/iop_native/iop_audio.inc"
     PS2Runtime::RecompiledFunction g_callRpcOriginal = nullptr, g_bindRpcOriginal = nullptr;
     void sifCallRpc(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         modCodeTable();
+        if (hl_iop_audio::onCallRpc(rdram, ctx, g_tick))
+            return;
         g_callRpcOriginal(rdram, ctx, runtime);
     }
     void sifBindRpc(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         modCodeTable();
+        hl_iop_audio::noteBind(GPR_U32(ctx, 4), GPR_U32(ctx, 5));
         g_bindRpcOriginal(rdram, ctx, runtime);
     }
 

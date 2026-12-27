@@ -63,7 +63,7 @@ internal object Fx {
                 val ch = cur?.physicalHeight ?: 0
                 for (m in d.supportedModes) {
                     val sameRes = cw == 0 || (m.physicalWidth == cw && m.physicalHeight == ch)
-                    if (sameRes && m.refreshRate > bestHz) {
+                    if (sameRes && m.refreshRate <= 144.5f && m.refreshRate > bestHz) {
                         bestHz = m.refreshRate
                         best = m
                     }
@@ -80,7 +80,7 @@ internal object Fx {
                     lp.preferredDisplayModeId = best.modeId
                     lp.preferredRefreshRate = best.refreshRate
 
-                    try { lp.javaClass.getField("preferredMinDisplayRefreshRate").setFloat(lp, best.refreshRate) } catch (_: Throwable) {}
+                    // Skip hiddenapi-blocked preferredMinDisplayRefreshRate reflection.
                 }
             }
             w.attributes = lp

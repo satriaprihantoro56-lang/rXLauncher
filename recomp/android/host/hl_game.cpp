@@ -138,9 +138,9 @@ namespace
 #include "game/adventure.inc" // overlay Master Mode
 #include "game/online_text.inc" // label Online dan bahasa
 #include "game/mode_select.inc" // menu pilih mode
+#include "game/fps60/fps60.inc" // modul 50/60 FPS native + delta time (F3)
 #include "game/input.inc" // pad dan input fighter
 #include "common/scene_dump.inc" // rekam adegan untuk debug
-#include "game/fps60/fps60.inc" // modul 50/60 FPS native + delta time (F3)
 #include "game/vsync.inc" // kerja tiap vsync
     void onVsyncChained(PS2Runtime *runtime, uint64_t tick)
     {

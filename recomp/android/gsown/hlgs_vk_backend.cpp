@@ -46,7 +46,7 @@
 namespace hlgs
 {
     // Settings the in-game menu changes while the game runs (Nsun5Gsx_SetFrameGen / SetAccurate).
-    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 1; }()};
+    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 2; }()};
     std::atomic<bool> g_liveAccurate{std::getenv("HL_GS_AFAIL") != nullptr};
 
     VkPushConstants VkBackend::makePushConstants(const DrawParams &p, int32_t targetW, int32_t targetH)
@@ -2316,9 +2316,9 @@ namespace hlgs
         // (the game keeps its 50 Hz logic, so speed stays true). HL_FRAMEGEN=1 turns that off.
         int frameGen() const
         {
-            static const char *env = std::getenv("HL_FRAMEGEN");
-            static const bool off = env != nullptr && std::atoi(env) == 1;
-            return off || targetFps.load(std::memory_order_relaxed) == 30 ? 1 : 4;
+            if (targetFps.load(std::memory_order_relaxed) == 30)
+                return 1;
+            return std::clamp(g_liveFrameGen.load(std::memory_order_relaxed), 1, 4);
         }
 
         // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
@@ -2330,7 +2330,7 @@ namespace hlgs
                 using SetRate = int32_t (*)(ANativeWindow *, float, int8_t);
                 static const SetRate setRate = reinterpret_cast<SetRate>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
                 if (setRate)
-                    setRate(surfaceWindow, fps > 0 ? static_cast<float>(fps) : 240.0f, 0);
+                    setRate(surfaceWindow, fps > 0 ? static_cast<float>(std::min(fps, 144)) : 144.0f, 0);
                 hintedFps = fps;
                 refreshAt = {};
             }
@@ -2358,11 +2358,12 @@ namespace hlgs
             lastVsyncAt = wall;
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
-            // Extra pictures that slow the game are worse than none: drop them for 10 s (500 vsyncs).
+            // If extra pictures noticeably slow the game, pause them briefly (75 vsyncs ~1.5 s)
+            // instead of 10 s; tolerates normal Android vsync jitter on Helio G99 / mid-range chips.
             if (holdOff > 0)
                 --holdOff;
-            else if (extraNow && stepAvgUs * 100 > vsyncUs * 104)
-                holdOff = 500;
+            else if (extraNow && stepAvgUs * 100 > vsyncUs * 130)
+                holdOff = 75;
 
             const int fps = targetFps.load(std::memory_order_relaxed);
             followDisplay(fps, wall);
@@ -2434,7 +2435,7 @@ namespace hlgs
                 pictureClock.newGamePicture(stepUs);
                 // Extra pictures only while the game is at full speed, or they slow it down further.
                 // On at 102%, off above 104% (then held off, see above), so it does not flicker on and off.
-                fullSpeed = holdOff == 0 && stepAvgUs * 100 <= vsyncUs * (fullSpeed ? 104 : 102);
+                fullSpeed = holdOff == 0 && stepAvgUs * 100 <= vsyncUs * (fullSpeed ? 130 : 120);
                 const int want = static_cast<int>((pictureClock.frameLength + targetUs / 20) / targetUs);
                 pictures = std::clamp(std::min(frameGen(), want), 1, 4);
                 extraNow = pictures > 1 && fullSpeed;
@@ -3898,7 +3899,7 @@ namespace hlgs
             int n = 0;
             for (; cells != 0; cells &= cells - 1)
                 ++n;
-            return n >= 45;
+            return n >= 36;
         }
     }
 
@@ -3958,6 +3959,31 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
+        // v1.75: Prevent untextured opaque white flash/fade quads (Ultimate Jutsu W[1181],
+        // START BATTLE top/bottom white bands, loading cuts) from blanking the screen solid white
+        // while offscreen render-target feedback (rt=300 bad=300) is unavailable.
+        if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && !m_verts.empty() &&
+            m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f &&
+            m_verts[0].a >= 220.0f && m_impl->pendingDraws.size() >= 8u)
+        {
+            float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
+            float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
+            for (const auto &vv : m_verts)
+            {
+                if (vv.x < wMinX) wMinX = vv.x;
+                if (vv.x > wMaxX) wMaxX = vv.x;
+                if (vv.y < wMinY) wMinY = vv.y;
+                if (vv.y > wMaxY) wMaxY = vv.y;
+            }
+            if ((wMaxX - wMinX) >= 480.0f && (wMaxY - wMinY) >= 120.0f)
+            {
+                d.key.blendEnable = true;
+                d.key.blendSrc = BlendFactor::SrcAlpha;
+                d.key.blendDst = BlendFactor::OneMinusSrcAlpha;
+                for (auto &vv : m_verts)
+                    vv.a = std::min(vv.a, 80.0f);
+            }
+        }
         // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
         // During Ultimate Jutsu flashes the game sets depthWrite=false (zmsk=1); forcing depthWrite=true
         // wipes the Z-buffer at z=0 and leaves the center 4:3 screen stuck solid white.
@@ -3977,17 +4003,20 @@ namespace hlgs
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
             // A batch of scattered HUD sprites can have a screen-wide bounding box; it is a
             // background only if its triangles really fill the screen.
-            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f) &&
-                                  coversScreen(m_verts);
-            const bool isFullWidthBar = !p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f &&
-                                        (!isSolidWhiteBg || (bMinY <= 8.0f && bMaxY >= 440.0f));
+            // v1.74: Full-screen backgrounds, cut-in flashes, and wide overlays must not be squeezed to 4:3
+            // (prevents 4:3 seams on Title, Winner, Start Battle, and Ultimate Jutsu close-ups).
+            const bool isFullBg = (bMinX <= 12.0f && bMaxX >= 500.0f && (bMaxY - bMinY) >= 380.0f) &&
+                                  (coversScreen(m_verts) || m_verts.size() <= 6u);
+            const bool isFullWidthBar = !p.key.tme && bMinX <= 8.0f && bMaxX >= 504.0f &&
+                                        (!isSolidWhiteBg || (bMinY <= 12.0f && bMaxY >= 436.0f));
             // Full-height column strips build a whole picture (FMV, loading screens). A 64 px column on
             // the 64 px grid counts in any texture format; other narrow strips only in 32-bit colour.
             const float stripW = bMaxX - bMinX;
             const bool onGrid = std::fabs(stripW - 64.0f) <= 2.0f &&
                                 std::fabs(bMinX - 64.0f * std::round(bMinX / 64.0f)) <= 2.0f;
-            const bool isFmvStrip = (p.key.tme && bMinY <= 8.0f && bMaxY >= 440.0f &&
-                                     stripW >= 32.0f && stripW <= 72.0f && (d.texPsm == 0u || onGrid));
+            const bool isFmvStrip = (p.key.tme && bMinY <= 12.0f && bMaxY >= 436.0f &&
+                                     ((stripW >= 32.0f && stripW <= 72.0f && (d.texPsm == 0u || onGrid)) ||
+                                      stripW >= 240.0f));
             if (!isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;

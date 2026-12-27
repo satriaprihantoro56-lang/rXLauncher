@@ -25,7 +25,9 @@ object SettingDefs {
 
     val GRAPHICS = listOf(
         Choice("Resolusi Render", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%")),
-        Choice("Batas FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "Maks")),
+        Choice("Batas FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 144), listOf("30", "60", "90", "120", "144")),
+        Choice("Logika FPS Native", EngineSettings.FPS60, 0, listOf(0, 1, 2), listOf("25 Asli", "50 Native", "60 Native")),
+        Choice("Frame Generation", EngineSettings.FRAMEGEN, 2, listOf(1, 2, 3, 4), listOf("Mati", "2x", "3x", "4x")),
         Choice("Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam")),
     )
 
@@ -36,7 +38,8 @@ object SettingDefs {
         EngineSettings.ASPECT to 2333,
         EngineSettings.METER to 0,
         EngineSettings.FPS_MODE to 60,
-        EngineSettings.FRAMEGEN to 0,
+        EngineSettings.FPS60 to 0,
+        EngineSettings.FRAMEGEN to 2,
         EngineSettings.VSYNC to 1,
         EngineSettings.RES_PCT to 100,
         EngineSettings.FILTER to 0,

@@ -1373,49 +1373,114 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     })
 
     private fun drawToolbar(c: Canvas) {
-        val labels = listOf(
-            "−", "+", "α−", "α+",
-            context.getString(if (selected?.visible == false) R.string.touch_show else R.string.touch_hide),
-            context.getString(R.string.touch_reset),
-            context.getString(R.string.touch_done),
-        )
-        val baseH = 48f * dp
-        val gap = 8f * dp
-        text.textSize = 16f * dp
-        val widths0 = labels.mapIndexed { i, l -> if (i < 4) baseH * 1.2f else text.measureText(l) + 28f * dp }
-        val left = insetL + 8f * dp
-        val avail = (width - insetR - 8f * dp - left).coerceAtLeast(1f)
-        val fit = min(1f, avail / (widths0.sum() + gap * (labels.size - 1)))
-        val h = baseH * fit
-        val widths = widths0.map { it * fit }
-        val total = widths.sum() + gap * fit * (labels.size - 1)
-        val start = (width - total) / 2f
-        val y = (height - h) / 2f
-        rect.set(start - 8f * dp, y - 8f * dp, start + total + 8f * dp, y + h + 28f * dp)
-        fill.color = Color.argb(236, 14, 16, 22)
-        c.drawRect(rect, fill)
-        var x = start
-        labels.forEachIndexed { i, label ->
-            toolRects[i].set(x, y, x + widths[i], y + h)
-            fill.color = when {
-                i == 4 && selected != null -> ORANGE
-                i == 6 -> Color.rgb(47, 162, 74)
-                else -> Color.argb(240, 32, 35, 46)
-            }
-            c.drawRoundRect(toolRects[i], 4f * dp, 4f * dp, fill)
-            text.color = if (i == 4 && selected != null) Color.rgb(20, 18, 16) else Color.WHITE
-            text.textSize = (if (i < 4) 22f else 16f) * dp * fit
-            val fm = text.fontMetrics
-            c.drawText(label, toolRects[i].centerX(), toolRects[i].centerY() - (fm.ascent + fm.descent) / 2, text)
-            x += widths[i] + gap * fit
-        }
         val sel = selected
-        val status = if (sel == null) context.getString(R.string.touch_edit_all, config.opacity)
-        else context.getString(R.string.touch_edit_one, nameOf(sel).take(18), sel.opacity)
+        val sizePct = if (sel == null) (config.scale / TouchConfig.DEFAULT_SCALE * 100f).roundToInt() else (sel.scale * 100f).roundToInt()
+        val alphaPct = if (sel == null) config.opacity else sel.opacity
+        val title = if (sel == null) "SEMUA TOMBOL" else nameOf(sel).take(14).uppercase()
+        val visLabel = if (sel?.visible == false) "TAMPIL" else "SEMBUNYI"
+        val resetLabel = "RESET"
+        val doneLabel = "SELESAI"
+
+        val padX = 14f * dp
+        val padY = 10f * dp
+        val btnH = 38f * dp
+        val btnW = 38f * dp
+        val gap = 6f * dp
+        val groupGap = 14f * dp
+
+        text.textSize = 12f * dp
+        val sizeLabelW = 46f * dp
+        val alphaLabelW = 46f * dp
+        val visW = max(78f * dp, text.measureText(visLabel) + 22f * dp)
+        val resetW = max(62f * dp, text.measureText(resetLabel) + 20f * dp)
+        val doneW = max(74f * dp, text.measureText(doneLabel) + 24f * dp)
+
+        val rawW = padX * 2 + (btnW * 2 + sizeLabelW + gap * 2) + groupGap + (btnW * 2 + alphaLabelW + gap * 2) + groupGap + visW + gap + resetW + gap + doneW
+        val avail = (width - insetL - insetR - 20f * dp).coerceAtLeast(1f)
+        val fit = min(1f, avail / rawW)
+
+        val fPadX = padX * fit
+        val fPadY = padY * fit
+        val fBtnH = btnH * fit
+        val fBtnW = btnW * fit
+        val fGap = gap * fit
+        val fGroupGap = groupGap * fit
+        val fSizeLblW = sizeLabelW * fit
+        val fAlphaLblW = alphaLabelW * fit
+        val fVisW = visW * fit
+        val fResetW = resetW * fit
+        val fDoneW = doneW * fit
+        val headerH = 22f * dp * fit
+
+        val cardW = rawW * fit
+        val cardH = headerH + fBtnH + fPadY * 2 + 4f * dp * fit
+        val cardX = (width - cardW) / 2f
+        val cardY = insetT + 12f * dp
+
+        // Frosted dark glass card docked cleanly at top-center (never covers buttons in center).
+        rect.set(cardX, cardY, cardX + cardW, cardY + cardH)
+        fill.color = Color.argb(232, 16, 20, 30)
+        c.drawRoundRect(rect, 16f * dp * fit, 16f * dp * fit, fill)
+        stroke.color = Color.argb(110, 120, 195, 255)
+        stroke.strokeWidth = 1.2f * dp
+        c.drawRoundRect(rect, 16f * dp * fit, 16f * dp * fit, stroke)
+
+        // Top caption row: target name + group labels
+        val capY = cardY + fPadY + 12f * dp * fit
         text.textAlign = Paint.Align.LEFT
-        text.color = Color.rgb(224, 226, 236)
-        text.textSize = 13f * dp * fit
-        c.drawText(status, start, y + h + 20f * dp, text)
+        text.color = Color.rgb(120, 210, 255)
+        text.textSize = 11f * dp * fit
+        c.drawText(title, cardX + fPadX, capY, text)
+
+        var x = cardX + fPadX
+        val btnY = cardY + fPadY + headerH
+
+        fun drawPill(index: Int, w: Float, label: String, bg: Int, fg: Int, big: Boolean) {
+            toolRects[index].set(x, btnY, x + w, btnY + fBtnH)
+            fill.color = bg
+            c.drawRoundRect(toolRects[index], 10f * dp * fit, 10f * dp * fit, fill)
+            stroke.color = Color.argb(45, 255, 255, 255)
+            stroke.strokeWidth = 1f * dp
+            c.drawRoundRect(toolRects[index], 10f * dp * fit, 10f * dp * fit, stroke)
+            text.textAlign = Paint.Align.CENTER
+            text.color = fg
+            text.textSize = (if (big) 20f else 11.5f) * dp * fit
+            val fm = text.fontMetrics
+            c.drawText(label, toolRects[index].centerX(), toolRects[index].centerY() - (fm.ascent + fm.descent) / 2, text)
+            x += w + fGap
+        }
+
+        fun drawReadout(w: Float, label: String, value: String) {
+            val cx = x + w / 2f
+            text.textAlign = Paint.Align.CENTER
+            text.color = Color.rgb(170, 185, 205)
+            text.textSize = 8.5f * dp * fit
+            c.drawText(label, cx, btnY + 12f * dp * fit, text)
+            text.color = Color.WHITE
+            text.textSize = 13f * dp * fit
+            c.drawText(value, cx, btnY + fBtnH - 8f * dp * fit, text)
+            x += w + fGap
+        }
+
+        val btnBg = Color.argb(245, 38, 46, 66)
+        // Group 1: Ukuran (Size)
+        drawPill(0, fBtnW, "−", btnBg, Color.WHITE, true)
+        drawReadout(fSizeLblW, "UKURAN", "$sizePct%")
+        drawPill(1, fBtnW, "+", btnBg, Color.WHITE, true)
+
+        x += fGroupGap - fGap
+        // Group 2: Opasitas (Opacity)
+        drawPill(2, fBtnW, "−", btnBg, Color.WHITE, true)
+        drawReadout(fAlphaLblW, "OPASITAS", "$alphaPct%")
+        drawPill(3, fBtnW, "+", btnBg, Color.WHITE, true)
+
+        x += fGroupGap - fGap
+        // Group 3: Hide/Show, Reset, Done
+        val visBg = if (sel != null) ORANGE else Color.argb(140, 38, 46, 66)
+        val visFg = if (sel != null) Color.rgb(20, 18, 16) else Color.argb(160, 220, 225, 235)
+        drawPill(4, fVisW, visLabel, visBg, visFg, false)
+        drawPill(5, fResetW, resetLabel, Color.argb(235, 58, 42, 48), Color.rgb(255, 196, 196), false)
+        drawPill(6, fDoneW, doneLabel, Color.rgb(40, 168, 86), Color.WHITE, false)
         text.textAlign = Paint.Align.CENTER
     }
 

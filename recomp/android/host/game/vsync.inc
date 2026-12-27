@@ -68,6 +68,7 @@
             hookModeSelect(runtime);
             hookOverlay();
             hookCounts();
+            hl_fps60::installHooks(runtime);
 #if defined(HL_WATCH_BUILD)
             if (const char *f = std::getenv("HL_FREECHECK"))
                 g_freeCheck = std::atoi(f);

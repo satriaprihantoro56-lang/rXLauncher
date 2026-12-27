@@ -173,3 +173,40 @@ git push origin full-native
 
 ## Update v1.73 (27 Des 2026, belum di-compile Android / dites HP)
 - **Export Log dirapikan (`LogExport.kt`):** selalu simpan ke **`sdcard/Download/nsun5.log`**. Log lama dihapus dulu lewat `MediaStore` sebelum ditulis ulang agar selalu menimpa dan tidak pernah dobel (`nsun5 (1).log`). Label di `GameMenuHost.kt` & `MainActivity.kt` diperbarui.
+## v1.74 (Native Battle FPS & Delta Time F3 + UI/Grafis Fix)
+- **F3 `game/fps60/`**: `hooks.inc` diisi offset `[fps]` asli dari `nsun5.log.txt` (fighter `0xd69a80`: `+0x1c8, +0x1cc, +0x1d0, +0x1ec, +0x1f0, +0x1f4`, plus catatan counter `+0x1c0, +0x1c4, +0x1e4, +0x1e8, +0x4c4`) dengan redaman delta aman saat `HL_LOGIC50=1` / `HL_FPS60=1`. `hl_fps60::onFighterTick(...)` dipasang di `game/input.inc`.
+- **Setting UI (`SettingsScreenView.kt`)**:
+  - Klik baris langsung mengubah nilai di klik pertama sekaligus memindahkan highlight biru (tanpa harus klik 2x).
+  - Semua teks di dalam `< ... >` dipaksa huruf kapital (`.uppercase()`).
+  - Area sentuh tombol `<`, `>`, dan teks nilai diperlebar agar tidak meleset.
+- **Frame Generation (`SettingDefs.kt`, `hlgs_vk_backend.cpp`)**:
+  - Opsi **Frame Generation** (`Mati`, `2x`, `3x`, `4x`, default `2x`) dikembalikan ke `SettingDefs.GRAPHICS` sehingga muncul lagi di launcher & menu dalam game.
+  - `frameGen()` sekarang benar-benar membaca `g_liveFrameGen` dari setting aplikasi (sebelumnya diabaikan).
+  - Ambang jitter & hold-off dilonggarkan (`102%/104%` → `120%/130%`, `500` → `75` vsync) agar interpolasi tidak terus mati di Helio G99.
+- **HUD Layout Editor (`NinjaPadView.kt`)**:
+  - Toolbar editor didesain ulang jadi pill glass gelap di atas-tengah (tidak menutupi tombol), dengan grup **UKURAN** (`− 100% +`) dan **OPASITAS** (`− 60% +`), tombol `TAMPIL/SEMBUNYI`, `RESET`, dan `SELESAI` hijau.
+- **Perbaikan kliping 4:3 (`hlgs_vk_backend.cpp`)**:
+  - Melonggarkan `isFullBg`, `isFullWidthBar`, dan `isFmvStrip` agar background layar penuh / cut-in (Title, WINNER, START BATTLE, close-up & flash Ultimate Jutsu) tidak terjepit ke kotak 4:3.
+- **Status build**: perubahan kode belum di-compile / di-test di HP dalam container Linux ini.
+## v1.75 (Native C++ 50/60 FPS Hook ala God Hand + Max 144 Hz + Fix Cut Putih/Texture)
+- **Hook C++ Native ala God Hand (`game/fps60/fps60.h`, `fps60.inc`, `vsync.inc`)**:
+  - `hl_fps60::installHooks(runtime)` dipasang di inisialisasi `game/vsync.inc`, meng-hook langsung fungsi getter divider `SLES_556.05` (`0x105EE0`) via `runtime->registerFunction` tanpa modifikasi ISO.
+  - Menambahkan pilihan **Logika FPS Native** (`25 Asli`, `50 Native`, `60 Native`) di `SettingDefs.kt` (`dr_fps60=0/1/2`) sehingga tidak perlu edit `hl_env.txt`.
+  - Memperbaiki urutan `#include "game/fps60/fps60.inc"` sebelum `game/input.inc` di `hl_game.cpp`.
+- **Pembulatan Hz & batas maks 144 FPS (`SettingDefs.kt`, `GameActivity.kt`, `Fx.kt`, `hlgs_vk_backend.cpp`)**:
+  - `Batas FPS` sekarang: `30`, `60`, `90`, `120`, `144` (opsi `240` dan `Maks` dihapus).
+  - Pemilihan refresh rate layar dibulatkan ke mode terdekat yang cocok (`60/90/120/144 Hz`) dan dibatasi maks `144 Hz`.
+  - Menghapus refleksi `preferredMinDisplayRefreshRate` yang memicu peringatan `hiddenapi` di log.
+- **Fix cut putih & texture/loading (`hlgs_vk_backend.cpp`)**:
+  - Quad flash putih tanpa tekstur (`tme=0`, `rgba>=245`, `a>=220`, `zw=0`, lebar >=480, tinggi >=120) dibatasi alpha-nya (`<=80`) dengan blending `SrcAlpha -> OneMinusSrcAlpha` saat digambar di atas scene, supaya flash Ultimate Jutsu & transisi START BATTLE tetap ber-efek tanpa menutup layar putih polos.
+  - Ambang `coversScreen` dilonggarkan (`45` → `36`) agar background multi-tile di Title/Loading/WINNER tidak terjepit ke 4:3.
+- **Status build**: perubahan kode belum di-compile / di-test di Android pada container Linux ini.
+## v1.76 (IOP Audio Native Phase 1: sdrdrv + SNDBASE & Telemetry CRI_ADXI)
+- **Modul baru `recomp/android/host/game/iop_native/iop_audio.inc`**:
+  - Melacak binding `SifRpcClientData -> SID` langsung di `sifBindRpc` (tanpa menebak offset struct SDK).
+  - Menangani/melacak panggilan RPC audio **`0x80000701` (`sdrdrv`)**, **`0x12346` (`SNDBASE`)**, dan **`0x90000200` (`CRI_ADXI`)** langsung di C++ dalam `sifCallRpc`.
+  - Mode hybrid aman: poll status `sdrdrv` (`0x80d0`, `0x80e0`) langsung di-bypass di C++ untuk mengurangi stall emulator IOP, sementara panggilan DMA/stream suara asli tetap diteruskan agar suara game tidak hilang. (Mode bypass penuh tersedia lewat `HL_IOP_AUDIO_FULL=1` untuk uji lanjut.)
+  - Logging `[iop-native]` periodik tiap 250 RPC agar terpantau di `nsun5.log`.
+- **Modul `game/fps60/`**: logging vblank target (`20000 us` untuk 50 Hz / `16666 us` untuk 60 Hz) di `installHooks`.
+- **Target berikutnya (v1.77)**: `CRI_ADXI` (`0x90000200`) streaming native & pelepasan `ps2xIOP/emulator` (I5 + I7).
+- **Status build**: perubahan kode belum di-compile / di-test di Android pada container Linux ini.
