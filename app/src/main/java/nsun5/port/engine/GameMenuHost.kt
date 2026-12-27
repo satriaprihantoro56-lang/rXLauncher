@@ -570,6 +570,17 @@ class GameMenuHost(
         )
         addSlider(g, "Resolusi Internal", 25, 200, pct, 5, ::resLabel) { setEng(EngineSettings.RES_PCT, it) }
 
+        val aspects = listOf(1333, 1778, 2333, 0)
+        addRow(
+            g, null, "Rasio Layar", "Penuh = ditarik selebar layar (bisa terlihat gepeng)",
+            trailing = listOf(
+                makeSegments(
+                    listOf("4:3", "16:9", "21:9", "Penuh"),
+                    aspects.indexOf(state.get(EngineSettings.ASPECT, 2333)).coerceAtLeast(0),
+                ) { setEng(EngineSettings.ASPECT, aspects[it]) }
+            ),
+        )
+
         val meters = listOf(0, 1, 3)
         addRow(
             g, null, "Penampil FPS", null,

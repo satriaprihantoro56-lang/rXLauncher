@@ -47,10 +47,10 @@ def strings(data):
 
 
 def google(text):
-    q = urllib.parse.urlencode({'client': 'gtx', 'sl': 'en', 'tl': 'id', 'dt': 't', 'q': text})
-    for wait in (2, 5, 15, 40, 0):
+    q = urllib.parse.urlencode({'client': 'gtx', 'sl': 'en', 'tl': 'id', 'dt': 't', 'q': text}).encode()  # POST
+    for wait in (5, 15, 45, 90, 0):
         try:
-            with urllib.request.urlopen('https://translate.googleapis.com/translate_a/single?' + q, timeout=20) as r:
+            with urllib.request.urlopen('https://translate.googleapis.com/translate_a/single', data=q, timeout=30) as r:
                 return ''.join(p[0] for p in json.load(r)[0] if p[0])
         except Exception as e:
             if not wait:
@@ -80,39 +80,70 @@ def translate(text, room, engine=google):
     return out if len(out) <= room else None
 
 
+def batches(todo, limit=2500):
+    batch, size = [], 0
+    for t in todo:
+        if batch and size + len(t[1]) > limit:
+            yield batch
+            batch, size = [], 0
+        batch.append(t)
+        size += len(t[1]) + 1
+    if batch:
+        yield batch
+
+
+def translate_batch(batch, engine, pause):
+    """One request with one string per line. A line whose placeholders do not come back right is redone alone."""
+    masked = []
+    for _, text, _ in batch:
+        n = iter(range(len(text)))
+        masked.append(TAG.sub(lambda _: '{%d}' % next(n), text))
+    lines = engine('\n'.join(masked)).split('\n')
+    if len(lines) != len(batch):
+        lines = [None] * len(batch)
+    out = []
+    for (_, text, room), line in zip(batch, lines):
+        tags = TAG.findall(text)
+        if line is not None and sorted(re.findall(r'\{(\d+)\}', line)) == sorted(map(str, range(len(tags)))):
+            out.append(translate(text, room, lambda _, line=line: line.strip()))
+        else:
+            time.sleep(pause)
+            out.append(translate(text, room, engine))
+    return out
+
+
 def keys(path):
     if not os.path.exists(path):
         return set()
     return {int(l.split('\t')[0], 16) for l in open(path, encoding='utf-8') if '\t' in l}
 
 
-def main(binary, engine=google, pause=0.15):
+def main(binary, engine=google, pause=1.0):
     data = open(binary, 'rb').read()
     have = keys(MANUAL) | keys(AUTO)
     todo = [t for t in strings(data) if t[0] not in have]
     print(len(todo), 'teks akan diterjemahkan')
-    cache, long = {}, 0
+    long = 0
     with open(AUTO, 'a', encoding='utf-8') as f:
-        start = time.time()
-        for i, (o, text, room) in enumerate(todo, 1):
+        start, done = time.time(), 0
+        for batch in batches(todo):
             if time.time() - start > 25 * 60:  # finish before the CI step is killed, so the header gets built
-                print(f'::warning::Waktu habis di {i - 1}/{len(todo)}, jalankan build lagi.')
+                print(f'::warning::Waktu habis di {done}/{len(todo)}, jalankan build lagi.')
                 break
-            if (text, room) not in cache:
-                try:
-                    cache[text, room] = translate(text, room, engine)
-                except ConnectionError as e:  # keep what is done; the next run carries on from here
-                    print(f'::warning::{e}. Berhenti di {i - 1}/{len(todo)}, jalankan build lagi.')
-                    break
-                time.sleep(pause)
-            out = cache[text, room]
-            if out is None:
-                long += 1
-            elif out != text:
-                f.write('%x\t%s\n' % (o, out.replace('\r', '\\r').replace('\n', '\\n')))
-                f.flush()
-            if i % 50 == 0:
-                print(f'{i}/{len(todo)}', flush=True)
+            try:
+                outs = translate_batch(batch, engine, pause)
+            except ConnectionError as e:  # keep what is done; the next run carries on from here
+                print(f'::warning::{e}. Berhenti di {done}/{len(todo)}, jalankan build lagi.')
+                break
+            for (o, text, room), out in zip(batch, outs):
+                if out is None:
+                    long += 1
+                elif out != text:
+                    f.write('%x\t%s\n' % (o, out.replace('\r', '\\r').replace('\n', '\\n')))
+            f.flush()
+            done += len(batch)
+            print(f'{done}/{len(todo)}', flush=True)
+            time.sleep(pause)
     print(long, 'teks tetap Inggris karena terjemahannya tidak muat')
     subprocess.run([sys.executable, os.path.join(HERE, 'make.py'), binary, MANUAL, HEADER], check=True)
 

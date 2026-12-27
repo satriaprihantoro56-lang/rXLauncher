@@ -650,7 +650,7 @@ class GameActivity : Activity() {
         TouchBridge.setResPct(pct)
         TouchBridge.setVideo(
             es.get(EngineSettings.SCALE4, 4), autoFilter,
-            es.get(EngineSettings.ASPECT, 0), es.get(EngineSettings.FPS_MODE, 60),
+            es.get(EngineSettings.ASPECT, 2333), es.get(EngineSettings.FPS_MODE, 60),
         )
         TouchBridge.setVsync(es.get(EngineSettings.VSYNC, 1) != 0)
         TouchBridge.setFxOff(0)

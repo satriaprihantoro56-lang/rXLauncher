@@ -3221,6 +3221,34 @@ namespace hlgs
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();
             statUploadBytes += pendingTexBytes.size();
+            // Simple 2D screens (loading, menus): note now and then where their pictures are drawn, in the game's
+            // 512x448 units, to find why a loading screen does not fill a wide display.
+            if (frameCounter % 150u == 0u && pendingDraws.size() >= 3u && pendingDraws.size() <= 120u)
+            {
+                HLGS_VK_LOGI("[2d] frame=%llu wide=%d draws=%zu aspect=%.3f hud=%.3f",
+                             static_cast<unsigned long long>(frameCounter), wideCam.load(std::memory_order_relaxed) ? 1 : 0,
+                             pendingDraws.size(), static_cast<double>(aspectRatio),
+                             static_cast<double>(hudScale.load(std::memory_order_relaxed)));
+                int shown = 0;
+                for (const auto &sd : pendingDraws)
+                {
+                    if (sd.vertexCount == 0u || sd.firstVertex + sd.vertexCount > pendingVerts.size())
+                        continue;
+                    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+                    for (size_t i = sd.firstVertex; i < static_cast<size_t>(sd.firstVertex) + sd.vertexCount; ++i)
+                    {
+                        x0 = std::min<float>(x0, pendingVerts[i].x);
+                        x1 = std::max<float>(x1, pendingVerts[i].x);
+                        y0 = std::min<float>(y0, pendingVerts[i].y);
+                        y1 = std::max<float>(y1, pendingVerts[i].y);
+                    }
+                    HLGS_VK_LOGI("[2d]   fbp=%u tex=%d n=%u x=%.0f..%.0f y=%.0f..%.0f", static_cast<unsigned>(sd.fbp),
+                                 sd.key.tme ? 1 : 0, static_cast<unsigned>(sd.vertexCount), static_cast<double>(x0),
+                                 static_cast<double>(x1), static_cast<double>(y0), static_cast<double>(y1));
+                    if (++shown == 24)
+                        break;
+                }
+            }
             const bool sbCurWide = wideCam.load(std::memory_order_relaxed);
             if (sbCurWide && !sbPrevWide)
                 sbWideOnFrame = frameCounter;

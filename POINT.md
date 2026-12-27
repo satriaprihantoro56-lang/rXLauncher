@@ -1,6 +1,43 @@
 # POINT.md: serah terima project NSUN5 port Android
 
-Terakhir diubah: 26 Desember 2026 (v1.42). **Baca file ini dulu sebelum mengubah apa pun.**
+Terakhir diubah: 26 Desember 2026 (v1.46). **Baca file ini dulu sebelum mengubah apa pun.**
+
+## MULAI DI SINI (27 Des 2026, v1.46). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
+
+### Cara lanjut
+1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_46), log terbaru, screenshot.
+2. Tulis: "Baca POINT.md bagian MULAI DI SINI, lanjutkan." Untuk UI, sertakan juga NSUN5Launcher-source-v9.zip.
+3. Repo: github.com/satriaprihantoro56-lang/rXLauncher, branch `full-native`, folder Termux `~/n5`. ISO/kode game: `un5_code.zip` di release `iso-private`.
+
+### Push
+```bash
+cd ~/n5 &&
+unzip -qo /sdcard/Download/NSUN5-v1_46-full-source.zip &&
+rm -f recomp/android/pgo/RECORD tools/textid/id.tsv &&
+git add -A && git commit -m "v1.46" &&
+git push origin full-native
+```
+
+### Status build
+- v1.42 sampai v1.46 BELUM dikonfirmasi lolos Actions dan belum dites di HP.
+- Terbukti dari log: PGO aktif (`[pgo] build optimised`) dan 870 teks Indonesia (build sebelum pengiriman per kelompok).
+- Rekaman PGO 543 MB, di atas batas GitHub 100 MB: harus `gzip -9` jadi `pgo/*.profraw.gz`. Belum dikonfirmasi sudah ter-push.
+
+### Belum beres (urut prioritas)
+- [ ] 0. Actions hijau untuk v1.46. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
+- [ ] 1. FPS: Master Mode 18-20, battle 25/30 tanpa Frame Tambahan, 40-60 tidak stabil dengan Frame Tambahan. Target playable di HP kentang.
+- [ ] 2. Loading Master Mode terpotong di 21:9. Ambil log `[2d]` + screenshot (dugaan: mode 2 selalu dianggap kamera lebar di `wideCamera()`).
+- [ ] 3. Tekstur Rasengan hilang. Tes: VU1 Native mati, lalu Tekstur Akurat nyala.
+- [ ] 4. Ultimate Jutsu: karakter kecil, tidak full screen.
+- [ ] 5. Terjemahan Indonesia: cek langkah "Translate" di Actions (harus ribuan teks). Gambar bertulisan belum.
+- [ ] 6. Launcher v9: tes PLAY, semua setting, Manager (texture pack, mod, save, log), data lama, 120 Hz. Edit posisi tombol dan online masih di menu dalam game.
+- [ ] 7. Obfuscate resource: tes APK bisa dipasang dan dibuka.
+- [ ] 8. Frame generation sesuai setting 30/60/90/120/240 yang stabil.
+- [ ] 9. Full native: IOP masih diemulasi, VU1 native belum penuh.
+- [ ] 10. Sebelum publik: keluarkan `keystore/` dari repo (pindah ke GitHub Secrets), periksa file turunan game, matikan `HL_PERF`.
+
+### Permintaan pemilik soal cara kerja
+- Balas bahasa Indonesia santai. Kirim zip source penuh. Jangan klaim sudah jalan kalau belum dites.
 
 ## Cara lanjut di sesi baru
 Lampirkan zip full source terbaru dan log game terbaru, lalu tulis:
@@ -231,3 +268,14 @@ Pilih tahap 3 atau 4 dulu berdasarkan angka, bukan tebakan.
 
 ## Kebiasaan memperbarui file ini
 Setiap versi baru: tambah baris di Riwayat, centang langkah yang selesai, tulis hasil tes apa adanya.
+
+
+## Permintaan 27 Desember 2026 (belum selesai kecuali ditandai)
+- [x] v1.43: terjemahan dikirim per kelompok (perlu dicoba di Actions); setting Rasio Layar 4:3 / 16:9 / 21:9 / Penuh (belum dites di HP).
+- [ ] Loading Master Mode tidak ultrawide dan tampak aneh.
+- [ ] Tekstur Rasengan hilang; adegan Ultimate Jutsu kecil dan tidak full screen.
+- [ ] Master Mode 18-20 fps; FPS terkunci 25/30 dan tidak stabil dengan Frame Tambahan.
+- [ ] Port UI dari NSUN5Launcher-source-v9 (com.nsun5.app) menjadi app utama, package nsun5.port: data/cache lama tetap dipakai, semua setting engine berfungsi, animasi 120 Hz, resource diobfuscate.
+- [x] v1.44 (belum di-build): UI NSUN5Launcher v9 jadi layar utama (`app/src/main/java/nsun5/port/launcher`). PLAY membuka `nsun5.port.MainActivity` (pasang ISO / mulai game). Setting ada di `EngineRows.kt`. Tab Online dihapus (online tetap di menu dalam game). Belum: texture pack, mod, dan edit posisi tombol di launcher (masih di menu dalam game), obfuscate resource.
+- [x] v1.45 (belum di-build): texture pack dan mod ISO bisa diatur dari Manager; resource diobfuscate di workflow. Masih terbuka: edit posisi tombol dari launcher, loading/Ultimate tidak full, Rasengan hilang, FPS.
+- [ ] v1.46: log `[2d]` untuk loading Master Mode yang tidak penuh di 21:9 (dugaan: mode 2 selalu dianggap kamera lebar di `wideCamera()`).

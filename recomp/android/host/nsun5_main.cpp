@@ -272,7 +272,7 @@ namespace
             else if (!std::strcmp(line, "filter"))
                 g_settings.filter = v;
             else if (!std::strcmp(line, "aspect_milli"))
-                g_settings.aspectMilli = 2333;
+                g_settings.aspectMilli = validAspect(v);
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
@@ -346,6 +346,12 @@ namespace
     std::unique_ptr<hl::gfx::Renderer> g_gfxRenderer;
 #endif
     int g_windowW = 0, g_windowH = 0;
+
+    // The choices of the "Rasio Layar" setting: 0 = stretched to the screen; anything else falls back to 21:9.
+    int validAspect(int milli)
+    {
+        return (milli == 0 || milli == 1333 || milli == 1778 || milli == 2333) ? milli : 2333;
+    }
 
     void applyVideo()
     {
@@ -586,8 +592,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
 {
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
-    (void)aspectMilli;
-    g_settings.aspectMilli = 2333;
+    g_settings.aspectMilli = validAspect(aspectMilli);
     g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
     hl_game_set_divider(0);
     applyVideo();

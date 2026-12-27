@@ -273,6 +273,15 @@ jobs:
         run: |
           APK="NSUN5-v${{ steps.ver.outputs.name }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "$APK"
+          # Obfuscate resources (names collapsed, paths shortened), then align and sign again.
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          prop() { grep "^$1=" keystore/keystore.properties | cut -d= -f2- | tr -d '\r'; }
+          "$BT/aapt2" optimize --collapse-resource-names --shorten-resource-paths -o obf.apk "$APK"
+          "$BT/zipalign" -f -p 4 obf.apk aligned.apk
+          "$BT/apksigner" sign --ks "$(prop storeFile)" --ks-key-alias "$(prop keyAlias)" \
+            --ks-pass "pass:$(prop storePassword)" --key-pass "pass:$(prop keyPassword)" --out "$APK" aligned.apk
+          "$BT/apksigner" verify "$APK"
+          rm obf.apk aligned.apk
           echo "=== Libraries inside $APK ==="
           unzip -l "$APK" | grep "lib/arm64-v8a/"
           unzip -l "$APK" | grep -q "lib/arm64-v8a/libnsun5port.so"
