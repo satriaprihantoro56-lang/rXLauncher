@@ -308,6 +308,19 @@ namespace
                 hl_game::g_mashPercent = v;
             else if (!std::strcmp(line, "gpu_api"))
                 gpuApi = v;
+            // test switches from the launcher (ADVANCED tab), so hl_env.txt needs no editing
+            else if (!std::strcmp(line, "test_whitefix") && v != 0)
+                setenv("HL_WHITEZ", "0", 1);
+            else if (!std::strcmp(line, "test_fps") && v != 0)
+                setenv("HL_FPSPROBE", "1", 1);
+            else if (!std::strcmp(line, "test_rpc"))
+            {
+                // off also cancels an HL_RPC_LOG line left in hl_env.txt (it slows the game)
+                if (v != 0)
+                    setenv("HL_RPC_LOG", "1", 1);
+                else
+                    unsetenv("HL_RPC_LOG");
+            }
         }
         std::fclose(fp);
         if (accurate)
@@ -700,6 +713,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     hl_game::g_vifDumpDir = root + "/vifdumps";
     if (std::getenv("HL_VIF_DUMP"))
         mkdir(hl_game::g_vifDumpDir.c_str(), 0775);
+    unsetenv("HL_RPC_LOG"); // only the launcher switch turns it on
     loadSettings(root + "/nsun5_config.txt");
     hl_online::setup(root);
     setenv("NOMINUM_VU1", g_lightMode ? "1" : "0", 0);

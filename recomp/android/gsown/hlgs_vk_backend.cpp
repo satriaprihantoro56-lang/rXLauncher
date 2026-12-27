@@ -2400,10 +2400,10 @@ namespace hlgs
                     std::chrono::steady_clock::now() - from).count());
             };
 
-            if (frameGen() <= 1)
+            // Zero-copy direct path when extra pictures are off or during low-end hold-off recovery
+            // (avoids swapping prev/cur buffers and deep-copying every draw command each vsync).
+            if (frameGen() <= 1 || holdOff > 2)
             {
-                // The game's own picture, shown at once. One is left out only when the game draws faster than
-                // Limit FPS.
                 extraNow = false;
                 pictureIntervalUs = 0;
                 if (!fresh)
@@ -2467,7 +2467,18 @@ namespace hlgs
             {
                 pictureIntervalUs = 0;
                 if (fresh && !overLimit())
-                    picture(1.0f);
+                {
+                    // Skip motion.apply math for alpha=1.0f (native game frame).
+                    const int64_t took = timed([&] {
+                        pendingVerts = curVerts;
+                        pendingDraws = curDraws;
+                        maxDrawnX = curMaxX;
+                        maxDrawnY = curMaxY;
+                        flushAndPresent();
+                    });
+                    costUs = (costUs * 7 + std::min<int64_t>(took, 40000)) / 8;
+                    ++logPictures;
+                }
                 pictureClock.now += stepUs;
                 pictureClock.next = pictureClock.now;
                 return;
@@ -3949,7 +3960,15 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
-        if (p.frame.fbp == 0u && !p.key.tme && !d.key.depthWrite &&
+        // v1.65: A/B switch. Default on (behaviour up to v1.62): a full-screen white quad at z=0 also writes depth.
+        // HL_WHITEZ=0 in hl_env.txt turns it off, to test the stuck white screen in Ultimate Jutsu.
+        static const bool s_whiteZ = [] {
+            const char *v = std::getenv("HL_WHITEZ");
+            const bool on = v == nullptr || std::atoi(v) != 0;
+            std::fprintf(stderr, "[hlgs::vk] HL_WHITEZ=%d\n", on ? 1 : 0);
+            return on;
+        }();
+        if (s_whiteZ && p.frame.fbp == 0u && !p.key.tme && !d.key.depthWrite &&
             d.key.depthOp == hl::gfx::CompareOp::Always &&
             d.key.maskR && d.key.maskG && d.key.maskB &&
             m_verts.size() == 6u &&
@@ -3991,7 +4010,8 @@ namespace hlgs
             // background only if its triangles really fill the screen.
             const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f) &&
                                   coversScreen(m_verts);
-            const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
+            const bool isFullWidthBar = !p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f &&
+                                        (!isSolidWhiteBg || (bMinY <= 8.0f && bMaxY >= 440.0f));
             // Full-height column strips build a whole picture (FMV, loading screens). A 64 px column on
             // the 64 px grid counts in any texture format; other narrow strips only in 32-bit colour.
             const float stripW = bMaxX - bMinX;

@@ -1916,7 +1916,10 @@ namespace
         if (gfx != 0u)
         {
             static const uint64_t s_divFrom = std::getenv("HL_GFX_DIV_FROM") ? std::strtoull(std::getenv("HL_GFX_DIV_FROM"), nullptr, 10) : 0u;
-            if (g_divider > 0 && tick >= s_divFrom)
+            static const bool s_logic50 = std::getenv("HL_LOGIC50") != nullptr && std::atoi(std::getenv("HL_LOGIC50")) != 0;
+            if (s_logic50 && hl_game::overlay() == 1 && tick >= s_divFrom)
+                g_rdram[(gfx + 1u) & 0x1FFFFFFu] = 1u;
+            else if (g_divider > 0 && tick >= s_divFrom)
                 g_rdram[(gfx + 1u) & 0x1FFFFFFu] = static_cast<uint8_t>(g_divider);
             static int s_lastOvl = -1;
             const int curOvl = hl_game::overlay();

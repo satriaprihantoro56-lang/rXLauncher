@@ -501,18 +501,6 @@ class GameMenuHost(
             )
         }
 
-        sectionLabel("PRESET")
-        val pre = glassGroup()
-        addRow(pre, "bolt", "Mode HP Kentang", "Resolusi 50%, FPS 30, tanpa bayangan") {
-            setEng(EngineSettings.RES_PCT, 50)
-            setEng(EngineSettings.FPS_MODE, 30)
-            setEng(EngineSettings.FRAMEGEN, 0)
-            setEng(EngineSettings.FX_OFF, 1)
-            setEng(EngineSettings.ACCURATE, 0)
-            setEng(EngineSettings.VU_NATIVE, 1)
-            toast("Mode HP Kentang dipakai")
-        }
-
         sectionLabel("TAMPILAN")
         val g = glassGroup()
         segments(g, "Rasio Layar", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "Penuh"))

@@ -1,4 +1,4 @@
-# POINT.md: serah terima NSUN5 port Android (v1.62, 27 Des 2026)
+# POINT.md: serah terima NSUN5 port Android (v1.66, 27 Des 2026)
 Baca file ini saja. Riwayat lama ada di `docs/HISTORI.md` (buka kalau perlu).
 
 ## Aturan pemilik
@@ -39,7 +39,21 @@ Waktu terjemahan di CI dibatasi 4 menit (`HL_TEXT_MINUTES`). Mengubah build.yml 
 Modul IOP tersisa cuma suara/streaming (lihat `docs/IOP_NATIVE.md`).
 
 **v1.62:** log HP (APK lama, Frame Generation dinyalakan): gambar tambahan bikin game turun ke 41-47 vsync/dtk. Sekarang gambar tambahan mati 10 dtk kalau game melambat di atas 4%. Belum di-compile/dites.
+**v1.63 (belum di-compile Android / dites HP):**
+- Preset **Mode HP Kentang** dihapus dari launcher (`EngineRows.kt`) dan menu dalam game (`GameMenuHost.kt`). Semua pengaturan grafis manual.
+- Jalur cepat rendah-beban di `hlgs_vk_backend.cpp`: saat `holdOff > 2` (game lagi melambat), renderer langsung `flushAndPresent()` tanpa swap/deep-copy `prevVerts`/`curVerts`/`curDraws`; saat `!extraNow` juga tidak lagi memanggil `motion.apply(1.0f)`.
+- Saklar uji `HL_LOGIC50=1` di `hl_game.cpp` (default **mati**) untuk mengunci `gfx+1 = 1` (50 Hz native) saat battle (`overlay() == 1`). Belum ada delta-time per penghitung (`BTL.BIN` masih butuh log `HL_FPSPROBE=1`), jadi tanpa `HL_LOGIC50=1` kecepatan tetap 1.0x normal.
+- Verifikasi statis `iop_modules.zip` selesai + I1 live dari log `nsun5_20261227_140025`.
+**v1.64 (belum di-compile Android / dites HP):**
+- Fix bug **layar putih stuck saat Ultimate Jutsu** (`hlgs_vk_backend.cpp`): hapus override `wAllOpaqueZ0 -> d.key.depthWrite = true` yang menimpa Z-buffer di `z=0` pada quad flash putih (padahal game menyetel `zmsk=1` / `depthWrite=false`). Sekaligus pastikan flash putih penuh (`bMinY<=8 && bMaxY>=440`) tidak menyusut jadi kotak 4:3 di tengah pillar merah.
+- Semua perubahan v1.63 ikut terbawa: hapus preset **Mode HP Kentang** (`EngineRows.kt` & `GameMenuHost.kt`), jalur cepat *zero-copy* Vulkan saat `holdOff > 2`, skip `motion.apply(1.0f)`, dan saklar uji `HL_LOGIC50=1` (default mati).
 Log `[rpc]` cuma dapat 200 baris (berhenti sebelum fight).
+
+**v1.65 (belum di-compile Android / dites HP):** v1.64 + tabel handler CRI dan `tools/iop/cri_fno.py`. Override depth quad putih dikembalikan, bisa dimatikan dengan `HL_WHITEZ=0` di `hl_env.txt` (default 1). Fix `isFullWidthBar` tetap. Catatan v1.64 soal penghapusan override diganti oleh ini; penyebab layar putih **belum terbukti**.
+Tes: Ultimate Jutsu dengan default, lalu `HL_WHITEZ=0`; bandingkan.
+**Berikutnya:** hasil tes itu; I5 (handler CRI); log `[fps]` untuk F3; batas 200 baris `[rpc]`.
+
+**v1.66 (belum di-compile / dites):** pemilik tidak mau isi `hl_env.txt` manual. Saklar di launcher tab Lanjutan: TES 1 (fix layar putih = `HL_WHITEZ=0`), TES 2 (`HL_FPSPROBE`), TES 3 (`HL_RPC_LOG`). Saklar uji baru selalu dibuat di launcher.
 
 ## Target pemilik
 Full native. Game tidak terkunci 25 fps: FPS mengikuti Batas FPS di pengaturan, waktu dan kecepatan tetap normal (delta time).
@@ -61,7 +75,7 @@ I1 masih menunggu log `HL_RPC_LOG=1`.
 ## Cicilan IOP native (prioritas pemilik sekarang, harus selesai)
 Rincian dan alamat: `docs/IOP_NATIVE.md`. Modul dianggap selesai kalau: kode native aktif, IRX aslinya tidak dimuat, dan sudah dites di HP (suara/baca CD normal).
 - [x] I0 (v1.59). Peta RPC dari ELF + `tools/iop/extract_modules.py` (dites dengan ISO tiruan).
-- [ ] I1. Daftar modul, import, server RPC sudah (v1.60). Kurang: `fno` dari log `HL_RPC_LOG=1` dan SID CRI ADXI.
+- [x] I1 (27 Des, log `nsun5_20261227_140025`). SID `CRI_ADXI` terkonfirmasi `0x90000200` + seluruh `fno` aktif `0x12346`, `0x80000701`, `0x90000200` sudah dicatat di `docs/IOP_NATIVE.md`.
 - [x] I2. Kartu memori sudah native sejak patch 0003 (mcman/mcserv HLE), begitu juga sio2man/padman.
 - [ ] I3. Pad, FILEIO/LOADFILE/heap, CDVD (0x80000100, 1, 3, 6, 59x): pastikan semuanya native.
 - [ ] I4. SNDBASE (0x12346, 0x12347) ditulis ulang native: bank SNDDATA.BIN, efek, voice SPU2.
@@ -128,8 +142,8 @@ Tes HP: (a) D-pad baru di fight dan menu game; (b) layar loading pindah area, ka
 ## Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_59-full-source.zip &&
-git add -A && git commit -m "v1.59" &&
+unzip -qo /sdcard/Download/NSUN5-v1_66-full-source.zip &&
+git add -A && git commit -m "v1.66" &&
 git push origin full-native
 ```
 `unzip` tidak menghapus file lama; file yang dihapus perlu `git rm`.

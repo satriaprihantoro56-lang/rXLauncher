@@ -59,18 +59,6 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         },
     )
 
-    // One press for weak phones. The values stay visible (and changeable) in the rows below.
-    private fun potatoRow() = SettingRow("MODE HP KENTANG", { "PAKAI" }, {
-        val e = engine()
-        e.set(EngineSettings.RES_PCT, 50)
-        e.set(EngineSettings.FPS_MODE, 30)
-        e.set(EngineSettings.FRAMEGEN, 0)
-        e.set(EngineSettings.FX_OFF, 1)
-        e.set(EngineSettings.ACCURATE, 0)
-        e.set(EngineSettings.VU_NATIVE, 1)
-        notice("Mode HP Kentang dipakai")
-    }, action = true)
-
     /** "Kembalikan ke bawaan": the game's settings and the touch buttons. */
     fun reset() {
         val e = engine()
@@ -86,6 +74,9 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         e.set(EngineSettings.VU_NATIVE, 1)
         e.set(EngineSettings.TEXT_ID, 1)
         e.set(EngineSettings.SKIP_INTRO, 1)
+        e.set("test_whitefix", 0)
+        e.set("test_fps", 0)
+        e.set("test_rpc", 0)
         touch.save(TouchConfig())
     }
 
@@ -99,7 +90,6 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
             choice("BAHASA GAME", EngineSettings.TEXT_ID, 1, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
         )
         SettingsTab.GRAPHICS -> listOf(
-            potatoRow(),
             choice(
                 "RESOLUSI RENDER", EngineSettings.RES_PCT, 100,
                 listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%"),
@@ -124,6 +114,9 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         )
         SettingsTab.ADVANCED -> listOf(
             toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
+            toggle("TES 1: FIX LAYAR PUTIH", "test_whitefix", 0),
+            toggle("TES 2: REKAM FPS", "test_fps", 0),
+            toggle("TES 3: REKAM SUARA", "test_rpc", 0),
         )
     }
 
