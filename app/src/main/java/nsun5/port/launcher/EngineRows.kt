@@ -20,6 +20,13 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
     // Read again each time: the in-game menu writes the same files.
     private fun engine() = EngineSettings(paths.settings)
 
+    init {
+        // Switches that are gone from the menus go back to their defaults.
+        val e = engine()
+        e.set(EngineSettings.PIN_RENDER, 1)
+        e.set(EngineSettings.UNLOCK_ALL, 0)
+    }
+
     private fun <T> next(values: List<T>, current: T, by: Int): T {
         val at = values.indexOf(current).coerceAtLeast(0)
         return values[Math.floorMod(at + by, values.size)]
@@ -40,30 +47,52 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         step = { engine().let { it.set(EngineSettings.FX_OFF, it.get(EngineSettings.FX_OFF, 0) xor bit) } },
     )
 
+    // One "FPS" choice instead of two settings: 0 = the game's own frames, else extra frames up to that number.
+    private fun fpsRow() = SettingRow(
+        "FPS",
+        value = {
+            val e = engine()
+            val max = e.get(EngineSettings.FPS_MODE, 60)
+            if (e.get(EngineSettings.EXTRA_FRAMES, 0) == 0) "ASLI" else if (max == 0) "MAX" else max.toString()
+        },
+        step = { by ->
+            val e = engine()
+            val now = if (e.get(EngineSettings.EXTRA_FRAMES, 0) == 0) 0 else e.get(EngineSettings.FPS_MODE, 60)
+            val pick = next(listOf(0, 30, 60, 90, 120, 240), now, by)
+            e.set(EngineSettings.EXTRA_FRAMES, if (pick == 0) 0 else 1)
+            e.set(EngineSettings.FPS_MODE, if (pick == 0) 60 else pick)
+        },
+    )
+
+    // For missing textures: the slower, more exact drawing paths.
+    private fun safeRow() = SettingRow(
+        "PERBAIKI GAMBAR HILANG (LEBIH BERAT)",
+        value = { if (engine().get(EngineSettings.ACCURATE, 0) != 0) "NYALA" else "MATI" },
+        step = {
+            val e = engine()
+            val on = e.get(EngineSettings.ACCURATE, 0) == 0
+            e.set(EngineSettings.ACCURATE, if (on) 1 else 0)
+            e.set(EngineSettings.VU_NATIVE, if (on) 0 else 1)
+        },
+    )
+
     private fun touchRow(label: String, value: (TouchConfig) -> String, change: (TouchConfig, Int) -> TouchConfig) =
         SettingRow(label, { value(touch.load()) }, { by -> touch.save(change(touch.load(), by)) })
 
     fun rows(tab: SettingsTab): List<SettingRow> = when (tab) {
         SettingsTab.DISPLAY -> listOf(
-            toggle("TEKS GAME INDONESIA", EngineSettings.TEXT_ID, 0),
+            choice("TEKS GAME", EngineSettings.TEXT_ID, 0, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
             choice("RASIO LAYAR", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "PENUH")),
-            choice(
-                "RESOLUSI INTERNAL", EngineSettings.RES_PCT, 100,
-                listOf(25, 40, 50, 60, 75, 85, 100, 125, 150, 200),
-                listOf("25%", "40%", "50%", "60%", "75%", "85%", "100%", "125%", "150%", "200%"),
-            ),
-            choice("LIMIT FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "MAX")),
-            toggle("FRAME TAMBAHAN", EngineSettings.EXTRA_FRAMES, 0),
-            toggle("VSYNC", EngineSettings.VSYNC, 1),
-            choice("PENAMPIL FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("MATI", "FPS", "LENGKAP")),
+            toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
+            choice("TAMPILKAN FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("MATI", "NYALA", "DETAIL")),
         )
         SettingsTab.GRAPHICS -> listOf(
+            choice("RESOLUSI", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 150), listOf("RENDAH", "SEDANG", "TINGGI", "ULTRA")),
+            fpsRow(),
             effect("BAYANGAN", 1),
-            effect("GLOW", 8),
-            toggle("TEKSTUR AKURAT", EngineSettings.ACCURATE, 0),
-            toggle("VU1 NATIVE", EngineSettings.VU_NATIVE, 1),
-            toggle("RENDERER DI CORE BESAR", EngineSettings.PIN_RENDER, 1),
-            toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
+            effect("EFEK CAHAYA", 8),
+            toggle("VSYNC", EngineSettings.VSYNC, 1),
+            safeRow(),
         )
         SettingsTab.DRIVER -> driverRows()
         SettingsTab.CONTROLS -> listOf(
@@ -81,7 +110,7 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
 
     private fun driverRows(): List<SettingRow> {
         val system = SettingRow(
-            "DRIVER BAWAAN HP",
+            "DRIVER HP (BAWAAN)",
             { if (drivers.selected() == null) "DIPAKAI" else "PILIH" },
             { drivers.select(null) },
         )

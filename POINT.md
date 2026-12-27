@@ -2,32 +2,32 @@
 
 Terakhir diubah: 26 Desember 2026 (v1.46). **Baca file ini dulu sebelum mengubah apa pun.**
 
-## MULAI DI SINI (27 Des 2026, v1.46). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
+## MULAI DI SINI (27 Des 2026, v1.47). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
 
 ### Cara lanjut
-1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_46), log terbaru, screenshot.
+1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_47), log terbaru, screenshot.
 2. Tulis: "Baca POINT.md bagian MULAI DI SINI, lanjutkan." Untuk UI, sertakan juga NSUN5Launcher-source-v9.zip.
 3. Repo: github.com/satriaprihantoro56-lang/rXLauncher, branch `full-native`, folder Termux `~/n5`. ISO/kode game: `un5_code.zip` di release `iso-private`.
 
 ### Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_46-full-source.zip &&
+unzip -qo /sdcard/Download/NSUN5-v1_47-full-source.zip &&
 rm -f recomp/android/pgo/RECORD tools/textid/id.tsv &&
-git add -A && git commit -m "v1.46" &&
+git add -A && git commit -m "v1.47" &&
 git push origin full-native
 ```
 
 ### Status build
-- v1.42 sampai v1.46 BELUM dikonfirmasi lolos Actions dan belum dites di HP.
+- v1.42 sampai v1.47 BELUM dikonfirmasi lolos Actions dan belum dites di HP.
 - Terbukti dari log: PGO aktif (`[pgo] build optimised`) dan 870 teks Indonesia (build sebelum pengiriman per kelompok).
 - Rekaman PGO 543 MB, di atas batas GitHub 100 MB: harus `gzip -9` jadi `pgo/*.profraw.gz`. Belum dikonfirmasi sudah ter-push.
 
 ### Belum beres (urut prioritas)
-- [ ] 0. Actions hijau untuk v1.46. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
+- [ ] 0. Actions hijau untuk v1.47. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
 - [ ] 1. FPS: Master Mode 18-20, battle 25/30 tanpa Frame Tambahan, 40-60 tidak stabil dengan Frame Tambahan. Target playable di HP kentang.
 - [ ] 2. Loading Master Mode terpotong di 21:9. Ambil log `[2d]` + screenshot (dugaan: mode 2 selalu dianggap kamera lebar di `wideCamera()`).
-- [ ] 3. Tekstur Rasengan hilang. Tes: VU1 Native mati, lalu Tekstur Akurat nyala.
+- [ ] 3. Tekstur Rasengan hilang. Tes: Pengaturan > Grafis > Perbaiki Gambar Hilang.
 - [ ] 4. Ultimate Jutsu: karakter kecil, tidak full screen.
 - [ ] 5. Terjemahan Indonesia: cek langkah "Translate" di Actions (harus ribuan teks). Gambar bertulisan belum.
 - [ ] 6. Launcher v9: tes PLAY, semua setting, Manager (texture pack, mod, save, log), data lama, 120 Hz. Edit posisi tombol dan online masih di menu dalam game.
@@ -35,6 +35,11 @@ git push origin full-native
 - [ ] 8. Frame generation sesuai setting 30/60/90/120/240 yang stabil.
 - [ ] 9. Full native: IOP masih diemulasi, VU1 native belum penuh.
 - [ ] 10. Sebelum publik: keluarkan `keystore/` dari repo (pindah ke GitHub Secrets), periksa file turunan game, matikan `HL_PERF`.
+
+### Aturan setting (permintaan pemilik, v1.47)
+- Setting seperti game port biasa. Tanpa istilah teknis (VU1, core, tekstur akurat) dan tanpa setting dobel.
+- Tampilan: Teks Game, Rasio Layar, Lewati Intro (launcher), Tampilkan FPS. Grafis: Resolusi, FPS (Asli/30/60/90/120/240), Bayangan, Efek Cahaya, VSync, Perbaiki Gambar Hilang.
+- Launcher (`EngineRows.kt`) dan menu dalam game (`GameMenuHost.buildGraphicsTab`) harus sama.
 
 ### Permintaan pemilik soal cara kerja
 - Balas bahasa Indonesia santai. Kirim zip source penuh. Jangan klaim sudah jalan kalau belum dites.

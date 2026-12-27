@@ -489,120 +489,67 @@ class GameMenuHost(
     }
 
     private fun buildGraphicsTab() {
-        val pct = state.get(EngineSettings.RES_PCT, state.get(EngineSettings.SCALE4, 4) * 25).coerceIn(25, 200)
-        val dm = context.resources.displayMetrics
-        val baseW = maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1280)
-        val baseH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(720)
-        fun resLabel(p: Int): String {
-            val w = ((baseW * p / 100.0).roundToInt().coerceIn(160, 4096) / 2) * 2
-            val h = ((baseH * p / 100.0).roundToInt().coerceIn(90, 4096) / 2) * 2
-            return "$p% · ${w}x${h}"
+        sectionLabel("TAMPILAN")
+        val g = glassGroup()
+        fun segments(title: String, key: String, default: Int, values: List<Int>, names: List<String>, restart: Boolean = false) {
+            addRow(
+                g, null, title, null,
+                trailing = listOf(
+                    makeSegments(names, values.indexOf(state.get(key, default))) {
+                        setEng(key, values[it], if (restart) title else null)
+                    }
+                ),
+            )
         }
+        segments("Teks Game", EngineSettings.TEXT_ID, 0, listOf(0, 1), listOf("Inggris", "Indonesia"), true)
+        segments("Rasio Layar", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "Penuh"))
+        segments("Tampilkan FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("Mati", "Nyala", "Detail"))
 
-        sectionLabel("PRESET")
-        val pg = glassGroup()
-        val presets = listOf(Triple(50, 30, 11), Triple(75, 60, 8), Triple(100, 60, 0), Triple(150, 60, 0))
-        val current = Triple(pct, state.get(EngineSettings.FPS_MODE, 60), state.get(EngineSettings.FX_OFF, 0))
+        sectionLabel("GRAFIS")
+        val q = glassGroup()
+        val pct = state.get(EngineSettings.RES_PCT, 100)
+        val levels = listOf(50, 75, 100, 150)
         addRow(
-            pg, null, "Kualitas", null,
+            q, null, "Resolusi", null,
             trailing = listOf(
-                makeSegments(listOf("Hemat", "Seimbang", "HD", "Ultra"), presets.indexOf(current)) {
-                    val (res, fps, off) = presets[it]
-                    setEng(EngineSettings.RES_PCT, res)
-                    setEng(EngineSettings.FPS_MODE, fps)
-                    setEng(EngineSettings.FX_OFF, off)
+                makeSegments(listOf("Rendah", "Sedang", "Tinggi", "Ultra"), levels.indexOf(pct)) {
+                    setEng(EngineSettings.RES_PCT, levels[it])
                 }
             ),
         )
-
-        sectionLabel("EFEK")
-        val fg = glassGroup()
-        val fx = state.get(EngineSettings.FX_OFF, 0)
-        for ((bit, title) in listOf(1 to "Bayangan", 8 to "Glow")) {
+        val rates = listOf(0, 30, 60, 90, 120, 240)
+        val rate = if (state.get(EngineSettings.EXTRA_FRAMES, 0) == 0) 0 else state.get(EngineSettings.FPS_MODE, 60)
+        addRow(
+            q, null, "FPS", null,
+            trailing = listOf(
+                makeSegments(listOf("Asli", "30", "60", "90", "120", "240"), rates.indexOf(rate)) {
+                    setEng(EngineSettings.EXTRA_FRAMES, if (rates[it] == 0) 0 else 1)
+                    setEng(EngineSettings.FPS_MODE, if (rates[it] == 0) 60 else rates[it])
+                }
+            ),
+        )
+        for ((bit, title) in listOf(1 to "Bayangan", 8 to "Efek Cahaya")) {
             addRow(
-                fg, null, title, "Matikan biar lebih ringan",
-                trailing = listOf(makeSwitch(fx and bit == 0) { on ->
+                q, null, title, null,
+                trailing = listOf(makeSwitch(state.get(EngineSettings.FX_OFF, 0) and bit == 0) { on ->
                     val now = state.get(EngineSettings.FX_OFF, 0)
                     setEng(EngineSettings.FX_OFF, if (on) now and bit.inv() else now or bit)
                 }),
             )
         }
         addRow(
-            fg, null, "Tekstur Akurat", "Untuk bagian karakter hilang, lebih berat",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.ACCURATE, 0) != 0) { on ->
-                setEng(EngineSettings.ACCURATE, if (on) 1 else 0, "Tekstur Akurat")
-            }),
-        )
-
-        addRow(
-            fg, null, "VU1 Native", "Matikan untuk cek tekstur hitam, lebih berat",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.VU_NATIVE, 1) != 0) { on ->
-                setEng(EngineSettings.VU_NATIVE, if (on) 1 else 0, "VU1 Native")
-            }),
-        )
-
-        addRow(
-            fg, null, "Renderer di Core Besar", "Lebih kencang saat battle; matikan kalau HP cepat panas",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.PIN_RENDER, 1) != 0) { on ->
-                setEng(EngineSettings.PIN_RENDER, if (on) 1 else 0, "Renderer di Core Besar")
-            }),
-        )
-
-        sectionLabel("TAMPILAN")
-        val g = glassGroup()
-        addRow(
-            g, null, "Teks Game Bahasa Indonesia", "Mati = Inggris. Terjemahan mesin, gambar tetap Inggris",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.TEXT_ID, 0) != 0) { on ->
-                setEng(EngineSettings.TEXT_ID, if (on) 1 else 0, "Teks Game")
-            }),
-        )
-        addRow(
-            g, null, "Frame Tambahan", "FPS di atas frame asli game, hanya saat HP masih longgar",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.EXTRA_FRAMES, 0) != 0) { on ->
-                setEng(EngineSettings.EXTRA_FRAMES, if (on) 1 else 0, "Frame Tambahan")
-            }),
-        )
-        addRow(
-            g, null, "VSync", "Kurangi gambar robek",
+            q, null, "VSync", null,
             trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->
                 setEng(EngineSettings.VSYNC, if (on) 1 else 0)
             }),
         )
-        addSlider(g, "Resolusi Internal", 25, 200, pct, 5, ::resLabel) { setEng(EngineSettings.RES_PCT, it) }
-
-        val aspects = listOf(1333, 1778, 2333, 0)
         addRow(
-            g, null, "Rasio Layar", "Penuh = ditarik selebar layar (bisa terlihat gepeng)",
-            trailing = listOf(
-                makeSegments(
-                    listOf("4:3", "16:9", "21:9", "Penuh"),
-                    aspects.indexOf(state.get(EngineSettings.ASPECT, 2333)).coerceAtLeast(0),
-                ) { setEng(EngineSettings.ASPECT, aspects[it]) }
-            ),
+            q, null, "Perbaiki Gambar Hilang", "Lebih berat",
+            trailing = listOf(makeSwitch(state.get(EngineSettings.ACCURATE, 0) != 0) { on ->
+                setEng(EngineSettings.ACCURATE, if (on) 1 else 0, "Perbaiki Gambar")
+                setEng(EngineSettings.VU_NATIVE, if (on) 0 else 1, "Perbaiki Gambar")
+            }),
         )
-
-        val meters = listOf(0, 1, 3)
-        addRow(
-            g, null, "Penampil FPS", null,
-            trailing = listOf(
-                makeSegments(
-                    listOf("Mati", "FPS", "Lengkap"),
-                    meters.indexOf(state.get(EngineSettings.METER, 0)).coerceAtLeast(0),
-                ) { setEng(EngineSettings.METER, meters[it]) }
-            ),
-        )
-
-        val rates = listOf(30, 60, 90, 120, 240, 0)
-        addRow(
-            g, null, "Limit FPS", null,
-            trailing = listOf(
-                makeSegments(
-                    rates.map { if (it == 0) "Max" else it.toString() },
-                    rates.indexOf(state.get(EngineSettings.FPS_MODE, 60)).let { if (it >= 0) it else 1 },
-                ) { setEng(EngineSettings.FPS_MODE, rates[it]) }
-            ),
-        )
-
     }
 
     private fun buildControlsTab() {
@@ -775,21 +722,6 @@ class GameMenuHost(
                 setEng(EngineSettings.SKIP_INTRO, if (on) 1 else 0, "Lewati Intro")
             }),
         )
-        addRow(
-            gg, null, "Buka Semua (Save 100%)", "Karakter, progres, dan Ryo penuh",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.UNLOCK_ALL, 0) != 0) { on ->
-                val activity = context as? Activity
-                if (!on) {
-                    setEng(EngineSettings.UNLOCK_ALL, 0, "Buka Semua")
-                } else if (activity != null) {
-                    Rxl.confirm(activity, "Buka semua?", "Kalau game disimpan, hasilnya permanen di save. Backup save dulu.", "Buka") {
-                        setEng(EngineSettings.UNLOCK_ALL, 1, "Buka Semua")
-                    }
-                    rerender()
-                }
-            }),
-        )
-
         addRow(gg, "plus", "Pasang Save 100%", "Tulis save tamat ke memory card, lalu restart game") {
             val activity = context as? Activity ?: return@addRow
             Rxl.confirm(activity, "Pasang save 100%?", "Save lama dicadangkan dulu. Setelah terpasang, restart game dan jangan save sebelum restart.", "Pasang") {

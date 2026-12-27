@@ -72,7 +72,7 @@ class MainActivity : Activity() {
     private var currentTheme: AppTheme = AppTheme.BLUE
     private var destination: LauncherDestination = LauncherDestination.HOME
     private var focusedHomeItem: HomeMenuItem = HomeMenuItem.PLAY
-    private var activeSettingsTab: SettingsTab = SettingsTab.ADVANCED
+    private var activeSettingsTab: SettingsTab = SettingsTab.DISPLAY
     private var focusedAdvancedRow: AdvancedRow = AdvancedRow.LANGUAGE
 
     override fun onCreate(savedInstanceState: Bundle?) {
