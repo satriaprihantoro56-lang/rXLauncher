@@ -251,6 +251,12 @@ namespace
         std::fprintf(stderr, "[perf] pin renderer to %d fast core(s): %d, priority: %d\n", CPU_COUNT(&fast), pinned, niced);
     }
 
+    // The choices of the "Rasio Layar" setting: 0 = stretched to the screen; anything else falls back to 21:9.
+    int validAspect(int milli)
+    {
+        return (milli == 0 || milli == 1333 || milli == 1778 || milli == 2333) ? milli : 2333;
+    }
+
     void loadSettings(const std::string &path)
     {
         FILE *fp = std::fopen(path.c_str(), "r");
@@ -346,12 +352,6 @@ namespace
     std::unique_ptr<hl::gfx::Renderer> g_gfxRenderer;
 #endif
     int g_windowW = 0, g_windowH = 0;
-
-    // The choices of the "Rasio Layar" setting: 0 = stretched to the screen; anything else falls back to 21:9.
-    int validAspect(int milli)
-    {
-        return (milli == 0 || milli == 1333 || milli == 1778 || milli == 2333) ? milli : 2333;
-    }
 
     void applyVideo()
     {

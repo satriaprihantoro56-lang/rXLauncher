@@ -2,29 +2,30 @@
 
 Terakhir diubah: 26 Desember 2026 (v1.46). **Baca file ini dulu sebelum mengubah apa pun.**
 
-## MULAI DI SINI (27 Des 2026, v1.47). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
+## MULAI DI SINI (27 Des 2026, v1.48). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
 
 ### Cara lanjut
-1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_47), log terbaru, screenshot.
+1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_48), log terbaru, screenshot.
 2. Tulis: "Baca POINT.md bagian MULAI DI SINI, lanjutkan." Untuk UI, sertakan juga NSUN5Launcher-source-v9.zip.
 3. Repo: github.com/satriaprihantoro56-lang/rXLauncher, branch `full-native`, folder Termux `~/n5`. ISO/kode game: `un5_code.zip` di release `iso-private`.
 
 ### Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_47-full-source.zip &&
+unzip -qo /sdcard/Download/NSUN5-v1_48-full-source.zip &&
 rm -f recomp/android/pgo/RECORD tools/textid/id.tsv &&
-git add -A && git commit -m "v1.47" &&
+git add -A && git commit -m "v1.48" &&
 git push origin full-native
 ```
 
 ### Status build
-- v1.42 sampai v1.47 BELUM dikonfirmasi lolos Actions dan belum dites di HP.
+- v1.46/v1.47 gagal compile di Actions (`validAspect` dipakai sebelum dideklarasikan); diperbaiki di v1.48.
+- v1.42 sampai v1.48 BELUM dikonfirmasi lolos Actions dan belum dites di HP.
 - Terbukti dari log: PGO aktif (`[pgo] build optimised`) dan 870 teks Indonesia (build sebelum pengiriman per kelompok).
 - Rekaman PGO 543 MB, di atas batas GitHub 100 MB: harus `gzip -9` jadi `pgo/*.profraw.gz`. Belum dikonfirmasi sudah ter-push.
 
 ### Belum beres (urut prioritas)
-- [ ] 0. Actions hijau untuk v1.47. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
+- [ ] 0. Actions hijau untuk v1.48. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
 - [ ] 1. FPS: Master Mode 18-20, battle 25/30 tanpa Frame Tambahan, 40-60 tidak stabil dengan Frame Tambahan. Target playable di HP kentang.
 - [ ] 2. Loading Master Mode terpotong di 21:9. Ambil log `[2d]` + screenshot (dugaan: mode 2 selalu dianggap kamera lebar di `wideCamera()`).
 - [ ] 3. Tekstur Rasengan hilang. Tes: Pengaturan > Grafis > Perbaiki Gambar Hilang.
