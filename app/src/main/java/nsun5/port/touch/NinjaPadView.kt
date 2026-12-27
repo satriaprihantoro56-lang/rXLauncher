@@ -112,7 +112,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         var dpadCy: Float = Float.NaN,
         var dpadW: Float = Float.NaN,
     ) {
-        val round: Boolean get() = kind != CtlKind.DPAD && kind != CtlKind.PILL && kind != CtlKind.SHOULDER && kind != CtlKind.SYSTEM
+        val round: Boolean get() = kind != CtlKind.DPAD && kind != CtlKind.CROSS && kind != CtlKind.PILL && kind != CtlKind.SHOULDER && kind != CtlKind.SYSTEM
         fun hit(x: Float, y: Float, slack: Float): Boolean =
             if (round) hypot(x - cx, y - cy) <= w / 2 * slack
             else abs(x - cx) <= w / 2 * slack && abs(y - cy) <= h / 2 * slack
@@ -180,6 +180,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
 
     private val tracks = HashMap<Int, Track>()
     private var dpadBits = 0
+    private var crossBits = 0
     private var knobX = 0f
     private var knobY = 0f
     private var lx = 128
@@ -286,6 +287,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         tracks.clear()
         pressed.clear()
         dpadBits = 0
+        crossBits = 0
         knobX = 0f; knobY = 0f
         lx = 128; ly = 128
         players.values.forEach { it.cancel() }
@@ -296,7 +298,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
 
     private fun recompute() {
         val macroOwnsDirs = players.values.any { it.running && it.ownsDirs }
-        var b = if (macroOwnsDirs) 0 else dpadBits
+        var b = if (macroOwnsDirs) 0 else dpadBits or crossBits
         val sx = if (macroOwnsDirs) 128 else lx
         val sy = if (macroOwnsDirs) 128 else ly
         for (e in pressed) if (e.ctl != null && e.kind != CtlKind.MACRO && e.kind != CtlKind.SYSTEM) b = b or e.ctl.bit
@@ -322,8 +324,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             return true
         }
         if (editing) return editTouch(ev)
-        val inMenu = scene == PadScene.MENU || engineScene == 1 || engineScene == 4
-        if (config.menuTouch && (gActive || inMenu) && menuGesture(ev)) return true
+        if (config.menuTouch && scene == PadScene.MENU && menuGesture(ev)) return true
+        tapWatch(ev) // only watches: the buttons and the stick get every event as usual
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = ev.actionIndex
@@ -349,7 +351,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     private var gDone = false
     private var gActive = false
     private var gPulse = 0
-    private val gRelease = Runnable { gPulse = 0; recomputeMenu() }
+    private val gRelease = Runnable { gPulse = 0; if (scene == PadScene.MENU) recomputeMenu() else recompute() }
     private val gRepeat = object : Runnable {
         override fun run() {
             if (gDir == 0) return
@@ -378,6 +380,33 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         buzz()
         recomputeMenu()
         handler.postDelayed(gRelease, MENU_PRESS_MS)
+    }
+
+    private var tapId = -1
+    private var tapX = 0f
+    private var tapY = 0f
+
+    // A short, still tap on empty screen outside a fight selects, like the menu gesture does.
+    private fun tapWatch(ev: MotionEvent) {
+        if (!config.menuTouch || engineScene == 0 || engineScene == 2) { tapId = -1; return }
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tapId = if (find(ev.x, ev.y) == null) ev.getPointerId(0) else -1
+                tapX = ev.x; tapY = ev.y
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> tapId = -1
+            MotionEvent.ACTION_UP -> {
+                if (ev.getPointerId(0) == tapId && ev.eventTime - ev.downTime < 300 &&
+                    hypot(ev.x - tapX, ev.y - tapY) < 18 * dp) {
+                    pulse(when (TouchBridge.menuTap(ev.x / width.coerceAtLeast(1), ev.y / height.coerceAtLeast(1))) {
+                        1 -> Ps2.UP
+                        3 -> Ps2.DOWN
+                        else -> Ps2.CROSS
+                    })
+                }
+                tapId = -1
+            }
+        }
     }
 
     private fun menuGesture(ev: MotionEvent): Boolean {
@@ -478,6 +507,9 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             CtlKind.DPAD -> {
                 steer(e, t, x, y); buzz(); recompute()
             }
+            CtlKind.CROSS -> {
+                crossBits = crossDir(e, x, y); buzz(); recompute()
+            }
             CtlKind.STICK -> stick(e, t, x, y)
             else -> press(e)
         }
@@ -534,6 +566,12 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             CtlKind.DPAD -> {
                 steer(e, t, x, y); recompute()
             }
+            CtlKind.CROSS -> {
+                val bits = crossDir(e, x, y)
+                if (bits != crossBits) {
+                    crossBits = bits; buzz(); recompute()
+                }
+            }
             CtlKind.STICK -> stick(e, t, x, y)
             in kinds -> if (!e.hit(x, y, max(1.25f, touchSlack() + 0.13f))) {
                 letGo(t, e)
@@ -555,6 +593,9 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             CtlKind.STICK -> {
                 lx = 128; ly = 128; recompute()
             }
+            CtlKind.CROSS -> {
+                crossBits = 0; recompute()
+            }
             CtlKind.SYSTEM -> {
                 pressed -= e; invalidate()
                 if (e.hit(x, y, 1.3f)) when (e.ctl) {
@@ -575,6 +616,17 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val dy = y - t.originY
         val dead = if (p != null) r * p.dead / 100f else e.w * 0.12f
         if (hypot(dx, dy) < dead) return 0
+        return angleBits(dx, dy)
+    }
+
+    // The d-pad reads the finger from its own centre, not from where the finger landed.
+    private fun crossDir(e: El, x: Float, y: Float): Int {
+        val dx = x - e.cx
+        val dy = y - e.cy
+        return if (hypot(dx, dy) < e.w * 0.08f) 0 else angleBits(dx, dy)
+    }
+
+    private fun angleBits(dx: Float, dy: Float): Int {
         val a = Math.toDegrees(atan2(-dy.toDouble(), dx.toDouble())).let { if (it < 0) it + 360 else it }
         return when {
             a < 30 || a >= 330 -> Ps2.RIGHT
@@ -756,6 +808,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         when (e.kind) {
             CtlKind.DPAD -> drawDpad(c, e, k)
             CtlKind.STICK -> drawStick(c, e, k)
+            CtlKind.CROSS -> drawCross(c, e, k)
             CtlKind.SHOULDER, CtlKind.PILL -> if (art != null) drawSkinButton(c, e, art, k, down) else drawPlate(c, e, k, down)
             CtlKind.SYSTEM -> if (art != null) drawSkinButton(c, e, art, k, down) else drawButton(c, e, k, down)
             else -> drawButton(c, e, k, down)
@@ -793,6 +846,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         Ctl.ITEM_PREV -> R.drawable.skin_l1
         Ctl.ITEM_NEXT -> R.drawable.skin_r1
         Ctl.DPAD -> R.drawable.skin_dpad
+        Ctl.CROSS_PAD -> R.drawable.skin_cross
         Ctl.START -> R.drawable.skin_start
         Ctl.MENU -> R.drawable.skin_menu
         else -> 0
@@ -1003,6 +1057,30 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     }
 
     
+    private fun drawCross(c: Canvas, e: El, k: Float) {
+        val bmp = skinBitmap(Ctl.CROSS_PAD) ?: return
+        val s = e.w / 2
+        skinPaint.alpha = (255 * k).roundToInt().coerceIn(0, 255)
+        skinPaint.colorFilter = null
+        rect.set(e.cx - s, e.cy - s, e.cx + s, e.cy + s)
+        c.drawBitmap(bmp, null, rect, skinPaint)
+        if (crossBits == 0 || editing) return
+        // Redraw only the pressed arms with an orange tint (arm areas as fractions of the image).
+        skinPaint.colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(150, 255, 140, 30), android.graphics.PorterDuff.Mode.SRC_ATOP)
+        fun arm(bit: Int, l: Float, t: Float, r: Float, b: Float) {
+            if (crossBits and bit == 0) return
+            c.save()
+            c.clipRect(rect.left + e.w * l, rect.top + e.w * t, rect.left + e.w * r, rect.top + e.w * b)
+            c.drawBitmap(bmp, null, rect, skinPaint)
+            c.restore()
+        }
+        arm(Ps2.UP, 0.33f, 0.08f, 0.67f, 0.47f)
+        arm(Ps2.DOWN, 0.33f, 0.53f, 0.67f, 0.92f)
+        arm(Ps2.LEFT, 0.08f, 0.33f, 0.47f, 0.67f)
+        arm(Ps2.RIGHT, 0.53f, 0.33f, 0.92f, 0.67f)
+        skinPaint.colorFilter = null
+    }
+
     private fun drawStick(c: Canvas, e: El, k: Float) {
         val t = tracks.values.firstOrNull { it.el === e }
         val ox = t?.originX ?: e.cx
@@ -1256,7 +1334,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         Ctl.SPECIAL_UP -> context.getString(R.string.tc_special_up)
         Ctl.SPECIAL_DOWN -> context.getString(R.string.tc_special_down)
         Ctl.ITEM_PREV, Ctl.ITEM_NEXT -> context.getString(R.string.pad_item)
-        Ctl.DPAD -> "D-pad"
+        Ctl.DPAD -> context.getString(R.string.pad_stick)
+        Ctl.CROSS_PAD -> "D-pad"
         Ctl.STICK -> context.getString(R.string.pad_stick)
         Ctl.MENU -> context.getString(R.string.touch_ctl_menu)
         Ctl.OPTIONS -> context.getString(R.string.touch_ctl_options)

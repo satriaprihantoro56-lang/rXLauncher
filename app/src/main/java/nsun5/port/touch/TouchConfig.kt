@@ -61,13 +61,15 @@ object Ps2 {
     }
 }
 
-enum class CtlKind { DPAD, STICK, BUTTON, SHOULDER, PILL, SYSTEM, MACRO }
+enum class CtlKind { DPAD, CROSS, STICK, BUTTON, SHOULDER, PILL, SYSTEM, MACRO }
 
 data class MacroStep(val buttons: Int, val ms: Int)
 
 enum class Ctl(val kind: CtlKind, val bit: Int, val size: Float, val steps: List<MacroStep> = emptyList(), val holdLast: Boolean = false) {
     DPAD(CtlKind.DPAD, 0, 140f),
     STICK(CtlKind.STICK, 0, 150f),
+    // PS2 style digital d-pad, separate from the round stick (DPAD)
+    CROSS_PAD(CtlKind.CROSS, 0, 96f),
     ATTACK(CtlKind.BUTTON, Ps2.CIRCLE, 88f),
     JUMP(CtlKind.BUTTON, Ps2.CROSS, 66f),
     CHAKRA(CtlKind.BUTTON, Ps2.TRIANGLE, 64f),
@@ -97,12 +99,13 @@ data class Placement(val x: Float, val y: Float, val scale: Float = 1f, val visi
 
 object PadDefaults {
     private val top = listOf(
-        Ctl.MENU to Placement(0.467f, 0.114f),
-        Ctl.START to Placement(0.533f, 0.114f),
+        Ctl.MENU to Placement(0.455f, 0.114f),
+        Ctl.START to Placement(0.545f, 0.114f),
     )
 
     val FIGHT: Map<Ctl, Placement> = linkedMapOf(
         Ctl.DPAD to Placement(0.121f, 0.709f, 0.80f),
+        Ctl.CROSS_PAD to Placement(0.175f, 0.40f, 0.80f),
         Ctl.ATTACK to Placement(0.882f, 0.771f),
         Ctl.JUMP to Placement(0.948f, 0.576f, 0.78f),
         Ctl.CHAKRA to Placement(0.870f, 0.540f, 0.78f),
@@ -119,6 +122,7 @@ object PadDefaults {
 
     val CAMPAIGN: Map<Ctl, Placement> = linkedMapOf(
         Ctl.STICK to Placement(0.15f, 0.70f),
+        Ctl.CROSS_PAD to Placement(0.175f, 0.33f, 0.80f),
         Ctl.ATTACK to Placement(0.84f, 0.74f),
         Ctl.JUMP to Placement(0.955f, 0.60f),
         Ctl.CHAKRA to Placement(0.86f, 0.49f),

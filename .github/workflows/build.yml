@@ -59,7 +59,9 @@ jobs:
 
       - name: Translate game text to Indonesian
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 10
+        env:
+          HL_TEXT_MINUTES: "4" # sisanya dilanjutkan di build berikutnya (cache)
         run: |
           if [ -f build/disc/PRG/TEXTENG.BIN ]; then
             python3 tools/textid/auto.py build/disc/PRG/TEXTENG.BIN
@@ -115,23 +117,15 @@ jobs:
           git clone --depth 1 --filter=blob:none --sparse https://github.com/ARMSX2/ARMSX2.git "$RUNNER_TEMP/ARMSX2"
           git -C "$RUNNER_TEMP/ARMSX2" sparse-checkout set pcsx2 common 3rdparty/fmt
 
-      - name: Cache rr-engine (PotatoRecomp DiligentCore Vulkan)
+      - name: Restore generated game code
+        id: gamecode
         uses: actions/cache/restore@v4
         with:
-          path: build/rr-engine
-          key: rr-engine-${{ hashFiles('tools/rr_engine.sh') }}
-
-      - name: Prepare rr-engine (DiligentCore Vulkan)
-        run: bash tools/rr_engine.sh
-
-      - name: Save rr-engine cache
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: build/rr-engine
-          key: rr-engine-${{ hashFiles('tools/rr_engine.sh') }}
+          path: build/PS2Recomp
+          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Generate C++ game code with PS2Recomp
+        if: steps.gamecode.outputs.cache-hit != 'true'
         run: |
           here="$PWD"
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
@@ -149,7 +143,7 @@ jobs:
           done
           git -C "$B/PS2Recomp" checkout -q -- ps2xRuntime/src/lib/Kernel/EeScheduler.cpp ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
           # VU1 native blocks, generated from the game's own microcode (tools/vu_native), newer than patch 0114's
-          cp "$here"/recomp/vu1_native/*.inc "$B/PS2Recomp/ps2xRuntime/src/lib/vu/"
+          cp "$here"/recomp/vu1_native/* "$B/PS2Recomp/ps2xRuntime/src/lib/vu/"
           echo "patch: 0111 (Pad.cpp)"
           git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
           echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
@@ -210,6 +204,16 @@ jobs:
           cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
           cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
 
+      - name: Trim generator tools before caching
+        run: rm -rf build/PS2Recomp/build-tools
+
+      - name: Save generated game code
+        if: steps.gamecode.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/PS2Recomp
+          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+
       - name: Stub optional private Nominum-Render
         run: |
           mkdir -p "$RUNNER_TEMP/nominum_stub/core/vu1"
@@ -230,17 +234,20 @@ jobs:
       - name: Restore compile cache
         uses: actions/cache/restore@v4
         with:
-          path: .ccache
+          path: |
+            .ccache
+            .thinlto
           key: ccache-nsun5-${{ github.run_id }}
           restore-keys: ccache-nsun5-
 
-      - name: Build unified libnsun5port.so (engine + DiligentCore Vulkan renderer)
+      - name: Build unified libnsun5port.so
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_DIR: ${{ github.workspace }}/.ccache
           CCACHE_MAXSIZE: 3G
           CCACHE_COMPILERCHECK: content
+          HL_LTO_CACHE: ${{ github.workspace }}/.thinlto
         run: |
           export PS2R="$PWD/build/PS2Recomp"
           export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
@@ -258,7 +265,9 @@ jobs:
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: .ccache
+          path: |
+            .ccache
+            .thinlto
           key: ccache-nsun5-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-java@v4

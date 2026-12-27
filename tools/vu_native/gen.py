@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""NSUN5: writes ps2_vu_native_{keys,labels,blocks}.inc from block dumps + the handlers of ps2_vu_fast.cpp."""
-import re, sys
+"""NSUN5: compiles VU1 blocks to native code, one function per block.
+Usage: gen.py <patched ps2_vu_fast.cpp> <outdir> <dump>...   (dumps come from dump.cpp run with HL_VUNATIVE=0)"""
+import glob, os, re, sys
 src = open(sys.argv[1]).read(); out = sys.argv[2]; dumps = sys.argv[3:]
-KOPM = 140
+KOPM, PART = 140, 40
 names = ['Opm','MaxMin','Itof','Ftoi','Abs','Move','Mr32','SetI','Lq','LqPost','LqPre','Sq','SqPost','SqPre','Ilw','Ilwr','Isw','Iswr',
  'Iaddiu','Isubiu','Iadd','Isub','Iaddi','Iand','Ior','Mtir','Mfir','Xtop','Xitop','SaveVi','Fmand','Fmor','Fmeq','Fsand','Fsset',
  'Div','Sqrt','Rsqrt','WaitQ','Efu','WaitP','Mfp','Xgkick','Branch','Jump','End','EndProgram','ToInterpreter','Xform']
-bodies = {}
 lines = src.split('\n')
+bodies = {}
 for i, l in enumerate(lines):
     m = re.match(r'L_(\w+):\s*(.*)$', l)
     if not m or m[1] not in names or m[1] in bodies: continue
@@ -16,6 +17,14 @@ for i, l in enumerate(lines):
         if re.match(r'(L_\w+:|// ---|#define|#undef)', n): break
         b.append(n)
     bodies[m[1]] = '\n'.join(b).strip()
+def macros():
+    start = src.index('bool VU1Interpreter::fastExecute(')
+    found, take = [], False
+    for l in src[start:].split('\n'):
+        if l.startswith('#define ') and not re.match(r'#define (NEXT|FMAC_LABELS|FMAC_ONE|FMAC_SRC|FMAC_OP)', l): take = True
+        if take:
+            found.append(l); take = l.endswith('\\')
+    return '\n'.join(found) + '\n#define NEXT break\n'
 def fnv(rec):
     h = 1469598103934665603
     for v in rec: h = ((h ^ (v & 0xFFFFFFFF)) * 1099511628211) & (2**64-1)
@@ -25,24 +34,23 @@ for d in dumps:
     cur = None
     for l in open(d):
         p = l.split()
-        if p[0] == 'block': cur = []
-        elif p[0] == 'op':
-            cur.append(tuple(map(int, p[1:])))
-            if names[cur[-1][0]-KOPM] if cur[-1][0] >= KOPM else False:
-                if names[cur[-1][0]-KOPM] in ('End','EndProgram','ToInterpreter'):
-                    blocks.setdefault(fnv([v for o in cur for v in o]), cur)
-keys, labels, code = [], [], []
+        if p[0] == 'block': cur = []; continue
+        cur.append(tuple(map(int, p[1:])))
+        k = cur[-1][0]
+        if k >= KOPM and names[k-KOPM] in ('End','EndProgram','ToInterpreter'):
+            blocks.setdefault(fnv([v for o in cur for v in o]), cur)
 ops_ = ['ADD_','SUB_','MUL_','MADD_','MSUB_']; srcs = ['FULL','BCX','BCY','BCZ','BCW','Q','I']
-for n, (h, ops) in enumerate(sorted(blocks.items())):
-    keys.append(f'{{0x{h:016x}ull, {n}, {len(ops)}}},')
-    labels.append(f'&&N_{n},')
-    code.append(f'N_{n}:\n{{')
+PRE = '''template <> bool VU1Interpreter::hlNativeBlock<%d>(HlNativeFrame &F)
+{
+    HL_VU_PROLOGUE
+'''
+def emit(n, ops):
+    code = [PRE % n]
     for i, (kind, a, b, c, d, imm, off, x) in enumerate(ops):
-        k = f'static constexpr FOp K{{nullptr, {a}, {b}, {c}, {d}, {"(-2147483647 - 1)" if imm == -2**31 else imm}, {off}u, {x}}}; const FOp *const op = &K;'
+        k = f'static constexpr FOp K{{nullptr, {a}, {b}, {c}, {d}, {"(-2147483647 - 1)" if imm == -2**31 else imm}, {off}u, {x}}}; [[maybe_unused]] const FOp *const op = &K;'
         if kind < KOPM:
             g = kind // 4
             body = f'FMAC_BODY({ops_[g//7]}, {srcs[g%7]}, {"M" if kind&2 else "F"}, {"M" if kind&1 else "F"})'
-            name = None
         else:
             name = names[kind-KOPM]
             if name == 'End':
@@ -50,15 +58,93 @@ for n, (h, ops) in enumerate(sorted(blocks.items())):
                         'branchTo = -1; if (HL_UNLIKELY(cyc >= budget)) { m_state.pc = nextPair * 8u; goto L_Out; } pair = nextPair; goto L_Enter;')
             else:
                 body = bodies[name]
-        if name == 'Xform':
-            # one fused op for the four that follow: run it, and skip them unless a special value needs them
-            five = ', '.join('{nullptr, %d, %d, %d, %d, %d, %du, %d}' % o[1:] for o in ops[i:i+5])
-            k = f'static constexpr FOp KA[5]{{{five}}}; const FOp *const op = KA;'
-            body = bodies[name].replace('op += 4;', f'goto X_{n}_{i};')
+            if name == 'Xform':
+                five = ', '.join('{nullptr, %d, %d, %d, %d, %d, %du, %d}' % o[1:] for o in ops[i:i+5])
+                k = f'static constexpr FOp KA[5]{{{five}}}; const FOp *const op = KA;'
+                body = body.replace('op += 4;', f'goto X_{i};')
+        body = body.replace('goto L_Out;', 'HL_VU_LEAVE(false);').replace('goto L_Enter;', 'HL_VU_LEAVE(true);')
         code.append(f'    do {{ {k}\n{body}\n    }} while (0);')
-        if i >= 4 and ops[i - 4][0] == KOPM + names.index('Xform'): code.append(f'X_{n}_{i - 4}: ;')
-    code.append('}')
-open(f'{out}/ps2_vu_native_keys.inc','w').write('\n'.join(keys)+'\n')
-open(f'{out}/ps2_vu_native_labels.inc','w').write('\n'.join(labels)+'\n')
-open(f'{out}/ps2_vu_native_blocks.inc','w').write('// generated by gen.py: do not edit. Derived from the game\'s VU1 microcode.\n'+'\n'.join(code)+'\n')
-print(len(blocks), 'blocks', sum(map(len, blocks.values())), 'ops')
+        if i >= 4 and ops[i-4][0] == KOPM + names.index('Xform'): code.append(f'X_{i-4}: ;')
+    code.append('    __builtin_unreachable();\n}')
+    return '\n'.join(code)
+for f in glob.glob(f'{out}/*'): os.remove(f)
+ordered = sorted(blocks.items())
+def put(name, text):
+    open(f'{out}/{name}', 'w').write('// generated by tools/vu_native/gen.py: do not edit\n' + text + '\n')
+put('ps2_vu_native_keys.inc', '\n'.join(f'{{0x{h:016x}ull, {n}, {len(o)}}},' for n, (h, o) in enumerate(ordered)))
+put('hl_vu_native_table.inc', '\n'.join(f'&VU1Interpreter::hlNativeBlock<{n}>,' for n in range(len(ordered))))
+put('hl_vu_native_decls.inc', '\n'.join(f'template <> bool VU1Interpreter::hlNativeBlock<{n}>(HlNativeFrame &);' for n in range(len(ordered))))
+put('hl_vu_native_frame.inc', '''#pragma once
+struct HlFlagEntry { uint64_t ready; uint32_t mac; uint16_t status; uint16_t sticky; uint8_t type; };
+struct HlNativeFrame
+{
+    float (*vf)[4];
+    int32_t *vi;
+    uint64_t cyc, budget;
+    int32_t branchTo;
+    uint32_t nextPair, pair;
+    HlFlagEntry *flagRing;
+    uint32_t flagHead, flagTail;
+    bool statusLive, ended, toInterpreter;
+    uint32_t dataMask, pairMask, dataSize;
+    uint8_t *vuData;
+    GS *gs;
+    PS2Memory *memory;
+};''')
+# the helpers the handlers use: the top of ps2_vu_fast.cpp, plus its handler macros
+common = src[:src.index('    // NSUN5: blocks of the heaviest')] + '}\n'
+prologue = r'''
+#include "hl_vu_native_frame.inc"
+#define HL_VU_PROLOGUE                                                                                              \
+    [[maybe_unused]] float (*const vf)[4] = F.vf;                                                                   \
+    [[maybe_unused]] int32_t *const vi = F.vi;                                                                      \
+    [[maybe_unused]] uint64_t cyc = F.cyc;                                                                          \
+    [[maybe_unused]] const uint64_t budget = F.budget;                                                              \
+    [[maybe_unused]] int32_t branchTo = F.branchTo;                                                                 \
+    [[maybe_unused]] uint32_t nextPair = F.nextPair, pair = F.pair;                                                 \
+    [[maybe_unused]] HlFlagEntry *const flagRing = F.flagRing;                                                      \
+    [[maybe_unused]] uint32_t flagHead = F.flagHead, flagTail = F.flagTail;                                         \
+    [[maybe_unused]] const bool statusLive = F.statusLive;                                                          \
+    [[maybe_unused]] bool ended = false, toInterpreter = false;                                                     \
+    [[maybe_unused]] const uint32_t dataMask = F.dataMask, pairMask = F.pairMask, dataSize = F.dataSize;            \
+    [[maybe_unused]] uint8_t *const vuData = F.vuData;                                                              \
+    [[maybe_unused]] GS &gs = *F.gs;                                                                                \
+    [[maybe_unused]] PS2Memory *const memory = F.memory;                                                            \
+    using FlagEntry = HlFlagEntry;                                                                                  \
+    [[maybe_unused]] const auto applyFlag = [this](const FlagEntry &e)                                              \
+    {                                                                                                               \
+        if (e.type == 0u)                                                                                           \
+        {                                                                                                           \
+            m_state.mac = e.mac;                                                                                    \
+            if (e.status != 0xFFFFu)                                                                                \
+                m_state.status = (m_state.status & 0xFF0u) | e.status | ((e.status | e.sticky) << 6);               \
+        }                                                                                                           \
+        else                                                                                                        \
+            m_state.status = (m_state.status & 0x03Fu) | (static_cast<uint32_t>(e.status) & 0xFC0u);                \
+    };                                                                                                              \
+    [[maybe_unused]] const auto statusOfMac = [](uint32_t mac) -> uint16_t                                          \
+    {                                                                                                               \
+        return static_cast<uint16_t>(((mac & 0x000Fu) ? 1u : 0u) | ((mac & 0x00F0u) ? 2u : 0u) |                    \
+                                     ((mac & 0x0F00u) ? 4u : 0u) | ((mac & 0xF000u) ? 8u : 0u));                    \
+    };                                                                                                              \
+    [[maybe_unused]] const auto commitP = [this](uint64_t now)                                                      \
+    {                                                                                                               \
+        for (ScalarPipelineEntry &entry : m_efu)                                                                    \
+            if (entry.valid && entry.readyCycle <= now)                                                             \
+            {                                                                                                       \
+                m_state.p = entry.value;                                                                            \
+                entry = {};                                                                                         \
+            }                                                                                                       \
+    };
+#define HL_VU_LEAVE(more)                                                                                           \
+    do {                                                                                                            \
+        F.cyc = cyc; F.branchTo = branchTo; F.nextPair = nextPair; F.pair = pair;                                   \
+        F.flagHead = flagHead; F.flagTail = flagTail; F.ended = ended; F.toInterpreter = toInterpreter;             \
+        return (more);                                                                                              \
+    } while (0)
+'''
+put('hl_vu_native_common.inc', common + prologue + macros())
+for p in range(0, len(ordered), PART):
+    put(f'hl_vu_native_{p//PART:02d}.cpp', '#include "hl_vu_native_common.inc"\n\n' +
+        '\n\n'.join(emit(n, ordered[n][1]) for n in range(p, min(p+PART, len(ordered)))))
+print(len(ordered), 'blocks', sum(len(o) for _, o in ordered), 'ops')

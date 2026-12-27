@@ -503,7 +503,7 @@ class GameMenuHost(
 
         sectionLabel("PRESET")
         val pre = glassGroup()
-        addRow(pre, "bolt", "Mode HP Kentang", "Resolusi 50%, FPS 30, tanpa Frame Generation dan bayangan") {
+        addRow(pre, "bolt", "Mode HP Kentang", "Resolusi 50%, FPS 30, tanpa bayangan") {
             setEng(EngineSettings.RES_PCT, 50)
             setEng(EngineSettings.FPS_MODE, 30)
             setEng(EngineSettings.FRAMEGEN, 0)
@@ -519,7 +519,7 @@ class GameMenuHost(
         segments(g, "Tampilkan FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("Mati", "Nyala", "Detail"))
 
         addRow(
-            g, null, "Teks Game", null,
+            g, null, "Bahasa Game", null,
             trailing = listOf(makeSegments(listOf("Inggris", "Indonesia"), state.get(EngineSettings.TEXT_ID, 1).coerceIn(0, 1)) {
                 setEng(EngineSettings.TEXT_ID, it)
             }),
@@ -529,7 +529,6 @@ class GameMenuHost(
         val q = glassGroup()
         segments(q, "Resolusi Render", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%"))
         segments(q, "Batas FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "Maks"))
-        segments(q, "Frame Generation", EngineSettings.FRAMEGEN, 0, listOf(0, 2, 3, 4), listOf("Mati", "2x", "3x", "4x"))
         segments(q, "Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam"))
         addRow(
             q, null, "VSync", null,

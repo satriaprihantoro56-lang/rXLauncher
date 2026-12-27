@@ -96,6 +96,7 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         SettingsTab.DISPLAY -> listOf(
             choice("RASIO LAYAR", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "PENUH")),
             choice("TAMPILKAN FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("MATI", "NYALA", "DETAIL")),
+            choice("BAHASA GAME", EngineSettings.TEXT_ID, 1, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
         )
         SettingsTab.GRAPHICS -> listOf(
             potatoRow(),
@@ -104,7 +105,6 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
                 listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%"),
             ),
             choice("BATAS FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "MAKS")),
-            choice("FRAME GENERATION", EngineSettings.FRAMEGEN, 0, listOf(0, 2, 3, 4), listOf("MATI", "2X", "3X", "4X")),
             toggle("VSYNC", EngineSettings.VSYNC, 1),
             choice("FILTER TEKSTUR", EngineSettings.FILTER, 0, listOf(0, 1), listOf("ASLI", "TAJAM")),
             shadowRow(),
@@ -123,7 +123,6 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
             touchRow("GETAR TOMBOL", { if (it.haptics) "NYALA" else "MATI" }) { c, _ -> c.copy(haptics = !c.haptics) },
         )
         SettingsTab.ADVANCED -> listOf(
-            choice("TEKS GAME", EngineSettings.TEXT_ID, 1, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
             toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
         )
     }

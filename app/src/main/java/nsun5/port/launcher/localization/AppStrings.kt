@@ -97,7 +97,7 @@ private val IndonesianStrings = AppStrings(
     tabOnline = "ONLINE",
     tabAdvanced = "SISTEM",
 
-    settingLanguage = "BAHASA",
+    settingLanguage = "BAHASA APLIKASI",
     settingTheme = "TEMA & IKON",
     settingAmbient = "SUARA AMBIENT",
     themeBlue = "Biru",
@@ -163,7 +163,7 @@ private val EnglishStrings = AppStrings(
     tabOnline = "ONLINE",
     tabAdvanced = "SYSTEM",
 
-    settingLanguage = "LANGUAGE",
+    settingLanguage = "APP LANGUAGE",
     settingTheme = "THEME & ICON",
     settingAmbient = "AMBIENT SOUND",
     themeBlue = "Blue",

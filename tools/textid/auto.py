@@ -60,7 +60,7 @@ def translate(text, room, engine=google):
         out = out.replace(a, b)
     out = out.encode('latin1', 'ignore').decode('latin1')
     # A string longer than its place is moved by the engine; only one far longer than the English stays English.
-    return out if len(out) <= max(room, min(2 * len(text) + 16, 400)) else None
+    return out if len(out) <= max(room, min(2 * len(text) + 16, 1200)) else None
 
 
 def batches(todo, limit=2500):
@@ -110,7 +110,7 @@ def main(binary, engine=google, pause=1.0):
     with open(AUTO, 'a', encoding='utf-8') as f:
         start, done = time.time(), 0
         for batch in batches(todo):
-            if time.time() - start > 25 * 60:  # finish before the CI step is killed, so the header gets built
+            if time.time() - start > float(os.environ.get('HL_TEXT_MINUTES', '25')) * 60:  # finish before the CI step is killed, so the header gets built
                 print(f'::warning::Waktu habis di {done}/{len(todo)}, jalankan build lagi.')
                 break
             try:
@@ -119,10 +119,10 @@ def main(binary, engine=google, pause=1.0):
                 print(f'::warning::{e}. Berhenti di {done}/{len(todo)}, jalankan build lagi.')
                 break
             for (o, text, room), out in zip(batch, outs):
-                if out is None:
+                if out is None:  # too long: kept English, and saved so the next build does not ask again
                     long += 1
-                elif out != text:
-                    f.write('%x\t%s\n' % (o, out.replace('\r', '\\r').replace('\n', '\\n')))
+                    out = text
+                f.write('%x\t%s\n' % (o, out.replace('\r', '\\r').replace('\n', '\\n')))
             f.flush()
             done += len(batch)
             print(f'{done}/{len(todo)}', flush=True)

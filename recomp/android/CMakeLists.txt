@@ -47,6 +47,11 @@ if(HL_WATCH_BUILD)
     add_compile_definitions(HL_WATCH_BUILD=1)
 endif()
 
+# keeps the ThinLTO results between CI runs, so only changed modules are optimised again at link time
+if(DEFINED ENV{HL_LTO_CACHE})
+    add_link_options("-Wl,--thinlto-cache-dir=$ENV{HL_LTO_CACHE}")
+endif()
+
 include(FetchContent)
 set(FETCHCONTENT_QUIET TRUE)
 FetchContent_Declare(sse2neon GIT_REPOSITORY https://github.com/DLTcollab/sse2neon.git GIT_TAG v1.9.1 GIT_SHALLOW TRUE)
@@ -88,6 +93,10 @@ target_compile_definitions(ps2_runtime PUBLIC PS2X_IOP_RPC_TRACE=0 PS2X_ENABLE_I
 target_compile_definitions(ps2_runtime PRIVATE PS2X_HAS_FFMPEG=1)
 target_compile_options(ps2_runtime PRIVATE -O3 -flto=thin)
 set_source_files_properties(${L}/vu/ps2_vu_fast.cpp PROPERTIES COMPILE_FLAGS "-mllvm -tail-dup-pred-size=4096 -mllvm -tail-dup-succ-size=4096 -fno-lto")
+# the compiled VU1 microprograms (recomp/vu1_native): many small files, compiled in parallel, no LTO
+file(GLOB HL_VU_NATIVE CONFIGURE_DEPENDS "${L}/vu/hl_vu_native_*.cpp")
+target_sources(ps2_runtime PRIVATE ${HL_VU_NATIVE})
+set_source_files_properties(${HL_VU_NATIVE} PROPERTIES COMPILE_FLAGS "-fno-lto")
 target_link_libraries(ps2_runtime PUBLIC ffmpeg ps2_iop)
 
 set(HL_NOMINUM_DIR "" CACHE PATH "Nominum Render's source (an export of one commit)")

@@ -2309,9 +2309,17 @@ namespace hlgs
         int hintedFps = -1;
         std::chrono::steady_clock::time_point refreshAt{};
         uint32_t logPictures = 0, logGame = 0, logDropped = 0, logMoved = 0;
+        int holdOff = 0; // vsyncs without extra pictures, after they slowed the game
 
         // Setting "Frame Generation" (HL_FRAMEGEN=2..4): pictures per game picture. 1 = off.
-        static int frameGen() { return g_liveFrameGen.load(std::memory_order_relaxed); }
+        // Limit FPS alone decides the pictures a second. Above 30, pictures are added between the game's own
+        // (the game keeps its 50 Hz logic, so speed stays true). HL_FRAMEGEN=1 turns that off.
+        int frameGen() const
+        {
+            static const char *env = std::getenv("HL_FRAMEGEN");
+            static const bool off = env != nullptr && std::atoi(env) == 1;
+            return off || targetFps.load(std::memory_order_relaxed) == 30 ? 1 : 4;
+        }
 
         // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
         // can change mode while the game runs, so a value read once at start would keep the game at 60.
@@ -2350,10 +2358,16 @@ namespace hlgs
             lastVsyncAt = wall;
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
+            // Extra pictures that slow the game are worse than none: drop them for 10 s (500 vsyncs).
+            if (holdOff > 0)
+                --holdOff;
+            else if (extraNow && stepAvgUs * 100 > vsyncUs * 104)
+                holdOff = 500;
+
             const int fps = targetFps.load(std::memory_order_relaxed);
-            followDisplay(fps * std::max(1, frameGen()), wall);
+            followDisplay(fps, wall);
             // Limit FPS = pictures a second, never more than the screen can show (0 = the screen's rate).
-            int64_t targetUs = fps > 0 ? 1000000 / (fps * std::max(1, frameGen())) : (refreshUs > 0 ? refreshUs : 16666);
+            int64_t targetUs = fps > 0 ? 1000000 / fps : (refreshUs > 0 ? refreshUs : 16666);
             targetUs = std::max(targetUs, refreshUs);
 
             if (wall - smoothLogAt >= std::chrono::seconds(5))
@@ -2420,9 +2434,9 @@ namespace hlgs
                 pendingDraws.clear();
                 pictureClock.newGamePicture(stepUs);
                 // Extra pictures only while the game is at full speed, or they slow it down further.
-                // On at 102%, off above 108%, so it does not flicker on and off.
-                fullSpeed = stepAvgUs * 100 <= vsyncUs * (fullSpeed ? 108 : 102);
-                const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
+                // On at 102%, off above 104% (then held off, see above), so it does not flicker on and off.
+                fullSpeed = holdOff == 0 && stepAvgUs * 100 <= vsyncUs * (fullSpeed ? 104 : 102);
+                const int want = static_cast<int>((pictureClock.frameLength + targetUs / 20) / targetUs);
                 pictures = std::clamp(std::min(frameGen(), want), 1, 4);
                 extraNow = pictures > 1 && fullSpeed;
                 ++logGame;
@@ -3235,8 +3249,8 @@ namespace hlgs
                         y0 = std::min<float>(y0, pendingVerts[i].y);
                         y1 = std::max<float>(y1, pendingVerts[i].y);
                     }
-                    HLGS_VK_LOGI("[2d]   fbp=%u tex=%d n=%u x=%.0f..%.0f y=%.0f..%.0f", static_cast<unsigned>(sd.fbp),
-                                 sd.key.tme ? 1 : 0, static_cast<unsigned>(sd.vertexCount), static_cast<double>(x0),
+                    HLGS_VK_LOGI("[2d]   fbp=%u tex=%d psm=%u n=%u x=%.0f..%.0f y=%.0f..%.0f", static_cast<unsigned>(sd.fbp),
+                                 sd.key.tme ? 1 : 0, static_cast<unsigned>(sd.texPsm), static_cast<unsigned>(sd.vertexCount), static_cast<double>(x0),
                                  static_cast<double>(x1), static_cast<double>(y0), static_cast<double>(y1));
                     if (++shown == 24)
                         break;
@@ -3978,8 +3992,13 @@ namespace hlgs
             const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f) &&
                                   coversScreen(m_verts);
             const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
-            const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
-                                     (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
+            // Full-height column strips build a whole picture (FMV, loading screens). A 64 px column on
+            // the 64 px grid counts in any texture format; other narrow strips only in 32-bit colour.
+            const float stripW = bMaxX - bMinX;
+            const bool onGrid = std::fabs(stripW - 64.0f) <= 2.0f &&
+                                std::fabs(bMinX - 64.0f * std::round(bMinX / 64.0f)) <= 2.0f;
+            const bool isFmvStrip = (p.key.tme && bMinY <= 8.0f && bMaxY >= 440.0f &&
+                                     stripW >= 32.0f && stripW <= 72.0f && (d.texPsm == 0u || onGrid));
             if (!isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;

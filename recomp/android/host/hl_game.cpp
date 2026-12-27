@@ -1,4 +1,5 @@
 #include "hl_game.h"
+#include "hl_fpsprobe.h"
 #include "hl_textid.h"
 
 #if defined(HL_NO_SDL3)
@@ -1467,6 +1468,16 @@ namespace
                 g_p2Hp = hp;
             }
             checkFightWinner(false);
+        }
+        {
+            static const bool s_probe = std::getenv("HL_FPSPROBE") != nullptr;
+            static hl_fpsprobe::State s_state;
+            static uint64_t s_tick = 0u;
+            if (s_probe && f == g_p1Fighter && g_tick != s_tick && validAddress(f) && f < 0x1F00000u - hl_fpsprobe::kBytes)
+            {
+                s_tick = g_tick;
+                hl_fpsprobe::sample(s_state, f, g_rdram + f, stderr);
+            }
         }
         {
             static const bool s_spLog = std::getenv("HL_SP_LOG") != nullptr;

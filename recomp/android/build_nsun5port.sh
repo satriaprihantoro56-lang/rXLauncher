@@ -30,9 +30,6 @@ if [ "$missing" = "1" ]; then
     exit 1
 fi
 
-echo "=== Preparing rr-engine (DiligentCore Vulkan) ==="
-bash "$here/tools/rr_engine.sh"
-
 GLSLC="$NDK/shader-tools/linux-x86_64/glslc"
 SPV_HDR="$here/recomp/android/gsown/hlgs_shaders_spv.h"
 if [ -x "$GLSLC" ]; then
@@ -82,8 +79,8 @@ cmake -S "$here/recomp/android" -B "$OUT" -G Ninja \
     -DHL_EMBED_GSOWN=ON \
     -DHL_GSOWN=ON \
     -DHL_GSOWN_EMBEDDED=ON \
-    -DHL_GSOWN_RR=ON \
-    -DHL_GSOWN_RR_DILIGENT=ON \
+    -DHL_GSOWN_RR=OFF \
+    -DHL_GSOWN_RR_DILIGENT=OFF \
     -DDILIGENT_NO_OPENGL=ON \
     -DHL_GSOWN_VULKAN=ON \
     -DHL_GSOWN_SHARED=OFF \
