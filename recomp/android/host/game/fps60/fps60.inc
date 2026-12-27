@@ -38,12 +38,13 @@ namespace hl_fps60
 
     void installHooks(::PS2Runtime *runtime)
     {
-        if (!enabled() || runtime == nullptr || g_divGetterOrig != nullptr)
+        if (runtime == nullptr || g_divGetterOrig != nullptr)
             return;
         g_divGetterOrig = runtime->lookupFunction(0x105EE0u);
         if (g_divGetterOrig != nullptr)
             runtime->registerFunction(0x105EE0u, dividerGetterHook);
-        std::fprintf(stderr, "[fps60] aktif (v1.89 pacer), hook pembagi %s\n", g_divGetterOrig ? "terpasang" : "GAGAL");
+        std::fprintf(stderr, "[fps60] pacer v1.91 (unlock=%d), hook 0x105EE0 %s\n",
+                     enabled() ? 1 : 0, g_divGetterOrig ? "terpasang" : "GAGAL");
     }
 
     void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider)

@@ -37,13 +37,13 @@ internal object Rxl {
         if (c.getSharedPreferences("nsun5_prefs", Context.MODE_PRIVATE).getInt("lang", 0) == 1) en else id
 
     fun font(c: Context, w: Int): Typeface {
-        val id = when {
-            w >= 700 -> R.font.kanit_bold
-            w >= 600 -> R.font.kanit_semibold
-            else -> R.font.kanit_regular
+        val path = when {
+            w >= 700 -> "font/kanit_bold.ttf"
+            w >= 600 -> "font/kanit_semibold.ttf"
+            else -> "font/kanit_regular.ttf"
         }
-        return fonts.getOrPut("$id") {
-            runCatching { c.resources.getFont(id) }.getOrDefault(Typeface.DEFAULT)
+        return fonts.getOrPut(path) {
+            runCatching { Typeface.createFromAsset(c.assets, path) }.getOrDefault(Typeface.DEFAULT)
         }
     }
 

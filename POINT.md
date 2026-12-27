@@ -1,3 +1,45 @@
+## v1.96
+- **`jp_elf.zip` (`SLPS_258.37` + `SYSTEM.CNF`) lokal di source:** disalin ke `tools/disc/jp_elf.zip` berdampingan dengan `un5_code.zip` untuk referensi/tooling patch 60 Hz NTSC→PAL. Belum dipakai otomatis oleh `build.yml`.
+- **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.96` / `96`.
+
+## v1.95
+- **`dialog.zip` & `un5_code.zip` lokal di source:** disalin ke `tools/textid/dialog.zip` (126 KB) dan `tools/disc/un5_code.zip` (2.8 MB). `.github/workflows/build.yml` sekarang membaca file lokal terlebih dulu dan hanya fallback ke release `iso-private` kalau tidak ada. Release `iso-private` aman dihapus untuk repo private (hapus kedua file lagi sebelum rilis publik).
+- **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.95` / `95`.
+
+## v1.94
+- **IOP/SNDBASE native slot table (`recomp/android/host/game/iop_native/snd_base.inc`):** ditambah tabel `BankSlot slots[16]` yang mencatat `headerAddr`, `headerSize`, `bodySize`, `param16`, status `loaded` / `bound` pada perintah `0x9210`, `0x9400`, `0x9050`, dan `0x00a0`, lengkap dengan helper `activeSlotCount()`.
+- **Unit test baru (`tools/iop_test/snd_base_test.cpp`):** lolos di PC (`ALL PASS`) menguji `sdrdrv 0x8010`, `SNDBASE 0x9212`, `0x9052`, dan `0x00a2` dengan ukuran bank 0 nyata dari `SNDDATA.BIN` (`0x0007CAC0`).
+- **Audit `hl_nominum_vu1.cpp`:** ditemukan `memcmp`/`memcpy` 16 KB per transfer VIF1 saat `!sharedCode`/`!sharedData`, sengaja belum diubah tanpa flag `codeDirty` yang terverifikasi agar tidak memicu bug tekstur/geometri basi.
+- **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.94` / `94`.
+
+## v1.93
+- **Tabel patch 60 FPS PAL terstruktur (`recomp/android/host/game/fps60/fps60_sites.h`):** seluruh **1.417** kandidat site ELF (`SLES-55605`) dan **1.432** kandidat site Battle overlay dimasukkan sebagai tabel C++ terverifikasi (`kElfSites`, `kBtlSites`) plus helper `hl_fps60::deltaScale(actualPeriodMs, basePeriodMs)` (clamp `[0.25, 2.0]`) sebagai fondasi migrasi bertahap delta-time tanpa asal menimpa semua alamat.
+- **Tema warna orange menyeluruh:** `MenuTheme.kt` (`0xFFFF9426`), `GameMenuHost.kt` (`0xFFFF8A1E`), dan `RxlUi.kt` (`0xFFFF8A1E`) sudah orange. Latar `colors_launcher.xml` ikut diganti dari biru gelap (`#04091A`) ke gelap hangat (`#0E0A0C`).
+- **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.93` / `93`.
+
+## v1.92
+- **Bersih-bersih total (sesuai permintaan):**
+  - Folder `app/src/main/java/nsun5/port/launcher/` (22+ file Kotlin UI loby lama yang tidak dipakai) **dihapus** setelah diverifikasi 0 referensi dari luar `launcher/`.
+  - Semua icon biru lama (`*blue*`) **dihapus**, `MainActivityBlue` / `MainActivityOrange` alias dihapus. `nsun5.port.MainActivity` sekarang langsung menjadi `MAIN/LAUNCHER` dengan icon **orange** tunggal.
+  - Semua font `kanit_*.ttf` dipindahkan ke **1 tempat**: `app/src/main/assets/font/`, folder `app/src/main/res/font/` dihapus, dan 5 file Kotlin (`RxlUi.kt`, `NinjaPadView.kt`, `MainActivity.kt`, `TrainingQueue.kt`, `OnlineGame.kt`) diubah ke `Typeface.createFromAsset`.
+- **Unlock 60 FPS tersambung langsung ke menu:** `SettingDefs.kt` sekarang menampilkan toggle **Unlock 60 FPS** (`dr_fps60`), dan `nsun5_main.cpp` memetakan `dr_fps60` ke `HL_FPS60` (dipakai pacer GodHand `fps60.inc` dengan hook `0x105EE0` yang selalu terpasang sejak v1.91).
+- **Terjemahan Story Bahasa Indonesia tanpa batas waktu sempit:** `tools/textid/story.py` menerima `HL_TEXT_MINUTES=0` (tanpa potong waktu) dan `.github/workflows/build.yml` diset `HL_TEXT_MINUTES: "0"` dengan `timeout-minutes: 45`.
+- **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.92` / `92`.
+
+## v1.91
+- **Langsung masuk ke game tanpa loby:** `AndroidManifest.xml` sekarang mengarahkan kedua launcher alias (`MainActivityBlue` / `MainActivityOrange`) langsung ke `nsun5.port.MainActivity` (layar engine yang otomatis minta ISO pertama kali lalu langsung masuk game). Kode Kotlin loby lama belum dihapus fisik agar build GitHub Actions tidak putus.
+- **Perbaikan hook `fps60` / GodHand catch-up:** `recomp/android/host/game/fps60/fps60.inc` sebelumnya langsung `return` saat `HL_FPS60=0`, sehingga `0x105EE0` tidak pernah ter-hook bahkan ketika catch-up `waitDiv=1 / step=2` aktif. Sekarang hook `0x105EE0` selalu terpasang dengan aman (hanya override return value saat `g_on == true`).
+- **Terjemahan Story Bahasa Indonesia di GitHub Actions:** `tools/textid/story.py` sudah terverifikasi mencocokkan **4.295 baris dialog** dari `dialog.zip` dan sudah terpasang di `.github/workflows/build.yml` (cache `story-v1-*`). Waktu per run dinaikkan dari 4 menit menjadi 8 menit (`HL_TEXT_MINUTES: "8"`). Pastikan `dialog.zip` ada di release `iso-private`.
+- **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.91` / `91`.
+
+## v1.90
+- **Akar masalah versi selalu `1.50` di Settings**: `app/src/main/java/nsun5/port/BuildInfo.kt` masih hardcoded `ENGINE_VERSION = "1.50"` dan `VERSION_CODE = 87`, dan `version.properties` ternyata kosong (0 byte). Keduanya sekarang diisi `1.90` / `90`.
+- **Akar masalah di `nsun5.log.txt` terbaru**: log HP masih berasal dari build lama (~v1.81/1.82: terlihat `diag_v180.try`, `diag_v181.done`, `[mm-choose] v9216`). Perubahan v1.88–v1.89 belum sempat ter-compile/ter-install di HP.
+- **Bug #4 (kotak putih Ultimate Jutsu)**: ditemukan tepat di log `whiteTri[0][v16]: p0=(111.2,-47.5) p1=(111.2,400.4) p2=(623.2,-47.5)`. Karena `y1=400.4 < 440`, `unnarrowFullScreen` melewatinya. Sekarang syarat tinggi memakai `y1 - y0 >= 432` dengan batas `y0 <= 8 && y1 >= 392` sehingga flash yang tergeser kembali melebar penuh `0..512` (menutup sisi merah gelap kiri/kanan).
+- **Bug #9 (pilihan Batas FPS)**: `SettingDefs.kt` sekarang hanya menampilkan `30` dan `60` (FPS lebih tinggi dicapai lewat pengali Frame Generation `2x/3x/4x`). `GameActivity.kt` tetap memilih refresh rate layar sesuai `fps_mode * framegen` (maks 144 Hz).
+- **Pengujian PC**: `layout_test.cpp` (termasuk regresi eksak `whiteTri[0][v16]`), `fps60_pace_test.cpp`, `run_pace_test.sh`, `run_bank_test.sh` lolos. Full APK/Kotlin/Vulkan belum dikompilasi di PC ini.
+- **Belum diubah di v1.90**: konsolidasi ulang seluruh UI launcher ke dalam menu setting in-game (risiko tinggi memutus build Kotlin tanpa compiler Android di sandbox); optimasi `GS_CSR` ala GodHand masih tahap rencana berikutnya.
+
 ## v1.89 (tes PC lolos, belum di-compile Android / dites HP)
 Adaptasi arsitektur pacing 60 FPS dari `GodHand-PS2Recomp-main` (tanpa copas kode, disesuaikan ke PAL 50 Hz NSUN5):
 - **`host/game/fps60/fps60.h` + `fps60.inc` (`hl_fps60::Pacer`)**:

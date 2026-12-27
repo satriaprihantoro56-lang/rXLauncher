@@ -32,7 +32,8 @@ namespace hlgs::layout
                 y1 = std::max<float>(y1, v[i].y);
                 flat = flat && v[i].r == v[0].r && v[i].g == v[0].g && v[i].b == v[0].b;
             }
-            if (y0 > 8.0f || y1 < 440.0f || x1 - x0 < 2.0f)
+            // Allow vertically shifted full-screen flashes (e.g. Ultimate Jutsu y=-47.5..400.4).
+            if (y1 - y0 < 432.0f || y0 > 8.0f || y1 < 392.0f || x1 - x0 < 2.0f)
                 return false;
             for (std::size_t i = g; i < g + group; ++i)
             {
@@ -51,7 +52,7 @@ namespace hlgs::layout
         // 1. exactly the narrowed 4:3 box
         const bool box = std::fabs(lo - left) <= 14.0f && std::fabs(hi - right) <= 14.0f;
         // 2. a one-colour flash that also zooms or shakes: wider than the box, over the middle
-        const bool flash = !textured && flat && hi - lo >= hs * 512.0f - 14.0f && lo <= 150.0f && hi >= 362.0f;
+        const bool flash = !textured && flat && hi - lo >= hs * 512.0f - 14.0f && lo <= 160.0f && hi >= 352.0f;
         if (box || flash)
         {
             const float k = 512.0f / (hi - lo);

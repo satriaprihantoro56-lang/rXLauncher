@@ -1,5 +1,6 @@
 // g++ -std=c++17 -Wall -Wextra -DHL_FPS60_PURE_HEADER -I ../../recomp/android/host fps60_pace_test.cpp -o /tmp/t && /tmp/t
 #include "game/fps60/fps60.h"
+#include "game/fps60/fps60_sites.h"
 #include <cstdio>
 
 static int fails = 0;
@@ -58,6 +59,13 @@ int main()
         const PaceResult r = p.tick(true, false, 250.0, 40.0);
         CHECK(r.step == 1u && p.gp.behind == 0.0);
     }
+
+    // v1.93: deltaScale & verified site table counts
+    CHECK(kElfSiteCount == 1417u && kBtlSiteCount == 1432u);
+    CHECK(deltaScale(40.0, 40.0) == 1.0);
+    CHECK(deltaScale(20.0, 40.0) == 0.5);
+    CHECK(deltaScale(1.0, 40.0) == 0.25);
+    CHECK(deltaScale(200.0, 40.0) == 2.0);
 
     std::printf(fails ? "%d FAILED\n" : "ALL PASS\n", fails);
     return fails != 0;

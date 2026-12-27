@@ -793,7 +793,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val kanit: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.kanit_semibold) }.getOrNull() ?: Typeface.DEFAULT_BOLD
+    private val kanit: Typeface = runCatching { Typeface.createFromAsset(context.assets, "font/kanit_semibold.ttf") }.getOrNull() ?: Typeface.DEFAULT_BOLD
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = kanit }
     private val dash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

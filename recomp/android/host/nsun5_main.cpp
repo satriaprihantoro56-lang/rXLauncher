@@ -300,6 +300,8 @@ namespace
                 hl_game::g_textId = v != 0;
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
+            else if (!std::strcmp(line, "dr_fps60"))
+                setenv("HL_FPS60", v != 0 ? "1" : "0", 0);
             else if (!std::strcmp(line, "special_one"))
                 hl_game::g_specialOn = false;
             else if (!std::strcmp(line, "special_button"))

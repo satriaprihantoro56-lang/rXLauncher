@@ -41,13 +41,18 @@ jobs:
           fi
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
-      - name: Download un5_code.zip from iso-private
+      - name: Prepare un5_code.zip (local first, fallback iso-private)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p build/disc "$RUNNER_TEMP/un5_code"
-          gh release download iso-private --repo "${{ github.repository }}" -p un5_code.zip -D "$RUNNER_TEMP/un5_code" --clobber
-          unzip -q -o "$RUNNER_TEMP/un5_code/un5_code.zip" -d build/disc
+          if [ -f tools/disc/un5_code.zip ]; then
+            echo "Using local tools/disc/un5_code.zip"
+            unzip -q -o tools/disc/un5_code.zip -d build/disc
+          else
+            gh release download iso-private --repo "${{ github.repository }}" -p un5_code.zip -D "$RUNNER_TEMP/un5_code" --clobber
+            unzip -q -o "$RUNNER_TEMP/un5_code/un5_code.zip" -d build/disc
+          fi
           ls -lh build/disc/
 
       - name: Restore Indonesian translation progress
@@ -85,15 +90,18 @@ jobs:
 
       - name: Translate story dialog to Indonesian
         continue-on-error: true
-        timeout-minutes: 8
+        timeout-minutes: 45
         env:
           GH_TOKEN: ${{ github.token }}
-          HL_TEXT_MINUTES: "4"
+          HL_TEXT_MINUTES: "0"
         run: |
-          if gh release download iso-private --repo "${{ github.repository }}" -p dialog.zip -D "$RUNNER_TEMP/dialog" --clobber; then
+          if [ -f tools/textid/dialog.zip ]; then
+            echo "Using local tools/textid/dialog.zip"
+            python3 tools/textid/story.py tools/textid/dialog.zip
+          elif gh release download iso-private --repo "${{ github.repository }}" -p dialog.zip -D "$RUNNER_TEMP/dialog" --clobber; then
             python3 tools/textid/story.py "$RUNNER_TEMP/dialog/dialog.zip"
           else
-            echo "::warning::dialog.zip belum ada di release iso-private"
+            echo "::warning::dialog.zip tidak ditemukan lokal maupun di release iso-private"
           fi
 
       - name: Save story translation progress

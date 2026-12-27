@@ -41,7 +41,8 @@ def main(path, engine=auto.google, pause=1.0):
     start = time.time()
     with open(TSV, 'a', encoding='utf-8') as f:
         for batch in auto.batches(todo):
-            if time.time() - start > float(os.environ.get('HL_TEXT_MINUTES', '4')) * 60:
+            max_min = float(os.environ.get('HL_TEXT_MINUTES', '0'))
+            if max_min > 0 and time.time() - start > max_min * 60:
                 print('::warning::Waktu habis, sisanya di build berikutnya.')
                 break
             try:

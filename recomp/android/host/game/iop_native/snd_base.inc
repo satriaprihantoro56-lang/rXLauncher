@@ -13,6 +13,16 @@ namespace hl_snd_native
         int32_t masterVol = 0x3FFF;
     };
 
+    struct BankSlot
+    {
+        uint32_t headerAddr = 0u;
+        uint32_t headerSize = 0u;
+        uint32_t bodySize = 0u;
+        uint16_t param16 = 0u;
+        bool loaded = false;
+        bool bound = false;
+    };
+
     struct SndBaseState
     {
         char dataDir[64]{};
@@ -20,7 +30,17 @@ namespace hl_snd_native
         bool bankRequested = false;
         uint32_t cmdCounts[8]{};
         uint32_t lastFno = 0u;
+        BankSlot slots[16]{};
     };
+
+    inline uint32_t activeSlotCount(const SndBaseState &st)
+    {
+        uint32_t n = 0u;
+        for (const auto &sl : st.slots)
+            if (sl.loaded || sl.bound)
+                ++n;
+        return n;
+    }
 
     SdrState g_sdr{};
     SndBaseState g_snd{};
@@ -108,9 +128,14 @@ namespace hl_snd_native
     {
         g_snd.lastFno = fno;
         traceSndBase(fno, guestWord(rdram, sendBuf), guestWord(rdram, sendBuf + 4u));
+        const uint32_t slotIdx = fno & 0x0Fu;
+        BankSlot &slot = g_snd.slots[slotIdx];
         switch (fno & 0xFFF0u)
         {
-        case 0x00a0u: ++g_snd.cmdCounts[0]; break; // simpan 2 byte per slot
+        case 0x00a0u:
+            ++g_snd.cmdCounts[0];
+            slot.param16 = static_cast<uint16_t>(guestWord(rdram, sendBuf) & 0xFFFFu);
+            break; // simpan 2 byte per slot
         case 0x00b0u: ++g_snd.cmdCounts[1]; break; // modhsyn#10
         case 0x0100u:
         case 0x0140u: ++g_snd.cmdCounts[2]; break;
@@ -127,11 +152,21 @@ namespace hl_snd_native
             g_snd.bankRequested = true;
             std::fprintf(stderr, "[iop-native] SNDBASE bank='%s'\n", g_snd.bankFile);
             break;
-        case 0x8010u:
-        case 0x8100u:
         case 0x9050u: // pasang header bank ke slot
+            ++g_snd.cmdCounts[6];
+            slot.headerAddr = guestWord(rdram, sendBuf);
+            slot.bound = true;
+            break;
         case 0x9210u: // muat bank
         case 0x9400u: // muat bank jenis kedua
+            ++g_snd.cmdCounts[6];
+            slot.headerAddr = guestWord(rdram, sendBuf);
+            slot.headerSize = guestWord(rdram, sendBuf + 4u);
+            slot.bodySize = guestWord(rdram, sendBuf + 12u);
+            slot.loaded = (slot.bodySize > 0u);
+            break;
+        case 0x8010u:
+        case 0x8100u:
             ++g_snd.cmdCounts[6];
             break;
         default:

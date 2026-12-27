@@ -140,6 +140,19 @@ int main()
     CHECK(!isStartBattleWhiteVeil(false, true, false, 0, 512, 0, 448, true, false)); // after opening window
     CHECK(!isStartBattleWhiteVeil(true, true, false, 0, 512, 0, 448, true, true));   // textured untouched
 
+    // v1.90: exact whiteTri[0][v16] from nsun5.log.txt (Ultimate Jutsu shifted flash)
+    {
+        std::vector<V> uj = {
+            {111.2f, -47.5f, 255, 255, 255},
+            {111.2f, 400.4f, 255, 255, 255},
+            {623.2f, -47.5f, 255, 255, 255},
+            {623.2f, -47.5f, 255, 255, 255},
+            {111.2f, 400.4f, 255, 255, 255},
+            {623.2f, 400.4f, 255, 255, 255},
+        };
+        CHECK(unnarrowFullScreen(uj, hs, false, false) && full(uj));
+    }
+
     std::printf(fails ? "%d FAILED\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

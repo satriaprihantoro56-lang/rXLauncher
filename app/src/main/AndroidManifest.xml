@@ -35,8 +35,8 @@
         android:isGame="true"
         android:appCategory="game"
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@mipmap/ic_launcher_orange"
+        android:roundIcon="@mipmap/ic_launcher_orange_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.NSUN5.Full"
         android:localeConfig="@xml/locales_config">
@@ -47,52 +47,18 @@
 
         <activity
             android:name="nsun5.port.MainActivity"
-            android:exported="false"
+            android:exported="true"
             android:launchMode="singleTop"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden|keyboard|navigation"
-            android:theme="@style/Theme.NSUN5.Full" />
-
-        <activity
-            android:name="nsun5.port.launcher.MainActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|smallestScreenSize"
-            android:exported="true"
-            android:screenOrientation="sensorLandscape"
-            android:theme="@style/Theme.NSUN5Launcher"
-            android:windowSoftInputMode="adjustNothing" />
-
-        <activity-alias
-            android:name="nsun5.port.MainActivityBlue"
-            android:enabled="true"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_blue"
-            android:roundIcon="@mipmap/ic_launcher_blue_round"
-            android:label="@string/app_name"
-            android:targetActivity="nsun5.port.launcher.MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name="nsun5.port.MainActivityOrange"
-            android:enabled="false"
-            android:exported="true"
             android:icon="@mipmap/ic_launcher_orange"
             android:roundIcon="@mipmap/ic_launcher_orange_round"
-            android:label="@string/app_name"
-            android:targetActivity="nsun5.port.launcher.MainActivity">
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.NSUN5.Full">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity-alias>
-
-        <service
-            android:name="nsun5.port.launcher.music.MusicService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+        </activity>
 
         <activity
             android:name="nsun5.port.OnlineRestartActivity"
