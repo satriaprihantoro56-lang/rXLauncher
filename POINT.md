@@ -1,3 +1,30 @@
+## v1.89 (tes PC lolos, belum di-compile Android / dites HP)
+Adaptasi arsitektur pacing 60 FPS dari `GodHand-PS2Recomp-main` (tanpa copas kode, disesuaikan ke PAL 50 Hz NSUN5):
+- **`host/game/fps60/fps60.h` + `fps60.inc` (`hl_fps60::Pacer`)**:
+  - **Mode unlock (`HL_FPS60=1`):** jalan di `step=1` (50 Hz native saat fight). Jika jam dinding tertinggal `> 8 ms`, otomatis turun sementara ke `step=2` supaya game tidak pernah slow-motion.
+  - **Mode normal (30 / 25 fps, `divider=2`):** jika HP tertinggal, hanya membuang vblank kosong duplikat (`waitDiv=1`, `step` tetap `2`) agar kecepatan dunia tetap 1.0x tanpa merusak fisika.
+  - **State `gp` vs `ev` dipisah** agar cutscene tidak melompat di depan audio ADX.
+  - Lonjakan pause/loading `>= 100 ms` diabaikan agar tidak memicu catch-up burst.
+- **Tes baru:** `tools/gsown_test/fps60_pace_test.cpp` (**ALL PASS**, `-Wall -Wextra`).
+- Semua perbaikan **v1.88** (Bug #1–#6, `hl_story_id.h` 12 baris pembuka Konoha, `bank_test` 73/73 bank `SNDDATA.BIN`) ikut terbawa.
+- **Belum beres (jujur):**
+  - Menukar mesin FPS Eropa pakai versi Jepang 60 Hz membutuhkan **file ELF/ISO versi Jepang** (belum ada di arsip).
+  - Delta-time penuh per field (`fps60_sites_BTL.csv`: timer ronde, hitstun, posisi vs kecepatan) belum dipetakan satu per satu.
+  - IOP full native 100% (lepas `ps2xIOP`) masih menunggu penyambungan pemutar bank `SNDDATA.BIN` ke mixer `modhsyn`.
+  - Sisa ~4.283 baris dialog cerita perlu diterjemahkan CI (`tools/textid/story.py`).
+  - Kompilasi Android APK + profil VU1 di HP belum dilakukan.
+
+## v1.88 (tes PC lolos, belum di-compile Android / dites HP)
+Perbaikan langsung dari 6 screenshot (`744722`–`744776`) + `TEST.zip` (base v1.87) + `SNDDATA.BIN`:
+- **Bug #1 (transisi Mode Select):** `host/game/mode_select.inc` memajukan `state=6->7` saat `msgId==0` agar tidak memantul ulang ke menu pemilihan mode saat masuk Master Mode.
+- **Bug #2 (WINNER `744776.jpg` terpotong vertikal):** `hlgs_layout.h` (`expandResultScissor`) + `hlgs_vk_backend.cpp` membuka scissor 4:3 ke `0..511` saat `stretch` aktif supaya potret hijau/oranye tidak terpotong di batas 4:3.
+- **Bug #3 (Start Battle `744772.jpg` putih transparan):** `hlgs_vk_backend.cpp` tidak lagi melembutkan quad putih saat `inOpeningFight` (240 frame awal fight) dan `isStartBattleWhiteVeil` memeriksa `d.key.blendEnable` (menangkap selubung putih bawaan maupun hasil konversi).
+- **Bug #4 (Ultimate Jutsu `744775.jpg`/`744774.jpg`):** `unnarrowFullScreen` tetap melebarkan kilatan tengah ke `0..512` tanpa menulis `depthWrite=true`.
+- **Bug #5 (Master Mode loading `744723.jpg` garis hitam kiri-kanan):** `isLoadingHorizontalWipe` mencegah bar hitam tepi layar dijepit oleh `hs` ke tengah 4:3.
+- **Bug #6 (Story masih Inggris `744722.jpg`):** `hl_story_id.h` di v1.87 ternyata kosong (7 baris). Di v1.88 sudah diisi 12 baris pembuka Konoha/Old Lady terverifikasi dari `dialog.zip` (`gz_11108000.bin`, hash FNV-1a cocok, `len <= orig_len`) + `tools/textid/story.tsv`. Sisa ~4.283 baris diterjemahkan CI (`tools/textid/story.py`).
+- **IOP / SNDDATA.BIN:** `tools/iop_test/run_bank_test.sh` diverifikasi pada `SNDDATA.BIN` (22 MB): **73 bank, 0 gagal, 3.035 sampel, 2.325 program, 198.340 nada, `cocok_log=ya`**. Masih perlu penyambungan pemutar bank ke `modhsyn`/mixer dan pelepasan `ps2xIOP`.
+- **60 FPS native:** masih memakai dasar v1.87 (`fps60.inc`, default mati `HL_FPS60`). Tahap 2 butuh pemetaan penulis offset posisi vs kecepatan di `BTL.BIN` (`fps60_sites_BTL.csv`).
+
 # POINT.md: serah terima NSUN5 port Android (v1.79, 27 Des 2026)
 
 ## v1.84 (belum di-compile Android / dites HP)

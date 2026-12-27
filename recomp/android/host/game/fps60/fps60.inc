@@ -7,51 +7,27 @@ namespace hl_fps60
     namespace
     {
         ::PS2Runtime::RecompiledFunction g_divGetterOrig = nullptr;
-        bool g_on = false;      // divider 1 is in force right now
-        uint8_t g_saved = 0u;   // the game's divider before we changed it
+        bool g_on = false;       // custom pacing (step 1 or catch-up waitDiv 1) active
+        uint8_t g_step = 2u;     // step returned to game logic via 0x105EE0
+        uint8_t g_saved = 0u;    // original divider before we changed it
         uint32_t g_fighter = 0u;
+        Pacer g_pacer{};
+        std::chrono::steady_clock::time_point g_t0{};
+
+        double nowMs()
+        {
+            const auto n = std::chrono::steady_clock::now();
+            if (g_t0.time_since_epoch().count() == 0)
+                g_t0 = n;
+            return std::chrono::duration<double, std::milli>(n - g_t0).count();
+        }
 
         void dividerGetterHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
         {
             g_divGetterOrig(rdram, ctx, runtime);
             if (g_on)
-                SET_GPR_U32(ctx, 2, 1u);
+                SET_GPR_U32(ctx, 2, static_cast<uint32_t>(g_step));
         }
-
-        // Too slow at full rate (under 45 of 50 vsyncs a second, 3 seconds in a row): use the game's own
-        // divider for a while, so the fight never runs in slow motion for long.
-        struct Fallback
-        {
-            std::chrono::steady_clock::time_point from{};
-            int ticks = 0, slow = 0, rest = 0, wait = 10, rate = 50;
-
-            bool update()
-            {
-                const auto now = std::chrono::steady_clock::now();
-                if (from.time_since_epoch().count() == 0)
-                    from = now;
-                ++ticks;
-                const double s = std::chrono::duration<double>(now - from).count();
-                if (s >= 1.0)
-                {
-                    rate = static_cast<int>(ticks / s + 0.5);
-                    ticks = 0;
-                    from = now;
-                    if (rest > 0)
-                        --rest;
-                    else if (rate >= 45)
-                        slow = 0;
-                    else if (++slow >= 3)
-                    {
-                        slow = 0;
-                        rest = wait;
-                        wait = wait < 80 ? wait * 2 : 80;
-                        std::fprintf(stderr, "[fps60] HP tidak kuat (%d vsync/dtk), kembali ke normal %d dtk\n", rate, rest);
-                    }
-                }
-                return rest == 0;
-            }
-        } g_fallback;
     }
 
     bool enabled()
@@ -67,7 +43,7 @@ namespace hl_fps60
         g_divGetterOrig = runtime->lookupFunction(0x105EE0u);
         if (g_divGetterOrig != nullptr)
             runtime->registerFunction(0x105EE0u, dividerGetterHook);
-        std::fprintf(stderr, "[fps60] aktif, hook pembagi %s\n", g_divGetterOrig ? "terpasang" : "GAGAL");
+        std::fprintf(stderr, "[fps60] aktif (v1.89 pacer), hook pembagi %s\n", g_divGetterOrig ? "terpasang" : "GAGAL");
     }
 
     void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider)
@@ -81,16 +57,32 @@ namespace hl_fps60
                 divider = static_cast<uint8_t>(envDivider);
             return;
         }
-        const bool want = enabled() && overlay == 1 && g_fallback.update();
-        if (want)
+        const bool inFight = (overlay == 1);
+        if (!inFight)
         {
-            if (!g_on)
-                g_saved = divider;
-            divider = 1u;
+            if (g_on)
+            {
+                divider = g_saved ? g_saved : 2u;
+                g_on = false;
+                g_step = 2u;
+            }
+            return;
         }
-        else if (g_on && divider == 1u) // also when the fight is left
-            divider = g_saved;
-        g_on = want;
+        const PaceResult pr = g_pacer.tick(enabled(), /*isEvent=*/false, nowMs(), /*periodMs=*/40.0);
+        if (!g_on)
+            g_saved = divider;
+        if (enabled() || pr.waitDiv != 2u)
+        {
+            g_on = true;
+            g_step = pr.step;
+            divider = pr.waitDiv;
+        }
+        else if (g_on)
+        {
+            divider = g_saved ? g_saved : 2u;
+            g_on = false;
+            g_step = 2u;
+        }
     }
 
     // Once a second: the first fighter's frame counters. Twice the usual rise per second means that
@@ -106,7 +98,7 @@ namespace hl_fps60
         if (fighterAddr != g_fighter || tick < s_next || s_lines >= 120u)
         {
             if (fighterAddr != g_fighter && tick > s_next + 200u)
-                g_fighter = fighterAddr; // a new fight put the fighter elsewhere
+                g_fighter = fighterAddr;
             return;
         }
         s_next = tick + 50u;
@@ -117,7 +109,8 @@ namespace hl_fps60
         std::memcpy(&a, f + 0x1c4, 4);
         std::memcpy(&b, f + 0x4c4, 4);
         std::memcpy(&anim, f + 0x1c8, 4);
-        std::fprintf(stderr, "[fps60] t=%llu on=%d rate=%d c1c4=%u c4c4=%u anim=%.1f\n",
-                     static_cast<unsigned long long>(tick), g_on ? 1 : 0, g_fallback.rate, a, b, static_cast<double>(anim));
+        std::fprintf(stderr, "[fps60] t=%llu on=%d step=%u behind=%.1f c1c4=%u c4c4=%u anim=%.1f\n",
+                     static_cast<unsigned long long>(tick), g_on ? 1 : 0, static_cast<unsigned>(g_step),
+                     g_pacer.gp.behind, a, b, static_cast<double>(anim));
     }
 }

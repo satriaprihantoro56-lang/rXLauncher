@@ -152,6 +152,43 @@ namespace hlgs::layout
         return std::clamp(static_cast<int>((gamePictureUs + refreshUs / 4) / refreshUs), 1, pictures);
     }
 
+    // Master Mode / area loading screens draw horizontal wipe or black fade strips that must not be
+    // squeezed into the 4:3 center (which causes jagged black horizontal streaks on the left/right edges).
+    inline bool isLoadingHorizontalWipe(bool textured, float minX, float maxX, float minY, float maxY,
+                                        float r, float g, float b)
+    {
+        const float w = maxX - minX;
+        const float h = maxY - minY;
+        const bool isDarkBar = !textured && r <= 12.0f && g <= 12.0f && b <= 12.0f;
+        const bool touchesEdge = (minX <= 8.0f || maxX >= 504.0f);
+        if (isDarkBar && touchesEdge && w >= 64.0f && h >= 1.0f && h <= 448.0f)
+            return true;
+        if (textured && w >= 240.0f && minY <= 12.0f && maxY >= 436.0f)
+            return true;
+        return false;
+    }
+
+    // Start Battle emits a full-screen white veil (alpha < 128). Whether natively blended or converted
+    // from an opaque fade quad, drop it during the opening frames of a fight so the arena stays clear.
+    inline bool isStartBattleWhiteVeil(bool textured, bool blendEnable, bool depthWrite,
+                                       float minX, float maxX, float minY, float maxY,
+                                       bool allWhiteLowAlpha, bool inOpeningWindow)
+    {
+        return inOpeningWindow && !textured && blendEnable && !depthWrite &&
+               allWhiteLowAlpha && minX <= 2.0f && maxX >= 510.0f && minY <= 8.0f && maxY >= 440.0f;
+    }
+
+    // In result/WINNER stretch mode, expand any narrowed 4:3 scissor to full screen so background
+    // portraits (e.g. demon/summon art) are never sliced vertically at the 4:3 border.
+    inline void expandResultScissor(bool stretchMode, int32_t &scissorX0, int32_t &scissorX1)
+    {
+        if (stretchMode)
+        {
+            scissorX0 = 0;
+            scissorX1 = 511;
+        }
+    }
+
     inline int sanitizeFps(int fps)
     {
         return (fps == 0 || fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 144 || fps == 240) ? fps : 60;

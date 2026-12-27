@@ -124,6 +124,22 @@ int main()
     CHECK(fitToRefresh(4, 40000, 16666) == 2 && fitToRefresh(4, 40000, 8333) == 4);
     CHECK(fitToRefresh(2, 20000, 16666) == 1 && fitToRefresh(3, 40000, 0) == 3);
 
+    // v1.88: Bug #2 (WINNER scissor), Bug #3 (Start Battle veil), Bug #5 (Master Mode loading wipes)
+    int32_t sx0 = 104, sx1 = 407;
+    expandResultScissor(false, sx0, sx1);
+    CHECK(sx0 == 104 && sx1 == 407);
+    expandResultScissor(true, sx0, sx1);
+    CHECK(sx0 == 0 && sx1 == 511);
+
+    CHECK(isLoadingHorizontalWipe(false, 0, 120, 40, 48, 0, 0, 0));    // left black streak bar
+    CHECK(isLoadingHorizontalWipe(false, 390, 512, 100, 108, 0, 0, 0)); // right black streak bar
+    CHECK(!isLoadingHorizontalWipe(false, 120, 390, 100, 120, 0, 0, 0)); // centered dark box untouched
+    CHECK(!isLoadingHorizontalWipe(false, 0, 120, 40, 48, 255, 240, 120)); // colored left bar untouched
+
+    CHECK(isStartBattleWhiteVeil(false, true, false, 0, 512, 0, 448, true, true));
+    CHECK(!isStartBattleWhiteVeil(false, true, false, 0, 512, 0, 448, true, false)); // after opening window
+    CHECK(!isStartBattleWhiteVeil(true, true, false, 0, 512, 0, 448, true, true));   // textured untouched
+
     std::printf(fails ? "%d FAILED\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

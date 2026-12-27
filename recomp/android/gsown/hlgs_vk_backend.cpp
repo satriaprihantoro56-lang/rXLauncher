@@ -3995,12 +3995,18 @@ namespace hlgs
             d.scissorX0 = 0;
             d.scissorX1 = 511;
         }
-        // v1.75: Prevent untextured opaque white flash/fade quads (Ultimate Jutsu W[1181],
-        // START BATTLE top/bottom white bands, loading cuts) from blanking the screen solid white
-        // while offscreen render-target feedback (rt=300 bad=300) is unavailable.
+        // v1.88 (Bug #2 WINNER): expand any game-side 4:3 scissor when result stretch is active
+        // so background demon/summon portraits are never sliced vertically at the 4:3 edges.
+        if (p.frame.fbp == 0u && m_impl->stretch.load(std::memory_order_relaxed))
+            layout::expandResultScissor(true, d.scissorX0, d.scissorX1);
+
+        // v1.88 (Bug #3 Start Battle / Bug #4 Ultimate Jutsu): soften only true mid-battle white
+        // flash overlays, and let Start Battle's opening veil drop check both native and softened blends.
+        const bool inOpeningFight = m_impl->wideCam.load(std::memory_order_relaxed) &&
+                                    m_impl->frameCounter < m_impl->wideSince.load(std::memory_order_relaxed) + 240u;
         if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && !m_verts.empty() &&
             m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f &&
-            m_verts[0].a >= 220.0f && m_impl->pendingDraws.size() >= 8u)
+            m_verts[0].a >= 220.0f && m_impl->pendingDraws.size() >= 8u && !inOpeningFight)
         {
             float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
             float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
@@ -4021,8 +4027,6 @@ namespace hlgs
             }
         }
         // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
-        // During Ultimate Jutsu flashes the game sets depthWrite=false (zmsk=1); forcing depthWrite=true
-        // wipes the Z-buffer at z=0 and leaves the center 4:3 screen stuck solid white.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
         if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !m_impl->stretch.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
@@ -4037,23 +4041,20 @@ namespace hlgs
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            // A batch of scattered HUD sprites can have a screen-wide bounding box; it is a
-            // background only if its triangles really fill the screen.
-            // v1.74: Full-screen backgrounds, cut-in flashes, and wide overlays must not be squeezed to 4:3
-            // (prevents 4:3 seams on Title, Winner, Start Battle, and Ultimate Jutsu close-ups).
             const bool isFullBg = (bMinX <= 12.0f && bMaxX >= 500.0f && (bMaxY - bMinY) >= 380.0f) &&
                                   (coversScreen(m_verts) || m_verts.size() <= 6u);
             const bool isFullWidthBar = !p.key.tme && bMinX <= 8.0f && bMaxX >= 504.0f &&
                                         (!isSolidWhiteBg || (bMinY <= 12.0f && bMaxY >= 436.0f));
-            // Full-height column strips build a whole picture (FMV, loading screens). A 64 px column on
-            // the 64 px grid counts in any texture format; other narrow strips only in 32-bit colour.
+            // v1.88 (Bug #5 Master Mode loading): keep horizontal black edge wipe bars un-squeezed.
+            const bool isLoadingWipe = layout::isLoadingHorizontalWipe(p.key.tme, bMinX, bMaxX, bMinY, bMaxY,
+                                                                       m_verts[0].r, m_verts[0].g, m_verts[0].b);
             const float stripW = bMaxX - bMinX;
             const bool onGrid = std::fabs(stripW - 64.0f) <= 2.0f &&
                                 std::fabs(bMinX - 64.0f * std::round(bMinX / 64.0f)) <= 2.0f;
             const bool isFmvStrip = (p.key.tme && bMinY <= 12.0f && bMaxY >= 436.0f &&
                                      ((stripW >= 32.0f && stripW <= 72.0f && (d.texPsm == 0u || onGrid)) ||
                                       stripW >= 240.0f));
-            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
+            if (!isFullBg && !isFullWidthBar && !isFmvStrip && !isLoadingWipe)
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)
@@ -4066,11 +4067,9 @@ namespace hlgs
             }
         }
 
-        // Start battle: selubung putih transparan selayar (log: rgba 255,255,255,80, x 0..512 y 0..448)
-        // dibuang selama 240 gambar pertama fight. Kilatan putih pekat tidak kena.
-        if (p.frame.fbp == 0u && !p.key.tme && p.key.blendEnable && !p.key.depthWrite && m_verts.size() >= 3u &&
-            m_verts.size() <= 6u && m_impl->wideCam.load(std::memory_order_relaxed) &&
-            m_impl->frameCounter < m_impl->wideSince.load(std::memory_order_relaxed) + 240u)
+        // Start battle: selubung putih transparan selayar (baik bawaan maupun hasil pelembutan)
+        // dibuang selama 240 gambar pertama fight.
+        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u && inOpeningFight)
         {
             float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
             bool veil = true;
@@ -4082,7 +4081,8 @@ namespace hlgs
                 y1 = std::max<float>(y1, vv.y);
                 veil = veil && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f && vv.a < 128.0f;
             }
-            if (veil && x0 <= 2.0f && x1 >= 510.0f && y0 <= 8.0f && y1 >= 440.0f)
+            if (layout::isStartBattleWhiteVeil(p.key.tme, d.key.blendEnable, d.key.depthWrite,
+                                               x0, x1, y0, y1, veil, inOpeningFight))
             {
                 ++m_impl->statEarlyDrop;
                 return;

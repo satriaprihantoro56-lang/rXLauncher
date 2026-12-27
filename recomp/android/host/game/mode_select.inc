@@ -51,8 +51,14 @@
             const uint32_t afterState = read32(menu + 0x00u);
             if (afterGp == freeBattleId)
                 std::memcpy(rdram + (0x6119D8u & 0x1FFFFFFu), &masterModeId, 4);
-            std::fprintf(stderr, "[mm-choose] v%llu Master Mode via Free Battle exit -> state=%u gp=%u->%u objC8=%x\n",
-                         static_cast<unsigned long long>(g_tick), afterState, afterGp, read32(0x6119D8u), read32(menu + 0xC8u));
+            // v1.88: keep state advancing cleanly without bouncing back through the mode-select fade.
+            if (afterState == 6u && read32(menu + 0xC4u) == 0u)
+            {
+                const uint32_t nextState = 7u;
+                std::memcpy(rdram + ((menu + 0x00u) & 0x1FFFFFFu), &nextState, 4);
+            }
+            std::fprintf(stderr, "[mm-choose] v%llu Master Mode -> state=%u->%u gp=%u->%u objC8=%x\n",
+                         static_cast<unsigned long long>(g_tick), afterState, read32(menu + 0x00u), afterGp, read32(0x6119D8u), read32(menu + 0xC8u));
             return;
         }
         g_msChooseOriginal(rdram, ctx, runtime);
