@@ -173,10 +173,12 @@ namespace hlgs::layout
     // from an opaque fade quad, drop it during the opening frames of a fight so the arena stays clear.
     inline bool isStartBattleWhiteVeil(bool textured, bool blendEnable, bool depthWrite,
                                        float minX, float maxX, float minY, float maxY,
-                                       bool allWhiteLowAlpha, bool inOpeningWindow)
+                                       bool allWhiteLowAlpha, bool inOpeningWindow,
+                                       bool allWhiteOpaque = false)
     {
-        return inOpeningWindow && !textured && blendEnable && !depthWrite &&
-               allWhiteLowAlpha && minX <= 2.0f && maxX >= 510.0f && minY <= 8.0f && maxY >= 440.0f;
+        return inOpeningWindow && !textured && !depthWrite &&
+               (allWhiteOpaque || (blendEnable && allWhiteLowAlpha)) &&
+               minX <= 2.0f && maxX >= 510.0f && minY <= 8.0f && maxY >= 440.0f;
     }
 
     // In result/WINNER stretch mode, expand any narrowed 4:3 scissor to full screen so background

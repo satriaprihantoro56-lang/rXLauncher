@@ -1,3 +1,40 @@
+## v2.01 - belum di-compile
+- Menu game: layar penuh, tab dan nilai pakai ‹ ›, petunjuk tombol PS2, tab Musik (`engine/MusicTab.kt`). Tema tetap oranye.
+- Belum: tulis ulang Dynamic Island + pemutar penuh, hapus sisa liquid glass.
+
+## v2.01 - belum di-compile
+- Menu game: layar penuh, tab dan nilai pakai ‹ ›, petunjuk tombol PS2, tab Musik (`engine/MusicTab.kt`). Tema tetap oranye.
+- Belum: tulis ulang Dynamic Island + pemutar penuh, hapus sisa liquid glass.
+
+## v2.00 (2026-12-27) - cek sintaks di PC, BELUM di-compile Android / dites HP
+- Banding PAL vs JP (SLPS_258.37): setter vsync per gambar PAL `0x1076a0` = JP `0x107560`; keduanya mengisi 2 di tempat yang sama (PAL `0x1e6dac`, JP `0x1e11c4`). Secara statis JP juga 30 fps di mode itu, jadi kode JP bukan jalan pintas ke 60.
+- Konstanta waktu beda hanya di ELF: `0x267e9c`, `0x27c85c`, `0x2fa7d0` (1/25 vs 1/30, argumen f13 ke `0x22f1c0`), `0x1e59a4` (1/50 vs 1/60, belum ditangani). BTL/ADV/ETC tidak ada yang cocok beda.
+- `fps60.inc`: hook `0x22f1c0`, dt 0.04 -> 0.02 saat step=1. Cek log `[fps60] dt 0x22f1c0`.
+
+## v1.99 (2026-12-27) - lulus tes PC, BELUM di-compile Android / dites HP
+- Story Indonesia: `hl_story.h` menyusun ulang tiap blok dialog (panjang blok tetap), sisa ruang baris pendek dipakai baris panjang. Baris yang tetap tidak muat tetap Inggris. Tes: `tools/textid/test/story_test.cpp`.
+- Asumsi: game membaca baris berurutan lewat `#` (log v1.96: refs=0). Kalau dialog tertukar/kacau di HP, ini penyebabnya.
+- Temuan: `hl_nominum_vu1.cpp` tidak dipakai (log `[nvu1] stubbed`), jadi optimasi memcmp 16 KB di sana TIDAK berguna. Coret dari daftar.
+- Cek HP: log `[story] ... repack replaced=N long=M`, tag `[fps60] pacer v1.99`.
+
+## v1.98 (2026-12-27)
+- **Tampilan Menu Game (`GameMenuHost.kt`) diubah dari liquid glass ke matte oranye ala lobby:** hapus `RenderEffect.createBlurEffect(28f)` dan lapisan putih transparan; ganti ke panel solid matte `#140F12 → #0E0A0C` dengan border oranye `#55FF8A1E` dan indikator tab aktif oranye solid `#FF9B3A → #FF8A1E`. Selain sesuai tema oranye, ini juga menghilangkan beban blur GPU saat membuka menu.
+- **Otomasi `tools/disc/jp_elf.zip` di CI (`.github/workflows/build.yml`):** ditambah langkah ekstrak & cek lokal `tools/disc/jp_elf.zip` ke `build/disc_jp/` setelah `un5_code.zip`.
+- **Audit mutex `surface detached` (`hlgs_vk_backend.cpp`):** terverifikasi bahwa `surfaceChanged()`, `surfaceDestroyed()`, dan `vsync()` (yang memanggil `vkAcquireNextImageKHR` & `vkQueuePresentKHR`) sudah sama-sama memegang `m_impl->stateMtx` (baris 3792, 3821, 4324), sehingga tidak ditambah kunci ganda yang berisiko deadlock.
+- **Tag `fps60.inc` dinaikkan ke `v1.98`.**
+- **Catatan jujur (belum tuntas di v1.98):**
+  - WINNER (`744904.jpg`): potongan tajam pada portrait iblis hijau/oranye berasal dari batas quad/UV asli PS2; butuh capture log draw WINNER (`tbp`/`xy`/`uv`) khusus untuk menentukan apakah perlu fade alpha di tepi quad atau penyesuaian UV.
+  - Belum dikerjakan: tekstur Rasengan hilang (`744903.jpg`), menu memantul ke menu utama, aspek lingkaran VS yang berubah-ubah, patch per-alamat `fps60_sites.h` memakai data `[fps]` v1.96, optimasi VU1/`GS_CSR`, mixing native IOP/SNDBASE, dan relokasi pointer teks Story supaya `> 1.383` baris muat bahasa Indonesia.
+
+## v1.97 (2026-12-27)
+- **Fix `dr_fps60=1` tetap `unlock=0` di log v1.96:** `fps60.inc` tidak lagi menyimpan `static const bool on` dari `getenv("HL_FPS60")` (yang bisa macet di `0` saat activity relaunch dalam proses yang sama). `nsun5_main.cpp` sekarang menimpa `HL_FPS60` dengan `overwrite=1` dari `nsun5_config.txt` dan mencatat `nsun5: dr_fps60=%d -> HL_FPS60=%s`. Tag log dinaikkan ke `[fps60] pacer v1.97`.
+- **Fix Start Battle putih solid bawah & siluet karakter (`744883.jpg` / `W[1253]`):** pada log v1.96, quad `W[1253]` (`tme=0 zw=0 rgba=(255,255,255,255) x=0..512 y=0..447.9`) lolos karena `inOpeningFight` melewati pelembutan sementara `isStartBattleWhiteVeil` hanya mengecek `a < 128`. Sekarang `isStartBattleWhiteVeil` juga menjatuhkan veil putih solid (`a >= 220`, `!tme`, `!depthWrite`, `pendingDraws >= 8`) selama 240 frame awal fight. Ditambah tes regresi `W[1253]` di `layout_test.cpp`.
+- **Fix Ultimate Jutsu flash putih (`744902.jpg` / `whiteTri[0][v16]`):** pada log v1.96, `whiteTri[0][v16]` sudah melebar ke `x=0..512` (`y=-47.5..400.4`), tetapi `a=0` dengan `blend=1 (src=2, dst=3)` tidak ikut dilembutkan dan quad yang bergeser vertikal bisa diperas saat `wideCam=0`. Sekarang pelembutan ikut mencakup `blendSrc=2 && blendDst=3` dan `isFullBg` mencakup tinggi `>= 432`.
+- **Catatan jujur hasil tes v1.96:**
+  - Story sudah tampil bahasa Indonesia (`744905.jpg`: "Nenek: Apa kamu sempat melihat anak kecil di sekitar sini?"), tetapi sebagian kalimat masih Inggris karena baru `1383/4223` terjemahan yang muat di panjang byte asli.
+  - WINNER (`744904.jpg`): latar kuning sudah penuh 21:9 (`[winner] v9510 tarik penuh ON`), tetapi potongan tajam pada portrait iblis hijau/oranye berasal dari batas quad/UV asli PS2 (bukan scissor 4:3).
+  - Belum selesai (cicilan berikutnya): patch per-alamat `fps60_sites.h` memakai data `[fps]` v1.96, optimasi VU1/`GS_CSR`, mixing native IOP/SNDBASE, otomasi `jp_elf.zip` di CI, dan mutex penuh surface detached (`libvulkan.so+0x2bdd0`).
+
 ## v1.96
 - **`jp_elf.zip` (`SLPS_258.37` + `SYSTEM.CNF`) lokal di source:** disalin ke `tools/disc/jp_elf.zip` berdampingan dengan `un5_code.zip` untuk referensi/tooling patch 60 Hz NTSC→PAL. Belum dipakai otomatis oleh `build.yml`.
 - **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.96` / `96`.
@@ -21,7 +58,7 @@
 - **Bersih-bersih total (sesuai permintaan):**
   - Folder `app/src/main/java/nsun5/port/launcher/` (22+ file Kotlin UI loby lama yang tidak dipakai) **dihapus** setelah diverifikasi 0 referensi dari luar `launcher/`.
   - Semua icon biru lama (`*blue*`) **dihapus**, `MainActivityBlue` / `MainActivityOrange` alias dihapus. `nsun5.port.MainActivity` sekarang langsung menjadi `MAIN/LAUNCHER` dengan icon **orange** tunggal.
-  - Semua font `kanit_*.ttf` dipindahkan ke **1 tempat**: `app/src/main/assets/font/`, folder `app/src/main/res/font/` dihapus, dan 5 file Kotlin (`RxlUi.kt`, `NinjaPadView.kt`, `MainActivity.kt`, `TrainingQueue.kt`, `OnlineGame.kt`) diubah ke `Typeface.createFromAsset`.
+  - Semua font `kanit_*.ttf` dipindahkan ke **1 tempat**: `app/src/main/assets/fonts/`, folder `app/src/main/res/font/` dihapus, dan 5 file Kotlin (`RxlUi.kt`, `NinjaPadView.kt`, `MainActivity.kt`, `TrainingQueue.kt`, `OnlineGame.kt`) diubah ke `Typeface.createFromAsset`.
 - **Unlock 60 FPS tersambung langsung ke menu:** `SettingDefs.kt` sekarang menampilkan toggle **Unlock 60 FPS** (`dr_fps60`), dan `nsun5_main.cpp` memetakan `dr_fps60` ke `HL_FPS60` (dipakai pacer GodHand `fps60.inc` dengan hook `0x105EE0` yang selalu terpasang sejak v1.91).
 - **Terjemahan Story Bahasa Indonesia tanpa batas waktu sempit:** `tools/textid/story.py` menerima `HL_TEXT_MINUTES=0` (tanpa potong waktu) dan `.github/workflows/build.yml` diset `HL_TEXT_MINUTES: "0"` dengan `timeout-minutes: 45`.
 - **Versi:** `version.properties` dan `BuildInfo.kt` naik ke `1.92` / `92`.

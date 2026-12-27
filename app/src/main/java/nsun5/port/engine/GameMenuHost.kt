@@ -32,7 +32,6 @@ import java.io.FileInputStream
 import nsun5.port.BuildInfo
 import nsun5.port.Fx
 import nsun5.port.Ic
-import nsun5.port.LiquidSwitch
 import nsun5.port.Rxl
 import nsun5.port.Sfx
 import nsun5.port.data.EngineSettings
@@ -82,7 +81,7 @@ class GameMenuHost(
     private var activeTab = 0
     private var promptedThisOpen = false
 
-    private val tabs = listOf("Tampilan", "Grafis", "Driver", "Kontrol", "Online", "Mod", "Sistem")
+    private val tabs = listOf("Tampilan", "Grafis", "Driver", "Kontrol", "Online", "Mod", "Musik", "Sistem")
 
     init {
         isClickable = true
@@ -91,22 +90,17 @@ class GameMenuHost(
         clipChildren = false
         clipToPadding = false
 
-        // Backdrop blur / scrim
+        // Solid matte scrim (lobby-matched dark orange theme, no liquid-glass blur cost)
         blurLayer.setBackgroundColor(Color.TRANSPARENT)
-        if (Build.VERSION.SDK_INT >= 31) {
-            runCatching {
-                blurLayer.setRenderEffect(RenderEffect.createBlurEffect(28f, 28f, Shader.TileMode.CLAMP))
-            }
-        }
         addView(blurLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        dimLayer.setBackgroundColor(Color.argb(176, 6, 8, 12))
+        dimLayer.setBackgroundColor(Color.argb(216, 10, 8, 10))
         dimLayer.setOnClickListener { handleResumeTapped() }
         addView(dimLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         // Floating Liquid Glass card
         glassCard.orientation = LinearLayout.VERTICAL
-        glassCard.background = makeGlassCardDrawable(dp(24).toFloat())
+        glassCard.setBackgroundColor(0xF20A080A.toInt())
         glassCard.elevation = dp(18).toFloat()
         glassCard.setPadding(dp(22), dp(16), dp(22), dp(14))
         glassCard.isClickable = true
@@ -122,7 +116,7 @@ class GameMenuHost(
         titleCol.addView(
             makeText(badgeText, 9.5f, COLOR_ORANGE, 700).apply { letterSpacing = 0.14f }
         )
-        titleCol.addView(makeText("Menu Game", 19f, COLOR_TEXT, 700))
+        titleCol.addView(makeText("PENGATURAN", 26f, COLOR_TEXT, 700))
         titleCol.addView(subtitle)
         head.addView(titleCol, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
@@ -130,15 +124,19 @@ class GameMenuHost(
         head.addView(resumeBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)))
         glassCard.addView(head, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        // Sliding iOS Liquid Glass segmented tab bar
-        tabContainer.background = makeGlassSurfaceDrawable(dp(16).toFloat(), alphaFill = 0x1A, alphaStroke = 0x26)
+        // Solid matte orange lobby-style tab bar
+        tabContainer.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(0xFF191316.toInt())
+            setStroke(maxOf(1, (0.8f * density()).roundToInt()), 0x38FF8A1E)
+        }
         tabContainer.setPadding(dp(3), dp(3), dp(3), dp(3))
 
         tabIndicator.background = GradientDrawable().apply {
-            cornerRadius = dp(13).toFloat()
-            colors = intArrayOf(0x3DFFFFFF, 0x1EFFFFFF)
+            cornerRadius = dp(9).toFloat()
+            colors = intArrayOf(0xFFFF9B3A.toInt(), COLOR_ORANGE)
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            setStroke(maxOf(1, (0.8f * density()).roundToInt()), 0x45FFFFFF)
+            setStroke(maxOf(1, (0.8f * density()).roundToInt()), 0x99FFB463.toInt())
         }
         tabContainer.addView(tabIndicator, LayoutParams(0, dp(32)))
 
@@ -166,8 +164,12 @@ class GameMenuHost(
         }
         tabContainer.addView(tabRow, LayoutParams(LayoutParams.MATCH_PARENT, dp(32)))
 
+        val tabLine = hLine()
+        tabLine.addView(arrow("‹") { stepTab(-1) })
+        tabLine.addView(tabContainer, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        tabLine.addView(arrow("›") { stepTab(1) })
         glassCard.addView(
-            tabContainer,
+            tabLine,
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
                 bottomMargin = dp(10)
@@ -214,10 +216,18 @@ class GameMenuHost(
             },
         )
 
-        val dm = resources.displayMetrics
-        val cardW = (dm.widthPixels * 0.84f).roundToInt().coerceIn(dp(460), dp(820))
-        val cardH = (dm.heightPixels * 0.94f).roundToInt().coerceIn(dp(280), dp(520))
-        addView(glassCard, LayoutParams(cardW, cardH, Gravity.CENTER))
+        val foot = hLine().apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+        for ((icon, label, color) in listOf(
+            Triple("✥", "UBAH", COLOR_TEXT), Triple("○", "KEMBALI", 0xFFFF6961.toInt()), Triple("✕", "PILIH", 0xFF7CA8FF.toInt()),
+        )) {
+            foot.addView(makeText(icon, 14f, color, 700).apply {
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(1), color) }
+            }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(16) })
+            foot.addView(makeText(label, 11f, COLOR_TEXT, 700).apply { setPadding(dp(6), 0, 0, 0) })
+        }
+        glassCard.addView(foot, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(glassCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     override fun onDetachedFromWindow() {
@@ -245,10 +255,7 @@ class GameMenuHost(
         promptedThisOpen = false
         (context as? Activity)?.window?.let { Fx.boostRefreshRate(it) }
 
-        val dm = resources.displayMetrics
-        val cardW = (dm.widthPixels * 0.84f).roundToInt().coerceIn(dp(460), dp(820))
-        val cardH = (dm.heightPixels * 0.94f).roundToInt().coerceIn(dp(280), dp(520))
-        glassCard.layoutParams = LayoutParams(cardW, cardH, Gravity.CENTER)
+        glassCard.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 
         updateTabBar(animate = false)
         renderContent(animate = false)
@@ -477,6 +484,7 @@ class GameMenuHost(
             3 -> buildControlsTab()
             4 -> buildOnlineTab()
             5 -> buildModsTab()
+            6 -> MusicTab.build(context, content, { actions.openMusic() }, ::rerender)
             else -> buildSystemTab()
         }
 
@@ -944,56 +952,36 @@ class GameMenuHost(
         group.addView(box, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-    private fun makeSwitch(checked: Boolean, onChange: (Boolean) -> Unit): View {
-        val sw = LiquidSwitch(context, checked, COLOR_ORANGE)
-        val wrap = FrameLayout(context).apply {
+    private fun arrow(glyph: String, onClick: () -> Unit): TextView =
+        makeText(glyph, 20f, COLOR_ORANGE, 700).apply {
+            gravity = Gravity.CENTER
+            minWidth = dp(32)
             isClickable = true
-            addView(sw, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-            setOnTouchListener { _, ev ->
-                when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> sw.press(true)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> sw.press(false)
-                }
-                false
-            }
-            setOnClickListener {
-                Sfx.click()
-                val next = !sw.isOn()
-                sw.set(next, animate = true)
-                postDelayed({ onChange(next) }, 140)
-            }
+            isFocusable = true
+            setOnClickListener { Sfx.click(); onClick() }
         }
-        return wrap
+
+    private fun stepTab(step: Int) {
+        activeTab = (activeTab + step + tabs.size) % tabs.size
+        updateTabBar(animate = true)
+        renderContent(animate = true)
+        scroll.scrollTo(0, 0)
     }
 
+    private fun makeSwitch(checked: Boolean, onChange: (Boolean) -> Unit): View =
+        makeSegments(listOf("Mati", "Nyala"), if (checked) 1 else 0) { onChange(it == 1) }
+
     private fun makeSegments(labels: List<String>, selected: Int, onPick: (Int) -> Unit): View {
-        val wrap = hLine().apply {
-            background = makeGlassSurfaceDrawable(dp(11).toFloat(), alphaFill = 0x1F, alphaStroke = 0x22)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-        }
-        labels.forEachIndexed { idx, txt ->
-            val act = idx == selected
-            val tv = makeText(txt, 11f, if (act) COLOR_BG else COLOR_DIM, 700).apply {
+        val n = labels.size
+        val at = selected.coerceIn(0, (n - 1).coerceAtLeast(0))
+        return hLine().apply {
+            addView(arrow("‹") { onPick((at - 1 + n) % n) })
+            addView(makeText(labels.getOrElse(at) { "" }, 13f, COLOR_TEXT, 600).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(10), dp(5), dp(10), dp(5))
-                if (act) {
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(9).toFloat()
-                        setColor(Color.WHITE)
-                    }
-                }
-                isClickable = true
-                setOnClickListener {
-                    if (idx != selected) {
-                        Sfx.click()
-                        onPick(idx)
-                    }
-                }
-            }
-            applyPressScale(tv, 0.94f)
-            wrap.addView(tv)
+                minWidth = dp(96)
+            })
+            addView(arrow("›") { onPick((at + 1) % n) })
         }
-        return wrap
     }
 
     private fun makePill(label: String, primary: Boolean, onClick: () -> Unit): TextView =
@@ -1038,16 +1026,11 @@ class GameMenuHost(
     private fun makeGlassCardDrawable(radius: Float): LayerDrawable {
         val base = GradientDrawable().apply {
             cornerRadius = radius
-            colors = intArrayOf(0xDC11141C.toInt(), 0xE60B0D12.toInt())
+            colors = intArrayOf(0xFA140F12.toInt(), 0xFA0E0A0C.toInt())
             orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            setStroke(maxOf(1, density().roundToInt()), 0x38FFFFFF)
+            setStroke(maxOf(1, density().roundToInt()), 0x55FF8A1E)
         }
-        val sheen = GradientDrawable().apply {
-            cornerRadius = radius
-            colors = intArrayOf(0x1EFFFFFF, 0x00FFFFFF)
-            orientation = GradientDrawable.Orientation.TOP_BOTTOM
-        }
-        return LayerDrawable(arrayOf(base, sheen))
+        return LayerDrawable(arrayOf(base))
     }
 
     private fun makeGlassSurfaceDrawable(radius: Float, alphaFill: Int, alphaStroke: Int): GradientDrawable =
@@ -1095,9 +1078,9 @@ class GameMenuHost(
     }
 
     private companion object {
-        const val COLOR_BG = 0xFF0A0C12.toInt()
-        const val COLOR_TEXT = 0xFFF5F7FA.toInt()
-        const val COLOR_DIM = 0xFF969DB0.toInt()
+        const val COLOR_BG = 0xFF0E0A0C.toInt()
+        const val COLOR_TEXT = 0xFFF7F2EE.toInt()
+        const val COLOR_DIM = 0xFFB8ABA2.toInt()
         const val COLOR_ORANGE = 0xFFFF8A1E.toInt()
         const val COLOR_RED = 0xFFFF6961.toInt()
     }

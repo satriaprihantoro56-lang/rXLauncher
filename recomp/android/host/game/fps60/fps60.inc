@@ -28,12 +28,32 @@ namespace hl_fps60
             if (g_on)
                 SET_GPR_U32(ctx, 2, static_cast<uint32_t>(g_step));
         }
+
+        // PAL passes 1/25 s per picture to 0x22f1c0 (the JP disc passes 1/30 at the same three places).
+        // With one step per picture at 50 Hz that time step must be halved.
+        ::PS2Runtime::RecompiledFunction g_dtUserOrig = nullptr;
+
+        void dtUserHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
+        {
+            // Only on entry: the runtime can re-enter this function to resume it.
+            if (ctx->pc == 0x22F1C0u && g_on && g_step == 1u && ctx->f[13] == 0.04f)
+            {
+                ctx->f[13] = 0.02f;
+                static bool s_said = false;
+                if (!s_said)
+                {
+                    s_said = true;
+                    std::fprintf(stderr, "[fps60] dt 0x22f1c0: 0.04 -> 0.02\n");
+                }
+            }
+            g_dtUserOrig(rdram, ctx, runtime);
+        }
     }
 
     bool enabled()
     {
-        static const bool on = std::getenv("HL_FPS60") != nullptr && std::atoi(std::getenv("HL_FPS60")) != 0;
-        return on;
+        const char *env = std::getenv("HL_FPS60");
+        return env != nullptr && std::atoi(env) != 0;
     }
 
     void installHooks(::PS2Runtime *runtime)
@@ -43,7 +63,10 @@ namespace hl_fps60
         g_divGetterOrig = runtime->lookupFunction(0x105EE0u);
         if (g_divGetterOrig != nullptr)
             runtime->registerFunction(0x105EE0u, dividerGetterHook);
-        std::fprintf(stderr, "[fps60] pacer v1.91 (unlock=%d), hook 0x105EE0 %s\n",
+        g_dtUserOrig = runtime->lookupFunction(0x22F1C0u);
+        if (g_dtUserOrig != nullptr)
+            runtime->registerFunction(0x22F1C0u, dtUserHook);
+        std::fprintf(stderr, "[fps60] pacer v2.00 (unlock=%d), hook 0x105EE0 %s\n",
                      enabled() ? 1 : 0, g_divGetterOrig ? "terpasang" : "GAGAL");
     }
 

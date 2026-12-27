@@ -1,12 +1,15 @@
 // Indonesian story dialog. The text sits in CCSF files from DATA.CVM as "N##DUMMY##Yes##No#name#line#...".
-// Lines are replaced in guest memory without moving anything: a translation no longer than the English is
-// written over it and padded with spaces. Longer ones stay English until the game's pointers are known.
+// The block is repacked in place: its total length stays the same, so shorter translations lend their room to
+// longer ones. No pointer to a line was found (refs=0 in the v1.96 log). Lines that still do not fit stay English.
 #pragma once
 #include "hl_story_id.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace hl_story
 {
@@ -28,6 +31,85 @@ namespace hl_story
         return h;
     }
 
+    // '#'-separated block ending in NUL. Returns false if it is not one (the caller then patches line by line).
+    inline bool repackBlock(uint8_t *ram, uint32_t at, State &s)
+    {
+        constexpr uint32_t kMaxBlock = 0x10000u;
+        uint32_t end = at;
+        while (end < kRam && end - at < kMaxBlock && ram[end] != 0)
+            ++end;
+        if (end >= kRam || ram[end] != 0)
+            return false;
+
+        struct Line { uint32_t p, n; const char *id; int delta; bool use; };
+        std::vector<Line> lines;
+        std::vector<size_t> order;
+        for (uint32_t p = at;;)
+        {
+            uint32_t e = p;
+            while (e < end && ram[e] != '#')
+                ++e;
+            Line l{p, e - p, nullptr, 0, false};
+            const auto f = l.n >= 2u && l.n < 1200u ? s.map.find(hash(ram + p, l.n)) : s.map.end();
+            if (f != s.map.end() && f->second->len == l.n && !std::strchr(f->second->text, '#'))
+            {
+                l.id = f->second->text;
+                l.delta = static_cast<int>(std::strlen(l.id)) - static_cast<int>(l.n);
+                order.push_back(lines.size());
+            }
+            lines.push_back(l);
+            if (e >= end)
+                break;
+            p = e + 1u;
+        }
+        if (order.empty())
+            return true;
+
+        // Smallest growth first: the most lines fit.
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return lines[a].delta < lines[b].delta; });
+        int used = 0;
+        uint32_t done = 0u;
+        for (size_t i : order)
+            if (used + lines[i].delta <= 0)
+            {
+                used += lines[i].delta;
+                lines[i].use = true;
+                ++done;
+            }
+        if (done == 0u)
+            return true;
+
+        std::string out;
+        out.reserve(end - at);
+        uint32_t spare = static_cast<uint32_t>(-used), left = done;
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            const Line &l = lines[i];
+            if (i)
+                out += '#';
+            if (!l.use)
+            {
+                out.append(reinterpret_cast<const char *>(ram + l.p), l.n);
+                continue;
+            }
+            const uint32_t pad = spare / left; // unused room, spread over the translated lines
+            spare -= pad;
+            --left;
+            out += l.id;
+            out.append(pad, ' ');
+        }
+        if (out.size() != end - at)
+            return true; // never write a block of a different size
+        std::memcpy(ram + at, out.data(), out.size());
+        if (s.logged < 12u)
+        {
+            ++s.logged;
+            std::fprintf(stderr, "[story] block=0x%x repack replaced=%u long=%u\n", at, done,
+                         static_cast<unsigned>(order.size() - done));
+        }
+        return true;
+    }
+
     // `at` = the "DUMMY" of a block. Separators are '#', or NUL if the game has already split the text.
     inline void patchBlock(uint8_t *ram, uint32_t at, State &s)
     {
@@ -38,6 +120,8 @@ namespace hl_story
         for (int i = 0; i < 4 && ram[d] >= '0' && ram[d] <= '9'; ++i, --d, mul *= 10u)
             count += (ram[d] - '0') * mul;
         if (count == 0u || count > 2000u)
+            return;
+        if (sep == '#' && repackBlock(ram, at, s))
             return;
         uint32_t p = at, done = 0u, tooLong = 0u, firstLine = 0u, emptyRun = 0u;
         for (uint32_t k = 0; k < count * 2u + 4u && p < kRam && emptyRun < 3u; ++k)

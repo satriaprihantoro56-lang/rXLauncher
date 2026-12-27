@@ -55,6 +55,17 @@ jobs:
           fi
           ls -lh build/disc/
 
+      - name: Prepare jp_elf.zip (local NTSC reference)
+        run: |
+          if [ -f tools/disc/jp_elf.zip ]; then
+            echo "Using local tools/disc/jp_elf.zip"
+            mkdir -p build/disc_jp
+            unzip -q -o tools/disc/jp_elf.zip -d build/disc_jp
+            ls -lh build/disc_jp/
+          else
+            echo "::warning::tools/disc/jp_elf.zip tidak ditemukan"
+          fi
+
       - name: Restore Indonesian translation progress
         uses: actions/cache/restore@v4
         with:

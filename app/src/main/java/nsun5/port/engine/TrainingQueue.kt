@@ -100,7 +100,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
             text = activity.getString(R.string.online_training_searching)
             setTextColor(0xFFEDE6DE.toInt())
             textSize = 12f
-            typeface = font("font/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("fonts/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
             background = GradientDrawable().apply {
                 setColor(0xD91B1C24.toInt())
                 cornerRadius = dp(10f)
@@ -138,7 +138,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
             text = "Modo Treino"
-            typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
             textSize = 32f
             setTextColor(0xFFFFE6A0.toInt())
             setShadowLayer(4f, 3f, 3f, 0xFF000000.toInt())
@@ -146,7 +146,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
             text = activity.getString(R.string.online_training_searching)
-            typeface = font("font/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("fonts/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
             textSize = 15f
             setTextColor(0xFFEDE6DE.toInt())
             setPadding(0, dp(4f).toInt(), 0, dp(14f).toInt())
@@ -252,13 +252,13 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
                 text = activity.getString(R.string.online_training_found, session.peer)
                 setTextColor(0xFFFFE6A0.toInt())
                 textSize = 15f
-                typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+                typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(14f).toInt() })
             card.addView(TextView(activity).apply {
                 text = activity.getString(R.string.online_training_accept)
                 setTextColor(Color.WHITE)
                 textSize = 14f
-                typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+                typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
                 background = GradientDrawable().apply { setColor(0xFFFF7A1A.toInt()); cornerRadius = dp(10f) }
                 setPadding(dp(14f).toInt(), dp(6f).toInt(), dp(14f).toInt(), dp(6f).toInt())
                 setOnClickListener {
@@ -271,7 +271,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
                 text = activity.getString(R.string.cancel)
                 setTextColor(0xFFEDE6DE.toInt())
                 textSize = 13f
-                typeface = font("font/kanit_medium.ttf", Typeface.DEFAULT)
+                typeface = font("fonts/kanit_medium.ttf", Typeface.DEFAULT)
                 setPadding(dp(10f).toInt(), dp(6f).toInt(), dp(10f).toInt(), dp(6f).toInt())
                 setOnClickListener {
                     (card.parent as? ViewGroup)?.removeView(card)

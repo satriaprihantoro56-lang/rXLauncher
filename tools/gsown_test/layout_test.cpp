@@ -153,6 +153,12 @@ int main()
         CHECK(unnarrowFullScreen(uj, hs, false, false) && full(uj));
     }
 
+    // v1.97: exact W[1253] opaque Start Battle white veil from v1.96 nsun5.log.txt
+    CHECK(isStartBattleWhiteVeil(false, true, false, 0.0f, 512.0f, 0.0f, 447.9f, false, true, true));
+    CHECK(isStartBattleWhiteVeil(false, false, false, 0.0f, 512.0f, 0.0f, 447.9f, false, true, true));
+    CHECK(!isStartBattleWhiteVeil(false, true, false, 0.0f, 512.0f, 0.0f, 447.9f, false, false, true)); // after opening window
+    CHECK(!isStartBattleWhiteVeil(false, true, true, 0.0f, 512.0f, 0.0f, 447.9f, false, true, true));   // depthWrite untouched
+
     std::printf(fails ? "%d FAILED\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

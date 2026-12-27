@@ -301,7 +301,12 @@ namespace
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
             else if (!std::strcmp(line, "dr_fps60"))
-                setenv("HL_FPS60", v != 0 ? "1" : "0", 0);
+            {
+                const bool envHad = (std::getenv("HL_FPS60") != nullptr);
+                setenv("HL_FPS60", v != 0 ? "1" : "0", 1);
+                std::fprintf(stderr, "nsun5: dr_fps60=%d -> HL_FPS60=%s (envHad=%d)\n",
+                             v, v != 0 ? "1" : "0", envHad ? 1 : 0);
+            }
             else if (!std::strcmp(line, "special_one"))
                 hl_game::g_specialOn = false;
             else if (!std::strcmp(line, "special_button"))

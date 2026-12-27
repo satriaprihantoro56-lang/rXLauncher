@@ -4006,7 +4006,8 @@ namespace hlgs
                                     m_impl->frameCounter < m_impl->wideSince.load(std::memory_order_relaxed) + 240u;
         if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && !m_verts.empty() &&
             m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f &&
-            m_verts[0].a >= 220.0f && m_impl->pendingDraws.size() >= 8u && !inOpeningFight)
+            (m_verts[0].a >= 220.0f || (p.key.blendEnable && static_cast<unsigned>(p.key.blendSrc) == 2u && static_cast<unsigned>(p.key.blendDst) == 3u)) &&
+            m_impl->pendingDraws.size() >= 8u && !inOpeningFight)
         {
             float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
             float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
@@ -4042,7 +4043,7 @@ namespace hlgs
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
             const bool isFullBg = (bMinX <= 12.0f && bMaxX >= 500.0f && (bMaxY - bMinY) >= 380.0f) &&
-                                  (coversScreen(m_verts) || m_verts.size() <= 6u);
+                                  (coversScreen(m_verts) || m_verts.size() <= 6u || (bMaxY - bMinY) >= 432.0f);
             const bool isFullWidthBar = !p.key.tme && bMinX <= 8.0f && bMaxX >= 504.0f &&
                                         (!isSolidWhiteBg || (bMinY <= 12.0f && bMaxY >= 436.0f));
             // v1.88 (Bug #5 Master Mode loading): keep horizontal black edge wipe bars un-squeezed.
@@ -4069,20 +4070,24 @@ namespace hlgs
 
         // Start battle: selubung putih transparan selayar (baik bawaan maupun hasil pelembutan)
         // dibuang selama 240 gambar pertama fight.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u && inOpeningFight)
+        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u &&
+            inOpeningFight && m_impl->pendingDraws.size() >= 8u)
         {
             float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            bool veil = true;
+            bool veilLow = true;
+            bool veilOpaque = true;
             for (const auto &vv : m_verts)
             {
                 x0 = std::min<float>(x0, vv.x);
                 x1 = std::max<float>(x1, vv.x);
                 y0 = std::min<float>(y0, vv.y);
                 y1 = std::max<float>(y1, vv.y);
-                veil = veil && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f && vv.a < 128.0f;
+                const bool isW = vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f;
+                veilLow = veilLow && isW && vv.a < 128.0f;
+                veilOpaque = veilOpaque && isW && vv.a >= 220.0f;
             }
             if (layout::isStartBattleWhiteVeil(p.key.tme, d.key.blendEnable, d.key.depthWrite,
-                                               x0, x1, y0, y1, veil, inOpeningFight))
+                                               x0, x1, y0, y1, veilLow, inOpeningFight, veilOpaque))
             {
                 ++m_impl->statEarlyDrop;
                 return;
