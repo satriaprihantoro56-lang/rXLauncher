@@ -1,6 +1,7 @@
 #include "hl_game.h"
 #include "hl_fpsprobe.h"
 #include "hl_textid.h"
+#include "hl_story.h"
 
 #if defined(HL_NO_SDL3)
 #include "hl_android_native.h"

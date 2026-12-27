@@ -14,7 +14,11 @@
     {
         static hl_textid::State s_text;
         if (on)
+            {
             hl_textid::apply(rdram, s_text, kHlTextId, sizeof(kHlTextId) / sizeof(kHlTextId[0]));
+            static hl_story::State s_story;
+            hl_story::apply(rdram, s_story, kHlStoryId, sizeof(kHlStoryId) / sizeof(kHlStoryId[0]));
+        }
         else if (s_text.scanned)
             hl_textid::restore(rdram, s_text, kHlTextId);
     }

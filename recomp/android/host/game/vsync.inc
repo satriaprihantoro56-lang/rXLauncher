@@ -215,7 +215,16 @@
             hl_game::g_wideCameraOut(wideCamera());
         {
             static bool s_stretchWas = false;
-            const bool stretch = hl_game::overlay() == 1 && read32(kRoundEndPanel) != 0u;
+            // Gambar WINNER muncul SETELAH panel akhir ronde hilang (log v1.81: panel 7373-7801, overlay
+            // baru ganti di 8625), jadi ditahan sampai fight baru atau pindah overlay.
+            static bool s_latched = false;
+            if (hl_game::overlay() != 1)
+                s_latched = false;
+            else if (read32(kRoundEndPanel) != 0u)
+                s_latched = true;
+            else if (wideCamera())
+                s_latched = false;
+            const bool stretch = s_latched;
             if (stretch != s_stretchWas)
                 std::fprintf(stderr, "[winner] v%llu tarik penuh %s\n", static_cast<unsigned long long>(tick), stretch ? "ON" : "OFF");
             s_stretchWas = stretch;

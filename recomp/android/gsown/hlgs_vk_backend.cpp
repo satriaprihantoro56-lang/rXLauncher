@@ -757,6 +757,7 @@ namespace hlgs
         float aspectRatio = 0.0f;
         std::atomic<bool> wideCam{false};
         std::atomic<bool> stretch{false};
+        std::atomic<uint64_t> wideSince{0}; // gambar saat fight mulai
         std::atomic<float> hudScale{1.0f};
         std::atomic<int> activeFilter{0};
         std::atomic<int> resPct{100};
@@ -3839,6 +3840,8 @@ namespace hlgs
     {
         if (!m_impl) return;
         const bool prev = m_impl->wideCam.exchange(wide, std::memory_order_relaxed);
+        if (prev != wide && wide)
+            m_impl->wideSince.store(m_impl->frameCounter, std::memory_order_relaxed);
         if (prev != wide)
             HLGS_VK_LOGI("wideCam updated: %d (%s)", wide ? 1 : 0, wide ? "3D widescreen" : "2D 4:3");
     }
@@ -4060,6 +4063,79 @@ namespace hlgs
                     d.scissorX0 = static_cast<int32_t>(std::floor(kCx + (static_cast<float>(d.scissorX0) - kCx) * hs));
                     d.scissorX1 = static_cast<int32_t>(std::ceil(kCx + (static_cast<float>(d.scissorX1) - kCx) * hs));
                 }
+            }
+        }
+
+        // Start battle: selubung putih transparan selayar (log: rgba 255,255,255,80, x 0..512 y 0..448)
+        // dibuang selama 240 gambar pertama fight. Kilatan putih pekat tidak kena.
+        if (p.frame.fbp == 0u && !p.key.tme && p.key.blendEnable && !p.key.depthWrite && m_verts.size() >= 3u &&
+            m_verts.size() <= 6u && m_impl->wideCam.load(std::memory_order_relaxed) &&
+            m_impl->frameCounter < m_impl->wideSince.load(std::memory_order_relaxed) + 240u)
+        {
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            bool veil = true;
+            for (const auto &vv : m_verts)
+            {
+                x0 = std::min<float>(x0, vv.x);
+                x1 = std::max<float>(x1, vv.x);
+                y0 = std::min<float>(y0, vv.y);
+                y1 = std::max<float>(y1, vv.y);
+                veil = veil && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f && vv.a < 128.0f;
+            }
+            if (veil && x0 <= 2.0f && x1 >= 510.0f && y0 <= 8.0f && y1 >= 440.0f)
+            {
+                ++m_impl->statEarlyDrop;
+                return;
+            }
+        }
+
+        // Catat quad putih selayar (transisi mode, start battle, ultimate jutsu): maks 80, berjarak 5 gambar.
+        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u &&
+            m_verts[0].r >= 240.0f && m_verts[0].g >= 200.0f) // putih dan kuning muda (loading)
+        {
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            for (const auto &vv : m_verts)
+            {
+                x0 = std::min<float>(x0, vv.x);
+                x1 = std::max<float>(x1, vv.x);
+                y0 = std::min<float>(y0, vv.y);
+                y1 = std::max<float>(y1, vv.y);
+            }
+            static uint32_t s_logged = 0u;
+            static uint64_t s_next = 0u;
+            const uint64_t frame = m_impl->frameCounter;
+            if (x1 - x0 >= 380.0f && y1 - y0 >= 380.0f && s_logged < 80u && frame >= s_next)
+            {
+                ++s_logged;
+                s_next = frame + 5u;
+                std::fprintf(stderr, "[white] f=%llu wide=%d rgb=%.0f,%.0f,%.0f a=%.0f blend=%d zw=%d n=%zu x=%.0f..%.0f\n",
+                             static_cast<unsigned long long>(frame), m_impl->wideCam.load(std::memory_order_relaxed) ? 1 : 0,
+                             static_cast<double>(m_verts[0].r), static_cast<double>(m_verts[0].g),
+                             static_cast<double>(m_verts[0].b), static_cast<double>(m_verts[0].a), d.key.blendEnable ? 1 : 0, d.key.depthWrite ? 1 : 0,
+                             m_verts.size(), static_cast<double>(x0), static_cast<double>(x1));
+            }
+        }
+
+        // Kilatan putih polos setinggi layar yang cuma menutup bagian tengah: lebarkan ke pinggir.
+        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u)
+        {
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            bool white = true;
+            for (const auto &vv : m_verts)
+            {
+                x0 = std::min<float>(x0, vv.x);
+                x1 = std::max<float>(x1, vv.x);
+                y0 = std::min<float>(y0, vv.y);
+                y1 = std::max<float>(y1, vv.y);
+                white = white && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f;
+            }
+            if (white && y0 <= 8.0f && y1 >= 440.0f && x0 <= 150.0f && x1 >= 362.0f && (x0 > 2.0f || x1 < 510.0f))
+            {
+                const float k = 512.0f / (x1 - x0);
+                for (auto &vv : m_verts)
+                    vv.x = (vv.x - x0) * k;
+                d.scissorX0 = 0;
+                d.scissorX1 = 511;
             }
         }
 

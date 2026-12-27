@@ -76,6 +76,33 @@ jobs:
           path: tools/textid/auto.tsv
           key: textid-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Restore story translation progress
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/textid/story.tsv
+          key: story-v1-${{ github.run_id }}
+          restore-keys: story-v1-
+
+      - name: Translate story dialog to Indonesian
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HL_TEXT_MINUTES: "4"
+        run: |
+          if gh release download iso-private --repo "${{ github.repository }}" -p dialog.zip -D "$RUNNER_TEMP/dialog" --clobber; then
+            python3 tools/textid/story.py "$RUNNER_TEMP/dialog/dialog.zip"
+          else
+            echo "::warning::dialog.zip belum ada di release iso-private"
+          fi
+
+      - name: Save story translation progress
+        if: always() && hashFiles('tools/textid/story.tsv') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tools/textid/story.tsv
+          key: story-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Cache static FFmpeg arm64-v8a
         id: cache-ffmpeg
         uses: actions/cache/restore@v4

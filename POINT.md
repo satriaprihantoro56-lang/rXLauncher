@@ -1,5 +1,35 @@
 # POINT.md: serah terima NSUN5 port Android (v1.79, 27 Des 2026)
 
+## v1.84 (belum di-compile Android / dites HP)
+- IOP: `iop_native/sndbank.h` (pembaca HD/BD + decoder PS-ADPCM). Tes PC: 73 bank, 3035 sampel; ukuran cocok dengan argumen 9210/9400 di log. Belum dipakai game.
+- `snd_base.inc`: perintah = `fno & 0xfff0`; balasan muat bank = byte sampel (hanya jalur `HL_IOP_AUDIO_FULL=1`, jangan dinyalakan di HP: belum ada pemutar). Log `[snd]` argumen perintah SNDBASE.
+- Dari SNDBASE.IRX: 00/20 modmidi#15 (nyala/mati), 30 modmidi#16, 110 = #16 lalu nyala, 40 pesan lewat modmidi#6, b0 modhsyn#10, 100 modhsyn#18. Nama fungsi Sony belum dipastikan.
+- Berikutnya: pemutar (baca Prog/Sset/Smpl) + sequencer pengganti modhsyn/modmidi. IRX asli masih jalan.
+
+## v1.87 (belum di-compile / dites di HP)
+- 60 fps tahap 1 (pola God Hand, bukan datanya): `HL_FPS60=1` di hl_env.txt -> pembagi asli 1 saat fight (PAL: 50 gambar/dtk), tanpa menimpa memori; mundur otomatis kalau < 45 vsync/dtk. `hooks.inc` dan `dr_fps60` dibuang.
+- Log `[fps60] ... c1c4 c4c4 anim` tiap detik: field yang naik 2x lipat dari normal perlu setengah langkah (tahap 2: sisip per instruksi di hasil recompile, mengikuti `config/fps60.toml` God Hand).
+
+## v1.86 (belum di-compile / dites di HP)
+- Dialog story ada di CCSF dalam DATA.CVM (63 berkas, ~4300 baris). `tools/textid/story.py` + `hl_story.h`; CI mengunduh `dialog.zip` dari release iso-private.
+- Hanya terjemahan yang tidak lebih panjang dari Inggris yang dipasang. Log `[story]` (sep, refs) menentukan cara memasang yang panjang.
+- Loading Master Mode: latar kuning berhenti di x~448 dari 512. Log `[white]` sekarang mencatat kuning juga.
+
+## v1.85 (belum di-compile / dites)
+- `sndbank.h`: `resolve(program, not, velocity)` (Prog/Sset/Smpl). Tes PC ke SNDDATA.BIN. Satuan detune dan ADSR belum diuji bunyi. Belum dipakai game.
+- Log `[white]` untuk quad putih selayar (bug transisi, start battle, ultimate jutsu).
+- Foto terbaru pemilik tampaknya dari sebelum v1.82: WINNER dan putih harus dites ulang di build baru.
+
+## v1.83 (belum di-compile / dites)
+- Selubung putih transparan saat start battle dibuang (240 gambar pertama fight). "Karakter nembus" belum disentuh.
+- Bug transisi mode dan loading Master Mode: log `[2d]` cuma tiap 150 gambar, momen bug terlewat.
+
+## v1.82 (belum di-compile / dites)
+- WINNER: tarik penuh ditahan dari panel akhir ronde sampai fight baru / ganti overlay. Menu sesudah fight di overlay 1 mungkin ikut tertarik.
+- Kilatan putih polos yang tidak sampai pinggir dilebarkan (`hlgs_vk_backend.cpp`).
+- Laporan tes v1.81 yang BELUM beres: transisi menu->mode, start battle putih transparan + karakter tembus, loading Master Mode, dialog story Inggris (kalimatnya tidak ada di ELF/ADV/TEXTENG; cari file sumbernya di ISO), IOP native.
+- `[diag]` fighter SELESAI direkam (6 sampel): bahan 60 fps sudah ada.
+
 ## v1.81 (belum di-compile / dites)
 - v1.80 bikin 1-4 fps: `HL_VUVERIFY=1` menjalankan interpreter di tiap run VU. Dibuang. Jangan nyalakan otomatis lagi.
 - Hasil v1.80: VU1 0 beda dari 180rb run. VU0 ada beda di entry 0xc00 (vf21, lebih dari 1 ulp): belum diselidiki.

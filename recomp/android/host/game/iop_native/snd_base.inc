@@ -78,14 +78,40 @@ namespace hl_snd_native
         }
     }
 
+    inline uint32_t guestWord(const uint8_t *rdram, uint32_t addr)
+    {
+        uint32_t v = 0u;
+        if (rdram != nullptr && addr != 0u && (addr & 0x1FFFFFFu) <= 0x2000000u - 4u)
+            std::memcpy(&v, rdram + (addr & 0x1FFFFFFu), 4);
+        return v;
+    }
+
+    // Catat tiap perintah dengan argumen berbeda (maks 400), untuk memetakan suara saat fight.
+    inline void traceSndBase(uint32_t fno, uint32_t w0, uint32_t w1)
+    {
+        static uint32_t s_seen[400][3];
+        static uint32_t s_count = 0u;
+        for (uint32_t i = 0u; i < s_count; ++i)
+            if (s_seen[i][0] == fno && s_seen[i][1] == w0 && s_seen[i][2] == w1)
+                return;
+        if (s_count >= 400u)
+            return;
+        s_seen[s_count][0] = fno;
+        s_seen[s_count][1] = w0;
+        s_seen[s_count][2] = w1;
+        ++s_count;
+        std::fprintf(stderr, "[snd] fno=%04x w0=%08x w1=%08x\n", fno, w0, w1);
+    }
+
+    // Dispatcher SNDBASE.IRX: perintah = fno & 0xfff0, 4 bit bawah = nomor slot/port.
     inline void onSndBaseRpc(uint8_t *rdram, uint32_t fno, uint32_t sendBuf)
     {
         g_snd.lastFno = fno;
-        if (fno >= 0x00a0u && fno <= 0x00a3u) { ++g_snd.cmdCounts[0]; return; }
-        switch (fno)
+        traceSndBase(fno, guestWord(rdram, sendBuf), guestWord(rdram, sendBuf + 4u));
+        switch (fno & 0xFFF0u)
         {
-        case 0x00b0u:
-        case 0x00b2u: ++g_snd.cmdCounts[1]; break;
+        case 0x00a0u: ++g_snd.cmdCounts[0]; break; // simpan 2 byte per slot
+        case 0x00b0u: ++g_snd.cmdCounts[1]; break; // modhsyn#10
         case 0x0100u:
         case 0x0140u: ++g_snd.cmdCounts[2]; break;
         case 0x0310u:
@@ -103,12 +129,9 @@ namespace hl_snd_native
             break;
         case 0x8010u:
         case 0x8100u:
-        case 0x9050u:
-        case 0x9051u:
-        case 0x9052u:
-        case 0x9053u:
-        case 0x9210u:
-        case 0x9400u:
+        case 0x9050u: // pasang header bank ke slot
+        case 0x9210u: // muat bank
+        case 0x9400u: // muat bank jenis kedua
             ++g_snd.cmdCounts[6];
             break;
         default:
@@ -137,7 +160,12 @@ namespace hl_snd_native
     inline bool handleSndBaseNative(uint8_t *rdram, uint32_t fno, uint32_t sendBuf, uint32_t recvBuf, uint32_t rsize)
     {
         onSndBaseRpc(rdram, fno, sendBuf);
+        // Perintah muat bank membalas jumlah byte sampel (word ke-4 argumen).
+        const uint32_t cmd = fno & 0xFFF0u;
+        const uint32_t sampleBytes = (cmd == 0x9210u || cmd == 0x9400u) ? guestWord(rdram, sendBuf + 12u) : 0u;
         fillRecvZero(rdram, recvBuf, rsize);
+        if (sampleBytes != 0u && recvBuf != 0u && rsize >= 4u && (recvBuf & 0x1FFFFFFu) <= 0x2000000u - 4u)
+            std::memcpy(rdram + (recvBuf & 0x1FFFFFFu), &sampleBytes, 4);
         return true;
     }
 }
