@@ -3978,8 +3978,8 @@ namespace hlgs
             if ((wMaxX - wMinX) >= 480.0f && (wMaxY - wMinY) >= 120.0f)
             {
                 d.key.blendEnable = true;
-                d.key.blendSrc = BlendFactor::SrcAlpha;
-                d.key.blendDst = BlendFactor::OneMinusSrcAlpha;
+                d.key.blendSrc = hl::gfx::BlendFactor::SrcAlpha;
+                d.key.blendDst = hl::gfx::BlendFactor::OneMinusSrcAlpha;
                 for (auto &vv : m_verts)
                     vv.a = std::min(vv.a, 80.0f);
             }
