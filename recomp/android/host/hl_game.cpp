@@ -1,5 +1,5 @@
 #include "hl_game.h"
-#include "hl_text_id.h"
+#include "hl_textid.h"
 
 #if defined(HL_NO_SDL3)
 #include "hl_android_native.h"
@@ -198,7 +198,12 @@ namespace
 
     void cameraScale(uint8_t *rdram, uint32_t camera)
     {
-        const float scale = wideCamera() ? hl_game::g_cameraXScale.load(std::memory_order_relaxed) : 1.0f;
+        const bool wide = wideCamera();
+        // A loading loop can update cameras without running the per-tick hook: keep both sides equal here,
+        // or the picture is narrowed twice (camera and HUD).
+        if (hl_game::g_wideCameraOut != nullptr)
+            hl_game::g_wideCameraOut(wide);
+        const float scale = wide ? hl_game::g_cameraXScale.load(std::memory_order_relaxed) : 1.0f;
         static float s_last = 1.0f;
         if (scale != s_last)
         {
@@ -879,35 +884,14 @@ namespace
         const uint32_t id = read32(kTextOverlay + 4u);
         return id >= 4u && id <= 8u ? static_cast<int>(id - 4u) : 0;
     }
-    // Indonesian text: written over the English strings in guest memory (the files are never changed). A string
-    // is replaced only while it still is the English one (length and hash), so a repeat does nothing and a
-    // reloaded text module is translated again.
-    void applyTextId(uint8_t *base)
+    // Indonesian text (hl_textid.h). Called a few times a second; switching it off restores the English text.
+    void applyTextId(uint8_t *rdram, bool on)
     {
-        if (std::memcmp(base, "MWo3", 4) != 0)
-            return;
-        uint32_t id = 0;
-        std::memcpy(&id, base + 4, 4);
-        if (id != 4u) // 4 = TextEng.bin
-            return;
-        int done = 0;
-        for (const HlTextId &t : kHlTextId)
-        {
-            uint8_t *p = base + t.at;
-            if (p[t.oldLen] != 0 || std::memchr(p, 0, t.oldLen) != nullptr)
-                continue;
-            uint32_t h = 2166136261u;
-            for (uint32_t i = 0; i < t.oldLen; ++i)
-                h = (h ^ p[i]) * 16777619u;
-            if (h != t.oldHash)
-                continue;
-            const size_t n = std::strlen(t.text);
-            std::memcpy(p, t.text, n);
-            std::memset(p + n, 0, t.cap + 1u - n);
-            ++done;
-        }
-        if (done > 0)
-            std::fprintf(stderr, "[text] %d strings in Indonesian\n", done);
+        static hl_textid::State s_text;
+        if (on)
+            hl_textid::apply(rdram, s_text, kHlTextId, sizeof(kHlTextId) / sizeof(kHlTextId[0]));
+        else if (s_text.scanned)
+            hl_textid::restore(rdram, s_text, kHlTextId);
     }
 
     const char *const kOnlineDescription[5] = {
@@ -1814,8 +1798,8 @@ namespace
                 std::memcpy(s_last, now, sizeof(now));
             }
         }
-        if (hl_game::g_textId.load(std::memory_order_relaxed) && tick % 5u == 0u)
-            applyTextId(g_rdram + kTextOverlay);
+        if (tick % 5u == 0u)
+            applyTextId(g_rdram, hl_game::g_textId.load(std::memory_order_relaxed));
         if (hl_game::g_unlockAll.load(std::memory_order_relaxed) && tick % 50u == 0u)
             unlockEverything();
         {

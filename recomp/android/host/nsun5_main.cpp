@@ -264,7 +264,8 @@ namespace
             return;
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
-        bool extraFrames = false, vuNative = true, pinRender = true;
+        bool pinRender = true;
+        int frameGen = 0;
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -288,13 +289,11 @@ namespace
             else if (!std::strcmp(line, "skip_intro"))
                 skipIntro = v != 0;
             else if (!std::strcmp(line, "fx_off"))
-                g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v);
-            else if (!std::strcmp(line, "extra_frames"))
-                extraFrames = v != 0;
+                g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v) & 1u; // shadows only
+            else if (!std::strcmp(line, "framegen"))
+                frameGen = (v >= 2 && v <= 4) ? v : 0;
             else if (!std::strcmp(line, "pin_render"))
                 pinRender = v != 0;
-            else if (!std::strcmp(line, "vu_native"))
-                vuNative = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
                 accurate = v != 0;
             else if (!std::strcmp(line, "text_id"))
@@ -320,9 +319,10 @@ namespace
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         // The game stays on its own 50 Hz (true speed). Extra pictures and the compiled VU1 blocks are settings.
-        if (extraFrames)
-            setenv("HL_EXTRA_FRAMES", "1", 0);
-        if (!vuNative)
+        if (frameGen > 1)
+            setenv("HL_FRAMEGEN", std::to_string(frameGen).c_str(), 0);
+        // The exact drawing path goes with "Akurasi Grafis"; no separate hidden switch can stay off.
+        if (accurate)
             setenv("HL_VUNATIVE", "0", 0);
         if (!pinRender)
             setenv("HL_PIN_RENDER", "0", 0);
@@ -621,6 +621,21 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetFx
     g_settings.fxOff = static_cast<uint32_t>(mask < 0 ? 0 : mask);
     if (g_gsxSetFxOff)
         g_gsxSetFxOff(g_settings.fxOff);
+}
+// Live from the in-game menu, no restart. The renderer's setters are looked up like the ones above.
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetFrameGen(JNIEnv *, jclass, jint n)
+{
+    if (auto set = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetFrameGen")))
+        set(n);
+}
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetAccurate(JNIEnv *, jclass, jboolean on)
+{
+    if (auto set = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetAccurate")))
+        set(on != JNI_FALSE ? 1 : 0);
+}
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetTextId(JNIEnv *, jclass, jboolean on)
+{
+    hl_game::g_textId.store(on != JNI_FALSE, std::memory_order_relaxed);
 }
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetAssist(JNIEnv *, jclass, jint specialOne, jint specialButton, jint mashPercent)
 {

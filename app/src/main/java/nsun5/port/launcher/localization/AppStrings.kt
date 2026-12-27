@@ -95,7 +95,7 @@ private val IndonesianStrings = AppStrings(
     tabDriver = "DRIVER",
     tabControls = "KONTROL",
     tabOnline = "ONLINE",
-    tabAdvanced = "LANJUTAN",
+    tabAdvanced = "SISTEM",
 
     settingLanguage = "BAHASA",
     settingTheme = "TEMA & IKON",
@@ -161,7 +161,7 @@ private val EnglishStrings = AppStrings(
     tabDriver = "DRIVER",
     tabControls = "CONTROLS",
     tabOnline = "ONLINE",
-    tabAdvanced = "ADVANCED",
+    tabAdvanced = "SYSTEM",
 
     settingLanguage = "LANGUAGE",
     settingTheme = "THEME & ICON",

@@ -54,8 +54,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: tools/textid/auto.tsv
-          key: textid-v1-${{ github.run_id }}
-          restore-keys: textid-v1-
+          key: textid-v2-${{ github.run_id }}
+          restore-keys: textid-v2-
 
       - name: Translate game text to Indonesian
         continue-on-error: true
@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: tools/textid/auto.tsv
-          key: textid-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: textid-v2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Cache static FFmpeg arm64-v8a
         id: cache-ffmpeg
@@ -276,7 +276,17 @@ jobs:
           # Obfuscate resources (names collapsed, paths shortened), then align and sign again.
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           prop() { grep "^$1=" keystore/keystore.properties | cut -d= -f2- | tr -d '\r'; }
-          "$BT/aapt2" optimize --collapse-resource-names --shorten-resource-paths -o obf.apk "$APK"
+          for n in ic_launcher ic_launcher_round ic_launcher_blue ic_launcher_blue_round ic_launcher_orange ic_launcher_orange_round; do echo "mipmap/$n#no_collapse"; done > keep-res.cfg
+          "$BT/aapt2" optimize --collapse-resource-names --shorten-resource-paths --resources-config-path keep-res.cfg -o obf.apk "$APK"
+          echo "=== res/ inside the APK (should be flat, random names) ==="
+          unzip -Z1 obf.apk 'res/*' | head -20
+          # res/ must be flat (res/Ab.png, no folders), and the icons must still be there
+          unzip -Z1 obf.apk 'res/*' > res.txt
+          if grep -q '^res/.*/' res.txt; then echo "::error::res/ masih punya subfolder"; grep '^res/.*/' res.txt | head; exit 1; fi
+          "$BT/aapt2" dump badging obf.apk > badging.txt
+          grep -q '^application-icon-' badging.txt || { echo "::error::APK tanpa icon"; exit 1; }
+          grep -i icon badging.txt
+          rm res.txt badging.txt
           "$BT/zipalign" -f -p 4 obf.apk aligned.apk
           "$BT/apksigner" sign --ks "$(prop storeFile)" --ks-key-alias "$(prop keyAlias)" \
             --ks-pass "pass:$(prop storePassword)" --key-pass "pass:$(prop keyPassword)" --out "$APK" aligned.apk

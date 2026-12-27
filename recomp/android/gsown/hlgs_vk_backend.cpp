@@ -45,6 +45,10 @@
 
 namespace hlgs
 {
+    // Settings the in-game menu changes while the game runs (Nsun5Gsx_SetFrameGen / SetAccurate).
+    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 1; }()};
+    std::atomic<bool> g_liveAccurate{std::getenv("HL_GS_AFAIL") != nullptr};
+
     VkPushConstants VkBackend::makePushConstants(const DrawParams &p, int32_t targetW, int32_t targetH)
     {
         VkPushConstants pc{};
@@ -2290,10 +2294,9 @@ namespace hlgs
         std::vector<PendingDraw> prevDraws, curDraws;
         MotionField motion;
         PictureClock pictureClock;
-        PictureGovernor governor;
+        int pictures = 1;
         std::chrono::steady_clock::time_point lastVsyncAt{}, smoothLogAt{};
         int64_t stepAvgUs = 0, costUs = 8000, limitCredit = 0;
-        uint64_t idleMark = 0;
         int32_t curMaxX = 0, curMaxY = 0;
         bool extraNow = false;
         // Pacing by the display (VK_GOOGLE_display_timing).
@@ -2306,12 +2309,8 @@ namespace hlgs
         std::chrono::steady_clock::time_point refreshAt{};
         uint32_t logPictures = 0, logGame = 0, logDropped = 0, logMoved = 0;
 
-        // Setting "Frame Tambahan" (HL_EXTRA_FRAMES=1). Off: every picture shown is one the game drew.
-        static bool extraOn()
-        {
-            static const bool on = [] { const char *e = std::getenv("HL_EXTRA_FRAMES"); return e && e[0] == '1'; }();
-            return on;
-        }
+        // Setting "Frame Generation" (HL_FRAMEGEN=2..4): pictures per game picture. 1 = off.
+        static int frameGen() { return g_liveFrameGen.load(std::memory_order_relaxed); }
 
         // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
         // can change mode while the game runs, so a value read once at start would keep the game at 60.
@@ -2360,7 +2359,7 @@ namespace hlgs
             {
                 if (smoothLogAt.time_since_epoch().count() != 0)
                     HLGS_VK_LOGI("[pace] 5s: %u pictures, %u game pictures (%u interpolated, %u over limit), extra %s, limit %d, vsync %lld us, refresh %lld us, cost %lld us",
-                                 logPictures, logGame, logMoved, logDropped, extraOn() ? "on" : "off", fps,
+                                 logPictures, logGame, logMoved, logDropped, frameGen() > 1 ? "on" : "off", fps,
                                  static_cast<long long>(stepUs), static_cast<long long>(refreshUs),
                                  static_cast<long long>(costUs));
                 smoothLogAt = wall;
@@ -2386,7 +2385,7 @@ namespace hlgs
                     std::chrono::steady_clock::now() - from).count());
             };
 
-            if (!extraOn())
+            if (frameGen() <= 1)
             {
                 // The game's own picture, shown at once. One is left out only when the game draws faster than
                 // Limit FPS.
@@ -2419,17 +2418,11 @@ namespace hlgs
                 pendingVerts.clear();
                 pendingDraws.clear();
                 pictureClock.newGamePicture(stepUs);
-                const uint64_t idle = g_gsIdleUs.load(std::memory_order_relaxed);
+                // The chosen multiplier stays on. It is capped by Limit FPS and the screen, and pauses only
+                // while the game itself runs below 87% speed.
                 const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
-                extraNow = governor.update(want, static_cast<int64_t>(idle - idleMark), costUs) > 1;
-                // A game below full speed (EE/VU1 busy) leaves the GS thread idle too, but that is not spare
-                // time: an extra picture would take CPU and memory from the game itself.
-                if (stepAvgUs * 100 > vsyncUs * 108)
-                {
-                    governor.pictures = 1;
-                    extraNow = false;
-                }
-                idleMark = idle;
+                pictures = std::clamp(std::min(frameGen(), want), 1, 4);
+                extraNow = pictures > 1 && stepAvgUs * 100 <= vsyncUs * 115;
                 ++logGame;
                 if (!extraNow)
                     motion.clear();
@@ -2463,8 +2456,7 @@ namespace hlgs
                 pictureClock.next = pictureClock.now;
                 return;
             }
-            const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
-            pictureIntervalUs = governor.pictures >= want ? targetUs : pictureClock.frameLength / governor.pictures;
+            pictureIntervalUs = pictureClock.frameLength / pictures;
             bool first = fresh;
             pictureClock.tick(stepUs, pictureIntervalUs, [&](float alpha) {
                 // (a cut cannot be interpolated: draw it once, not over and over)
@@ -2636,8 +2628,7 @@ namespace hlgs
                     if (!seen && auxCount < kMaxOffscreenRTs)
                         auxFbps[auxCount++] = d.fbp;
                 }
-                const bool skipGlowFx = (fxOffMask.load(std::memory_order_relaxed) & 8u) != 0u;
-                if (!skipGlowFx && auxCount > 0 && ensureOffscreenResources())
+                if (auxCount > 0 && ensureOffscreenResources())
                 {
                     VkDeviceSize offVbZero = 0;
                     vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &offVbZero);
@@ -2992,7 +2983,7 @@ namespace hlgs
                         runVertexCount = d.vertexCount;
                     };
 
-                    static const bool s_afailFull = std::getenv("HL_GS_AFAIL") != nullptr;
+                    const bool s_afailFull = g_liveAccurate.load(std::memory_order_relaxed);
                     if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && (s_afailFull || pendingDraws.size() <= 300))
                     {
                         ++statAfailTwoPass;
@@ -3860,6 +3851,32 @@ namespace hlgs
         return m_impl ? m_impl->measuredFps.load(std::memory_order_relaxed) : 0;
     }
 
+    namespace
+    {
+        // True when the triangles' boxes fill at least 70% of an 8x8 grid over the 512x448 picture.
+        template <class V>
+        bool coversScreen(const std::vector<V> &v)
+        {
+            uint64_t cells = 0;
+            for (std::size_t i = 0; i + 2 < v.size(); i += 3)
+            {
+                const float x0 = std::min({v[i].x, v[i + 1].x, v[i + 2].x}), x1 = std::max({v[i].x, v[i + 1].x, v[i + 2].x});
+                const float y0 = std::min({v[i].y, v[i + 1].y, v[i + 2].y}), y1 = std::max({v[i].y, v[i + 1].y, v[i + 2].y});
+                for (int row = 0; row < 8; ++row)
+                    for (int col = 0; col < 8; ++col)
+                    {
+                        const float cx = col * 64.0f + 32.0f, cy = row * 56.0f + 28.0f;
+                        if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1)
+                            cells |= uint64_t(1) << (row * 8 + col);
+                    }
+            }
+            int n = 0;
+            for (; cells != 0; cells &= cells - 1)
+                ++n;
+            return n >= 45;
+        }
+    }
+
     void VkBackend::draw(const DrawCall &call)
     {
         if (!m_ready) return;
@@ -3872,17 +3889,6 @@ namespace hlgs
         }
 
         m_tex.markRenderTarget(p.frame.fbp);
-        // Glow off: the offscreen pass is skipped and the main pass ignores these targets,
-        // so drop them before paying for vertices and textures. Only once the frame has a main
-        // scene, otherwise an aux target could be the one that is shown.
-        if ((m_impl->fxOffMask.load(std::memory_order_relaxed) & 8u) != 0u &&
-            (p.frame.fbp == 384u || p.frame.fbp == 448u || p.frame.fbp == 480u || p.frame.fbp == 488u))
-        {
-            uint32_t mainDraws = 0;
-            for (const auto &pd : m_impl->pendingDraws)
-                if (pd.fbp == 0u && ++mainDraws >= 4u) break;
-            if (mainDraws >= 4u) { ++m_impl->statEarlyDrop; return; }
-        }
         expandVertices(call, p, m_verts);
         if (m_verts.empty()) { ++m_impl->statEarlyEmptyVerts; return; }
 
@@ -3965,7 +3971,10 @@ namespace hlgs
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
+            // A batch of scattered HUD sprites can have a screen-wide bounding box; it is a
+            // background only if its triangles really fill the screen.
+            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f) &&
+                                  coversScreen(m_verts);
             const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
             const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
                                      (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);

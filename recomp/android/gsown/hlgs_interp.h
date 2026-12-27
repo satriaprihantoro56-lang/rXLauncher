@@ -312,35 +312,6 @@ namespace hlgs
         }
     };
 
-    // How many pictures to draw for one game picture. 1 = the game's own picture only. Extra (interpolated)
-    // pictures are added only out of time the GS thread really had to spare, so they never slow the game.
-    // Game pictures are never dropped to make room (v1.31 did that and halved the frame rate in fights).
-    struct PictureGovernor
-    {
-        int pictures = 1;
-        double idleUs = 0; // spare time per game picture, smoothed
-        int calm = 0;
-
-        // once per game picture. want: pictures that would reach Limit FPS; idle: GS thread idle time in the
-        // last game picture; costUs: what one extra picture costs to draw.
-        int update(int want, int64_t idle, int64_t costUs)
-        {
-            idleUs = idleUs * 0.75 + double(idle) * 0.25;
-            const double cost = double(std::max<int64_t>(costUs, 1000));
-            // what would be free if no extra picture was drawn now
-            const double spare = idleUs + double(pictures - 1) * cost;
-            const int fits = 1 + static_cast<int>(spare * 0.7 / cost);
-            const int next = std::clamp(std::min(want, fits), 1, 8);
-            if (next < pictures)
-                pictures = next, calm = 0; // heavy: give the time back at once
-            else if (next > pictures && ++calm >= 8)
-                ++pictures, calm = 0; // lighter: add one at a time
-            else if (next == pictures)
-                calm = 0;
-            return pictures;
-        }
-    };
-
     // Time line in wall-clock microseconds: one tick per emulated vsync, pictures at their own interval.
     struct PictureClock
     {

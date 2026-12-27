@@ -45,6 +45,12 @@ std::unique_ptr<GSRasterBackend> CreateDiligentGSBackend(const char *api);
 #endif
 #endif
 
+namespace hlgs
+{
+    extern std::atomic<int> g_liveFrameGen;
+    extern std::atomic<bool> g_liveAccurate;
+}
+
 namespace
 {
     std::atomic<bool> g_stop{false};
@@ -516,6 +522,16 @@ extern "C"
         g_videoVsync.store(eff, std::memory_order_release);
         std::lock_guard<std::mutex> lock(g_vkLock);
         if (g_vk) g_vk->setVsync(eff != 0);
+    }
+
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetFrameGen(int n)
+    {
+        hlgs::g_liveFrameGen.store(n >= 2 && n <= 4 ? n : 1, std::memory_order_relaxed);
+    }
+
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetAccurate(int on)
+    {
+        hlgs::g_liveAccurate.store(on != 0, std::memory_order_relaxed);
     }
 
     __attribute__((visibility("default"))) void Nsun5Gsx_SetFxOff(uint32_t mask)

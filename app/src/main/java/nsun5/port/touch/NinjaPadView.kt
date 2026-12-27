@@ -158,11 +158,9 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             val cy = (insetT + p.y * safeH).coerceIn(insetT + my, height - insetB - my)
             els += El(key, ctl, macro, kind, cx, cy, w, h, p.scale, p.visible, p.opacity)
         }
-        val gestures = scene == PadScene.MENU && config.menuTouch
         val padK = if (config.pro.on && scene == PadScene.FIGHT) config.pro.padSize / 100f else 1f
         for (c in Ctl.entries) {
             if (c == Ctl.OPTIONS || c == Ctl.SCENE) continue
-            if (gestures && c != Ctl.MENU && c != Ctl.START && c != Ctl.SCENE) continue
             val p = config.placeOf(scene, c) ?: continue
             if (skinRes(c) == 0 && c.kind != CtlKind.STICK) continue
             if (c == Ctl.SELECT) continue
@@ -381,7 +379,7 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
         val slide = 18 * dp
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (find(ev.x, ev.y, 1.2f, setOf(CtlKind.SYSTEM, CtlKind.PILL)) != null) return false
+                if (find(ev.x, ev.y) != null) return false // the buttons keep working
                 gActive = true; gDownX = ev.x; gDownY = ev.y; gFingers = 1; gDir = 0; gDone = false
                 handler.postDelayed(gHold, MENU_HOLD_MS)
             }

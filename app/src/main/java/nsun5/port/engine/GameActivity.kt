@@ -596,7 +596,6 @@ class GameActivity : Activity() {
                 val pct = value.coerceIn(25, 200)
                 es.set(EngineSettings.SCALE4, (pct / 25).coerceIn(1, 8))
                 es.set(EngineSettings.SCALE, maxOf(1, (pct + 50) / 100))
-                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
@@ -604,7 +603,6 @@ class GameActivity : Activity() {
                 val pct = (value * 25).coerceIn(25, 200)
                 es.set(EngineSettings.RES_PCT, pct)
                 es.set(EngineSettings.SCALE, EngineSettings.wholeScale(value))
-                es.set(EngineSettings.FILTER, if (pct >= 100) 1 else 0)
                 TouchBridge.setResPct(pct)
                 applyVideo()
             }
@@ -616,6 +614,10 @@ class GameActivity : Activity() {
             EngineSettings.VSYNC -> TouchBridge.setVsync(value != 0)
             EngineSettings.METER -> meterLevel = value
             EngineSettings.FX_OFF -> TouchBridge.setFxOff(value)
+            EngineSettings.FILTER -> applyVideo()
+            EngineSettings.FRAMEGEN -> TouchBridge.setFrameGen(value)
+            EngineSettings.ACCURATE -> TouchBridge.setAccurate(value != 0)
+            EngineSettings.TEXT_ID -> TouchBridge.setTextId(value != 0)
             EngineSettings.SPECIAL_ONE, EngineSettings.SPECIAL_BUTTON, EngineSettings.MASH_PERCENT ->
                 TouchBridge.setAssist(
                     0,

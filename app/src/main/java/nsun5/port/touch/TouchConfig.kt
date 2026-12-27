@@ -168,7 +168,7 @@ data class TouchConfig(
     val autoMode: Boolean = true,
     val classicPlaces: Map<String, Placement> = emptyMap(),
     val macros: List<Macro> = emptyList(),
-    val menuTouch: Boolean = false,
+    val menuTouch: Boolean = true,
     val showNames: Boolean = false,
     val pro: ProTouch = ProTouch(),
 ) {
@@ -186,7 +186,7 @@ data class TouchConfig(
         put("places", JSONObject().apply { places.forEach { (k, p) -> put(k, p.json()) } })
         put("layout", layout.name)
         put("autoMode", autoMode)
-        put("menuGestures", menuTouch)
+        put("menuTouch2", menuTouch)
         put("showNames", showNames)
         put("pro", pro.json())
         put("classicPlaces", JSONObject().apply { classicPlaces.forEach { (n, p) -> put(n, p.json()) } })
@@ -248,7 +248,7 @@ data class TouchConfig(
                 autoMode = o.optBoolean("autoMode", true),
                 classicPlaces = classic,
                 macros = macros,
-                menuTouch = if (o.optInt("version", 1) < 5) false else o.optBoolean("menuGestures", false),
+                menuTouch = o.optBoolean("menuTouch2", true), // new key: on by default, buttons stay
                 showNames = o.optBoolean("showNames", false),
                 pro = o.optJSONObject("pro")?.let { ProTouch.fromJson(it) } ?: ProTouch(),
             )

@@ -41,33 +41,16 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
     private fun toggle(label: String, key: String, default: Int) =
         choice(label, key, default, listOf(0, 1), listOf("MATI", "NYALA"))
 
-    private fun effect(label: String, bit: Int) = SettingRow(
-        label,
-        value = { if (engine().get(EngineSettings.FX_OFF, 0) and bit == 0) "NYALA" else "MATI" },
-        step = { engine().let { it.set(EngineSettings.FX_OFF, it.get(EngineSettings.FX_OFF, 0) xor bit) } },
+    private fun shadowRow() = SettingRow(
+        "BAYANGAN",
+        value = { if (engine().get(EngineSettings.FX_OFF, 0) and 1 == 0) "NYALA" else "MATI" },
+        step = { engine().let { it.set(EngineSettings.FX_OFF, (it.get(EngineSettings.FX_OFF, 0) and 1) xor 1) } },
     )
 
-    // One "FPS" choice instead of two settings: 0 = the game's own frames, else extra frames up to that number.
-    private fun fpsRow() = SettingRow(
-        "FPS",
-        value = {
-            val e = engine()
-            val max = e.get(EngineSettings.FPS_MODE, 60)
-            if (e.get(EngineSettings.EXTRA_FRAMES, 0) == 0) "ASLI" else if (max == 0) "MAX" else max.toString()
-        },
-        step = { by ->
-            val e = engine()
-            val now = if (e.get(EngineSettings.EXTRA_FRAMES, 0) == 0) 0 else e.get(EngineSettings.FPS_MODE, 60)
-            val pick = next(listOf(0, 30, 60, 90, 120, 240), now, by)
-            e.set(EngineSettings.EXTRA_FRAMES, if (pick == 0) 0 else 1)
-            e.set(EngineSettings.FPS_MODE, if (pick == 0) 60 else pick)
-        },
-    )
-
-    // For missing textures: the slower, more exact drawing paths.
-    private fun safeRow() = SettingRow(
-        "PERBAIKI GAMBAR HILANG (LEBIH BERAT)",
-        value = { if (engine().get(EngineSettings.ACCURATE, 0) != 0) "NYALA" else "MATI" },
+    // The accurate path is slower; it is for scenes where something is missing.
+    private fun accuracyRow() = SettingRow(
+        "AKURASI GRAFIS",
+        value = { if (engine().get(EngineSettings.ACCURATE, 0) != 0) "AKURAT" else "CEPAT" },
         step = {
             val e = engine()
             val on = e.get(EngineSettings.ACCURATE, 0) == 0
@@ -76,36 +59,73 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         },
     )
 
+    // One press for weak phones. The values stay visible (and changeable) in the rows below.
+    private fun potatoRow() = SettingRow("MODE HP KENTANG", { "PAKAI" }, {
+        val e = engine()
+        e.set(EngineSettings.RES_PCT, 50)
+        e.set(EngineSettings.FPS_MODE, 30)
+        e.set(EngineSettings.FRAMEGEN, 0)
+        e.set(EngineSettings.FX_OFF, 1)
+        e.set(EngineSettings.ACCURATE, 0)
+        e.set(EngineSettings.VU_NATIVE, 1)
+        notice("Mode HP Kentang dipakai")
+    }, action = true)
+
+    /** "Kembalikan ke bawaan": the game's settings and the touch buttons. */
+    fun reset() {
+        val e = engine()
+        e.set(EngineSettings.ASPECT, 2333)
+        e.set(EngineSettings.METER, 0)
+        e.set(EngineSettings.FPS_MODE, 60)
+        e.set(EngineSettings.FRAMEGEN, 0)
+        e.set(EngineSettings.VSYNC, 1)
+        e.set(EngineSettings.RES_PCT, 100)
+        e.set(EngineSettings.FILTER, 0)
+        e.set(EngineSettings.FX_OFF, 0)
+        e.set(EngineSettings.ACCURATE, 0)
+        e.set(EngineSettings.VU_NATIVE, 1)
+        e.set(EngineSettings.TEXT_ID, 0)
+        e.set(EngineSettings.SKIP_INTRO, 1)
+        touch.save(TouchConfig())
+    }
+
     private fun touchRow(label: String, value: (TouchConfig) -> String, change: (TouchConfig, Int) -> TouchConfig) =
         SettingRow(label, { value(touch.load()) }, { by -> touch.save(change(touch.load(), by)) })
 
     fun rows(tab: SettingsTab): List<SettingRow> = when (tab) {
         SettingsTab.DISPLAY -> listOf(
-            choice("TEKS GAME", EngineSettings.TEXT_ID, 0, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
             choice("RASIO LAYAR", EngineSettings.ASPECT, 2333, listOf(1333, 1778, 2333, 0), listOf("4:3", "16:9", "21:9", "PENUH")),
-            toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
             choice("TAMPILKAN FPS", EngineSettings.METER, 0, listOf(0, 1, 3), listOf("MATI", "NYALA", "DETAIL")),
         )
         SettingsTab.GRAPHICS -> listOf(
-            choice("RESOLUSI", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 150), listOf("RENDAH", "SEDANG", "TINGGI", "ULTRA")),
-            fpsRow(),
-            effect("BAYANGAN", 1),
-            effect("EFEK CAHAYA", 8),
+            potatoRow(),
+            choice(
+                "RESOLUSI RENDER", EngineSettings.RES_PCT, 100,
+                listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%"),
+            ),
+            choice("BATAS FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120, 240, 0), listOf("30", "60", "90", "120", "240", "MAKS")),
+            choice("FRAME GENERATION", EngineSettings.FRAMEGEN, 0, listOf(0, 2, 3, 4), listOf("MATI", "2X", "3X", "4X")),
             toggle("VSYNC", EngineSettings.VSYNC, 1),
-            safeRow(),
+            choice("FILTER TEKSTUR", EngineSettings.FILTER, 0, listOf(0, 1), listOf("ASLI", "TAJAM")),
+            shadowRow(),
+            accuracyRow(),
         )
         SettingsTab.DRIVER -> driverRows()
         SettingsTab.CONTROLS -> listOf(
             touchRow("KONTROL SENTUH", { if (it.mode == TouchMode.OFF) "MATI" else "NYALA" }) { c, _ ->
                 c.copy(mode = if (c.mode == TouchMode.OFF) TouchMode.AUTO else TouchMode.OFF)
             },
+            touchRow("SENTUH MENU GAME", { if (it.menuTouch) "NYALA" else "MATI" }) { c, _ -> c.copy(menuTouch = !c.menuTouch) },
             touchRow("OPASITAS TOMBOL", { "${it.opacity}%" }) { c, by -> c.copy(opacity = (c.opacity + by * 5).coerceIn(0, 100)) },
             touchRow("UKURAN TOMBOL", { "${Math.round(it.scale * 100f)}%" }) { c, by ->
                 c.copy(scale = (Math.round(c.scale * 100f) + by * 5).coerceIn(60, 150) / 100f)
             },
             touchRow("GETAR TOMBOL", { if (it.haptics) "NYALA" else "MATI" }) { c, _ -> c.copy(haptics = !c.haptics) },
         )
-        SettingsTab.ADVANCED -> emptyList()
+        SettingsTab.ADVANCED -> listOf(
+            choice("TEKS GAME", EngineSettings.TEXT_ID, 0, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
+            toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
+        )
     }
 
     private fun driverRows(): List<SettingRow> {
@@ -117,11 +137,11 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         val imported = drivers.list().map { d ->
             SettingRow(d.name, { if (drivers.selected()?.id == d.id) "DIPAKAI" else "PILIH" }, { drivers.select(d.id) })
         }
-        val add = SettingRow("IMPORT DRIVER (.ZIP / .ADPKG)", { "PILIH FILE" }) {
+        val add = SettingRow("IMPORT DRIVER (.ZIP / .ADPKG)", { "PILIH FILE" }, {
             val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             runCatching { activity.startActivityForResult(pick, REQUEST_DRIVER) }
                 .onFailure { notice("Pemilih file tidak tersedia") }
-        }
+        }, action = true)
         return listOf(system) + imported + add
     }
 

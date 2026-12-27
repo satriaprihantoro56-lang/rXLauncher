@@ -53,6 +53,7 @@ class EngineSettings(private val file: File) {
         const val VSYNC = "vsync"
         const val SKIP_INTRO = "skip_intro"
         const val FX_OFF = "fx_off"
+        const val FRAMEGEN = "framegen"
         const val ACCURATE = "gfx_accurate"
         const val ASPECT = "aspect_milli"
         const val GLOW = "glow"

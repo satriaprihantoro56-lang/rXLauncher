@@ -38,21 +38,12 @@ enum class SettingsTab {
     ADVANCED,
 }
 
-enum class AdvancedRow {
-    LANGUAGE,
-    THEME,
-    AMBIENT,
-}
-
 @SuppressLint("ClickableViewAccessibility")
 class SettingsScreenView(
     context: Context,
     private val onSelectTab: (SettingsTab) -> Unit,
-    private val onSelectAdvancedRow: (AdvancedRow) -> Unit,
-    private val onLanguageChange: (AppLanguage) -> Unit,
-    private val onThemeChange: (AppTheme) -> Unit,
-    private val onAmbientToggle: () -> Unit,
     private val onResetDefaults: () -> Unit,
+    private val onSearch: () -> Unit,
     private val onBack: () -> Unit,
     private val rowsFor: (SettingsTab) -> List<SettingRow>,
 ) : LinearLayout(context) {
@@ -60,25 +51,18 @@ class SettingsScreenView(
     private val titleView: TextView
     private val tabViews = linkedMapOf<SettingsTab, Pair<TextView, View>>()
     private val panel: FrameLayout
-    private val advancedContent: LinearLayout
-    private val emptyContent: LinearLayout
-
-    private val languageRow: BuiltSelectorRow
-    private val themeRow: BuiltSelectorRow
-    private val ambientRow: BuiltSelectorRow
-
-    private val advancedEmptyHintView: TextView
+    private val content: LinearLayout
     private val engineList: LinearLayout
+    private val scroller: ScrollView
     private val engineNote: TextView
     private val changeHint: ControllerHintView
     private val backHint: ControllerHintView
     private val selectHint: ControllerHintView
 
-    private var currentTab: SettingsTab = SettingsTab.ADVANCED
-    private var currentLanguage: AppLanguage = AppLanguage.INDONESIAN
-    private var currentTheme: AppTheme = AppTheme.BLUE
-    private var currentAmbientEnabled: Boolean = true
-    private var currentFocusedRow: AdvancedRow = AdvancedRow.LANGUAGE
+    private var currentTab: SettingsTab = SettingsTab.DISPLAY
+    private var focus = 0
+    private var rows: List<SettingRow> = emptyList()
+    private val built = mutableListOf<BuiltSelectorRow>()
 
     private var swipeStartX = 0f
     private var swipeStartY = 0f
@@ -104,9 +88,7 @@ class SettingsScreenView(
         }
         val backBtn = HeaderActionIconView(context, HeaderGlyph.BACK_ARROW, onBack)
         val resetBtn = HeaderActionIconView(context, HeaderGlyph.RESET, onResetDefaults)
-        val searchBtn = HeaderActionIconView(context, HeaderGlyph.SEARCH) {
-            onSelectTab(SettingsTab.ADVANCED)
-        }
+        val searchBtn = HeaderActionIconView(context, HeaderGlyph.SEARCH, onSearch)
         Motion.attachPressFeedback(backBtn, 0.88f)
         Motion.attachPressFeedback(resetBtn, 0.88f)
         Motion.attachPressFeedback(searchBtn, 0.88f)
@@ -211,7 +193,7 @@ class SettingsScreenView(
                             isSwiping = true
                         }
                         if (isSwiping) {
-                            val active = if (currentTab == SettingsTab.ADVANCED) advancedContent else emptyContent
+                            val active = content
                             active.translationX = (dx * 0.25f).coerceIn(-context.dpF(28f), context.dpF(28f))
                         }
                     }
@@ -219,7 +201,7 @@ class SettingsScreenView(
                     MotionEvent.ACTION_UP,
                     MotionEvent.ACTION_CANCEL -> {
                         val dx = ev.rawX - swipeStartX
-                        val active = if (currentTab == SettingsTab.ADVANCED) advancedContent else emptyContent
+                        val active = content
                         active.animate().translationX(0f).setDuration(190L).setInterpolator(Motion.SoftSpring).start()
                         if (isSwiping && abs(dx) > context.dpF(56f)) {
                             val tabs = SettingsTab.entries
@@ -236,107 +218,18 @@ class SettingsScreenView(
             }
         }
 
-        // ADVANCED tab content: Language, Theme & Icon, and Ambient Sound
-        advancedContent = LinearLayout(context).apply {
-            orientation = VERTICAL
-            visibility = View.VISIBLE
-        }
-
-        languageRow = buildSelectorRow(
-            onRowClick = {
-                if (currentFocusedRow == AdvancedRow.LANGUAGE) {
-                    onLanguageChange(currentLanguage.next())
-                    Motion.popValue(languageRow.value)
-                } else {
-                    onSelectAdvancedRow(AdvancedRow.LANGUAGE)
-                }
-            },
-            onPrevClick = {
-                onSelectAdvancedRow(AdvancedRow.LANGUAGE)
-                onLanguageChange(currentLanguage.previous())
-                Motion.popValue(languageRow.value)
-            },
-            onNextClick = {
-                onSelectAdvancedRow(AdvancedRow.LANGUAGE)
-                onLanguageChange(currentLanguage.next())
-                Motion.popValue(languageRow.value)
-            },
-        )
-        advancedContent.addView(languageRow.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
-        advancedContent.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
-
-        themeRow = buildSelectorRow(
-            onRowClick = {
-                if (currentFocusedRow == AdvancedRow.THEME) {
-                    onThemeChange(currentTheme.next())
-                    Motion.popValue(themeRow.value)
-                } else {
-                    onSelectAdvancedRow(AdvancedRow.THEME)
-                }
-            },
-            onPrevClick = {
-                onSelectAdvancedRow(AdvancedRow.THEME)
-                onThemeChange(currentTheme.previous())
-                Motion.popValue(themeRow.value)
-            },
-            onNextClick = {
-                onSelectAdvancedRow(AdvancedRow.THEME)
-                onThemeChange(currentTheme.next())
-                Motion.popValue(themeRow.value)
-            },
-        )
-        advancedContent.addView(themeRow.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
-        advancedContent.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
-
-        ambientRow = buildSelectorRow(
-            onRowClick = {
-                if (currentFocusedRow == AdvancedRow.AMBIENT) {
-                    onAmbientToggle()
-                    Motion.popValue(ambientRow.value)
-                } else {
-                    onSelectAdvancedRow(AdvancedRow.AMBIENT)
-                }
-            },
-            onPrevClick = {
-                onSelectAdvancedRow(AdvancedRow.AMBIENT)
-                onAmbientToggle()
-                Motion.popValue(ambientRow.value)
-            },
-            onNextClick = {
-                onSelectAdvancedRow(AdvancedRow.AMBIENT)
-                onAmbientToggle()
-                Motion.popValue(ambientRow.value)
-            },
-        )
-        advancedContent.addView(ambientRow.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(58)))
-        advancedContent.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
-
-        val advancedEmptyBox = FrameLayout(context)
-        advancedEmptyHintView = TextView(context).apply {
-            styleText(sizeSp = 12f, color = Colors.TextSubtle, bold = false)
-            gravity = Gravity.CENTER
-        }
-        advancedEmptyBox.addView(
-            advancedEmptyHintView,
-            FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER),
-        )
-        advancedContent.addView(advancedEmptyBox, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        panel.addView(advancedContent, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-
-        // All other tabs: the engine's settings, one row each
-        emptyContent = LinearLayout(context).apply {
-            orientation = VERTICAL
-            visibility = View.GONE
-        }
+        // Every tab is a list of rows
+        content = LinearLayout(context).apply { orientation = VERTICAL }
         engineList = LinearLayout(context).apply { orientation = VERTICAL }
         engineNote = TextView(context).apply {
             styleText(sizeSp = 11f, color = Colors.TextSubtle, bold = false)
             gravity = Gravity.CENTER
-            setPadding(0, context.dp(4), 0, context.dp(4))
+            setPadding(context.dp(8), context.dp(4), context.dp(8), context.dp(4))
         }
-        emptyContent.addView(ScrollView(context).apply { addView(engineList) }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        emptyContent.addView(engineNote, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        panel.addView(emptyContent, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        scroller = ScrollView(context).apply { addView(engineList) }
+        content.addView(scroller, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        content.addView(engineNote, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        panel.addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         addView(
             panel,
@@ -350,27 +243,11 @@ class SettingsScreenView(
             orientation = HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
         }
-        changeHint = ControllerHintView(context, ControllerGlyph.DPAD, "") {
-            if (currentTab == SettingsTab.ADVANCED) {
-                val rows = AdvancedRow.entries
-                val nextRow = rows[(rows.indexOf(currentFocusedRow) + 1) % rows.size]
-                onSelectAdvancedRow(nextRow)
-            } else {
-                onSelectTab(SettingsTab.ADVANCED)
-            }
-        }
+        changeHint = ControllerHintView(context, ControllerGlyph.DPAD, "") { moveFocus(1) }
         Motion.attachPressFeedback(changeHint, 0.92f)
         backHint = ControllerHintView(context, ControllerGlyph.CIRCLE, "", onBack)
         Motion.attachPressFeedback(backHint, 0.92f)
-        selectHint = ControllerHintView(context, ControllerGlyph.CROSS, "") {
-            if (currentTab == SettingsTab.ADVANCED) {
-                when (currentFocusedRow) {
-                    AdvancedRow.LANGUAGE -> onLanguageChange(currentLanguage.next())
-                    AdvancedRow.THEME -> onThemeChange(currentTheme.next())
-                    AdvancedRow.AMBIENT -> onAmbientToggle()
-                }
-            }
-        }
+        selectHint = ControllerHintView(context, ControllerGlyph.CROSS, "") { stepFocused(1) }
         Motion.attachPressFeedback(selectHint, 0.92f)
         footer.addView(changeHint, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         footer.addView(backHint, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = context.dp(14) })
@@ -448,48 +325,80 @@ class SettingsScreenView(
         return BuiltSelectorRow(row, labelView, valueView, leftArrowGlyph, rightArrowGlyph)
     }
 
-    private fun bindSelectorRow(built: BuiltSelectorRow, label: String, value: String, focused: Boolean) {
+    private fun bindSelectorRow(built: BuiltSelectorRow, label: String, value: String, focused: Boolean, animate: Boolean) {
         val valueColor = if (focused) Colors.AccentValueCyan else Colors.TextPrimary
         built.label.text = label
         built.value.text = value
         built.value.setTextColor(valueColor)
         built.leftArrow.setColor(valueColor)
         built.rightArrow.setColor(valueColor)
-        built.row.setFocusedHighlight(focused, animate = true)
+        built.row.setFocusedHighlight(focused, animate = animate)
         built.row.refreshTheme()
     }
 
-    /** Draws the rows of the current tab again; also called after a driver was imported. */
-    fun renderRows() {
-        engineList.removeAllViews()
-        for (item in rowsFor(currentTab)) {
-            fun change(by: Int) {
-                item.step(by)
-                post { renderRows() }
-            }
-            val built = buildSelectorRow({ change(1) }, { change(-1) }, { change(1) })
-            bindSelectorRow(built, item.label, item.value(), false)
-            engineList.addView(built.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(52)))
-            engineList.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
-        }
+    private fun paint(animate: Boolean) {
+        rows.forEachIndexed { i, item -> bindSelectorRow(built[i], item.label, item.value(), i == focus, animate && i == focus) }
     }
 
-    fun bind(
-        strings: AppStrings,
-        language: AppLanguage,
-        theme: AppTheme,
-        ambientEnabled: Boolean,
-        activeTab: SettingsTab,
-        focusedAdvancedRow: AdvancedRow,
-    ) {
+    private fun change(index: Int, by: Int) {
+        val item = rows.getOrNull(index) ?: return
+        focus = index
+        item.step(by)
+        if (!item.action) Motion.popValue(built[index].value)
+        post { renderRows() }
+    }
+
+    /** Builds the rows of the current tab again. */
+    fun renderRows() {
+        val y = scroller.scrollY
+        engineList.removeAllViews()
+        built.clear()
+        rows = rowsFor(currentTab)
+        focus = focus.coerceIn(0, maxOf(0, rows.size - 1))
+        rows.forEachIndexed { i, item ->
+            val row = buildSelectorRow({ change(i, 1) }, { change(i, -1) }, { change(i, 1) })
+            if (item.action) {
+                (row.leftArrow.parent as View).visibility = View.INVISIBLE
+                (row.rightArrow.parent as View).visibility = View.INVISIBLE
+            }
+            built += row
+            engineList.addView(row.row, LayoutParams(LayoutParams.MATCH_PARENT, context.dp(52)))
+            engineList.addView(buildDivider(), LayoutParams(LayoutParams.MATCH_PARENT, context.dp(1)))
+        }
+        paint(animate = false)
+        scroller.post { scroller.scrollTo(0, y) }
+    }
+
+    fun moveFocus(by: Int) {
+        if (rows.isEmpty()) return
+        focus = Math.floorMod(focus + by, rows.size)
+        paint(animate = true)
+        scrollToFocus()
+    }
+
+    fun stepFocused(by: Int) = change(focus, by)
+
+    /** Used by the search: puts the highlight on the row with this name. */
+    fun focusRow(label: String) {
+        focus = rows.indexOfFirst { it.label == label }.coerceAtLeast(0)
+        paint(animate = true)
+        scroller.post { scrollToFocus() }
+    }
+
+    private fun scrollToFocus() {
+        val row = built.getOrNull(focus)?.row ?: return
+        scroller.smoothScrollTo(0, maxOf(0, row.top - context.dp(52)))
+    }
+
+    fun bind(strings: AppStrings, activeTab: SettingsTab) {
         val prevIdx = SettingsTab.entries.indexOf(currentTab)
         val nextIdx = SettingsTab.entries.indexOf(activeTab)
         val tabChanged = activeTab != currentTab
-        currentLanguage = language
-        currentTheme = theme
-        currentAmbientEnabled = ambientEnabled
         currentTab = activeTab
-        currentFocusedRow = focusedAdvancedRow
+        if (tabChanged) {
+            focus = 0
+            scroller.scrollTo(0, 0)
+        }
 
         titleView.text = strings.settingsTitle
 
@@ -512,35 +421,13 @@ class SettingsScreenView(
             underline.setBackgroundColor(if (isSelected) Colors.AccentTabUnderline else Color.TRANSPARENT)
         }
 
-        val targetContent = if (activeTab == SettingsTab.ADVANCED) advancedContent else emptyContent
-        val otherContent = if (activeTab == SettingsTab.ADVANCED) emptyContent else advancedContent
-        targetContent.visibility = View.VISIBLE
-        otherContent.visibility = View.GONE
+        renderRows()
         if (tabChanged) {
-            Motion.slideInHorizontal(targetContent, direction = if (nextIdx >= prevIdx) 1 else -1)
+            Motion.slideInHorizontal(content, direction = if (nextIdx >= prevIdx) 1 else -1)
         }
-
-        if (activeTab == SettingsTab.ADVANCED) {
-            bindSelectorRow(languageRow, strings.settingLanguage, language.displayName, focusedAdvancedRow == AdvancedRow.LANGUAGE)
-            bindSelectorRow(
-                themeRow,
-                strings.settingTheme,
-                when (theme) {
-                    AppTheme.BLUE -> strings.themeBlue
-                    AppTheme.ORANGE -> strings.themeOrange
-                },
-                focusedAdvancedRow == AdvancedRow.THEME,
-            )
-            bindSelectorRow(
-                ambientRow,
-                strings.settingAmbient,
-                if (ambientEnabled) strings.valueOn else strings.valueOff,
-                focusedAdvancedRow == AdvancedRow.AMBIENT,
-            )
-            advancedEmptyHintView.text = strings.settingsEmptyHint
-        } else {
-            renderRows()
-            engineNote.text = "Berlaku saat game dimulai ulang"
+        engineNote.text = when (activeTab) {
+            SettingsTab.GRAPHICS -> "Saat bertarung game menggambar 25/30 fps; di atas itu dari Frame Generation. Berlaku saat game dimulai ulang."
+            else -> "Berlaku saat game dimulai ulang"
         }
 
         changeHint.setLabel(strings.hintChange)

@@ -2,19 +2,19 @@
 
 Terakhir diubah: 26 Desember 2026 (v1.46). **Baca file ini dulu sebelum mengubah apa pun.**
 
-## MULAI DI SINI (27 Des 2026, v1.48). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
+## MULAI DI SINI (27 Des 2026, v1.50). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
 
 ### Cara lanjut
-1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_48), log terbaru, screenshot.
+1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_50), log terbaru, screenshot.
 2. Tulis: "Baca POINT.md bagian MULAI DI SINI, lanjutkan." Untuk UI, sertakan juga NSUN5Launcher-source-v9.zip.
 3. Repo: github.com/satriaprihantoro56-lang/rXLauncher, branch `full-native`, folder Termux `~/n5`. ISO/kode game: `un5_code.zip` di release `iso-private`.
 
 ### Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_48-full-source.zip &&
+unzip -qo /sdcard/Download/NSUN5-v1_50-full-source.zip &&
 rm -f recomp/android/pgo/RECORD tools/textid/id.tsv &&
-git add -A && git commit -m "v1.48" &&
+git add -A && git commit -m "v1.50" &&
 git push origin full-native
 ```
 
@@ -25,7 +25,7 @@ git push origin full-native
 - Rekaman PGO 543 MB, di atas batas GitHub 100 MB: harus `gzip -9` jadi `pgo/*.profraw.gz`. Belum dikonfirmasi sudah ter-push.
 
 ### Belum beres (urut prioritas)
-- [ ] 0. Actions hijau untuk v1.48. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
+- [ ] 0. Actions hijau untuk v1.49. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
 - [ ] 1. FPS: Master Mode 18-20, battle 25/30 tanpa Frame Tambahan, 40-60 tidak stabil dengan Frame Tambahan. Target playable di HP kentang.
 - [ ] 2. Loading Master Mode terpotong di 21:9. Ambil log `[2d]` + screenshot (dugaan: mode 2 selalu dianggap kamera lebar di `wideCamera()`).
 - [ ] 3. Tekstur Rasengan hilang. Tes: Pengaturan > Grafis > Perbaiki Gambar Hilang.
@@ -37,9 +37,26 @@ git push origin full-native
 - [ ] 9. Full native: IOP masih diemulasi, VU1 native belum penuh.
 - [ ] 10. Sebelum publik: keluarkan `keystore/` dari repo (pindah ke GitHub Secrets), periksa file turunan game, matikan `HL_PERF`.
 
-### Aturan setting (permintaan pemilik, v1.47)
-- Setting seperti game port biasa. Tanpa istilah teknis (VU1, core, tekstur akurat) dan tanpa setting dobel.
-- Tampilan: Teks Game, Rasio Layar, Lewati Intro (launcher), Tampilkan FPS. Grafis: Resolusi, FPS (Asli/30/60/90/120/240), Bayangan, Efek Cahaya, VSync, Perbaiki Gambar Hilang.
+### v1.50 (belum di-build, belum dites di HP)
+- Teks Indonesia campuran: terjemahan panjang dipindah ke 0x90000 dan pointernya diarahkan (`host/hl_textid.h`, diuji dengan modul tiruan di PC). Gaya slang/singkatan dibuang; cache CI `textid-v2`. Log `[text]` menunjukkan berapa yang tetap Inggris (tanpa pointer).
+- Live tanpa restart: rasio, FPS meter, resolusi, batas FPS, Frame Generation, filter, VSync, bayangan, teks game, akurasi (bagian VU1 baru berlaku saat buka lagi). Driver, texture pack, mod, save 100% tetap perlu restart.
+- Sentuh menu game: nyala secara bawaan, tombol tetap tampil.
+- Preset "Mode HP Kentang" (belum diukur efeknya).
+- CI gagal kalau `res/` punya subfolder atau icon hilang.
+- BELUM: optimasi CPU/VU1 (butuh Export Log dari HP, lalu PGO/VU native), IOP native, FPS asli di atas 25/30, anti-aliasing.
+
+### v1.49 (belum di-compile, belum dites di HP)
+- Glow/Efek Cahaya dibuang: saat mati, semua gambar offscreen ikut terbuang (dugaan penyebab karakter/Rasengan/Ultimate hilang).
+- HUD: batch dianggap latar penuh hanya kalau segitiganya menutup layar (dugaan penyebab teks Select Character berubah ukuran).
+- Loading Master Mode: bendera kamera lebar dikirim juga dari `cameraScale` (dugaan penyebab gambar dipersempit dua kali).
+- Frame Generation jadi setting sendiri (`framegen` 0/2/3/4); `extra_frames` tidak dipakai. Jeda hanya kalau game di bawah 87%.
+- BELUM: FPS asli di atas 25/30 (perlu timestep game), VU1 native penuh, IOP native, optimasi CPU baru, anti-aliasing.
+
+### Aturan setting (permintaan pemilik, v1.49)
+- Nama seperti game PC. Tanpa istilah teknis dan tanpa setting dobel.
+- Tampilan: Rasio Layar, Tampilkan FPS. Grafis: Resolusi Render, Batas FPS, Frame Generation, VSync, Filter Tekstur, Bayangan, Akurasi Grafis.
+- Sistem: Bahasa, Tema, Suara, Teks Game, Lewati Intro, Cadangkan Save, Pasang Save 100%, Export Log.
+- Manager HANYA texture pack dan mod; 3 tombol kanan atas; pencarian mencari nama.
 - Launcher (`EngineRows.kt`) dan menu dalam game (`GameMenuHost.buildGraphicsTab`) harus sama.
 
 ### Permintaan pemilik soal cara kerja

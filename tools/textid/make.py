@@ -19,7 +19,8 @@ for key, text in sorted(lines.items()):
     old = d[o:d.index(b'\0', o)]
     end = (o + len(old) + 8) // 8 * 8
     cap = end - o - 1 if not any(d[o + len(old):end]) else len(old)
-    if len(new) > cap: bad.append(f'{off}: too long {len(new)}>{cap}'); continue
+    # longer than its place is fine: the engine moves it and redirects the pointer (hl_textid.h)
+    if len(new) > max(cap, min(2 * len(old) + 16, 200)): bad.append(f'{off}: too long {len(new)}>{cap}'); continue
     if tags(old) != tags(new): bad.append(f'{off}: tags differ {tags(old)} {tags(new)}'); continue
     h = 2166136261
     for c in old: h = (h ^ c) * 16777619 & 0xffffffff

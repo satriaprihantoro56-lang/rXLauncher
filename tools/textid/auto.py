@@ -16,23 +16,9 @@ KEEP = {'Hidden Leaf Village': 'Desa Konoha', 'Hidden Sand Village': 'Desa Suna'
         'Rock Lee': None, 'Lee': None, 'Sai': None}
 TAG = re.compile(r'<icon\w+>|<color\w+>|<WHITE>|<BLACK>|<br>|%\d|@|\r|\n|\b(?:' +
                  '|'.join(sorted(map(re.escape, KEEP), key=len, reverse=True)) + r')\b')
-# Stiff machine Indonesian -> the way people talk.
-CASUAL = [(r'\bApakah (?:Anda|kamu) (?:ingin|mau)\b', 'Mau'), (r'\bApakah\s+(\w)', None), (r'\bAnda\b', 'kamu'),
-          (r'\bSilakan\b', 'Ayo'), (r'\bdapat (?=me|di|ber)', 'bisa '), (r'\bingin\b', 'mau'), (r'\bhendak\b', 'mau'),
-          (r'\bMari kita\b', 'Ayo'), (r'\bmari kita\b', 'ayo'), (r'\btelah\b', 'sudah'), (r'\bmengapa\b', 'kenapa'),
-          (r'\bMengapa\b', 'Kenapa'), (r'\btidak bisa\b', 'nggak bisa'), (r'\bhanya\b', 'cuma'), (r'\bsangat\b', 'banget')]
-
-
+# One consistent, standard Indonesian: only "Anda" (stiff in a game) becomes "kamu". No slang, no abbreviations.
 def casual(text):
-    for pattern, new in CASUAL:
-        if new is None:  # drop a leading "Apakah" and capitalise what follows
-            text = re.sub(pattern, lambda m: m.group(1).upper(), text)
-        else:
-            text = re.sub(pattern, new, text)
-    text = re.sub(r'\b(\w+) banget\b', r'\1 banget', re.sub(r'\bbanget (\w+)', r'\1 banget', text))
-    return text
-SHORT = [('dengan', 'dgn'), ('untuk', 'utk'), ('yang', 'yg'), ('tidak', 'tak'), ('karena', 'krn'),
-         ('sudah', 'sdh'), ('kepada', 'ke'), ('Anda', 'kau'), ('kamu', 'kau'), ('adalah', '')]
+    return re.sub(r'\bAnda\b', 'kamu', text)
 
 
 def strings(data):
@@ -73,11 +59,8 @@ def translate(text, room, engine=google):
     for a, b in (('\u2018', "'"), ('\u2019', "'"), ('\u201c', '"'), ('\u201d', '"'), ('\u2026', '...'), ('\t', ' ')):
         out = out.replace(a, b)
     out = out.encode('latin1', 'ignore').decode('latin1')
-    for a, b in SHORT:  # abbreviate only as far as needed to fit the original space
-        if len(out) <= room:
-            break
-        out = re.sub(r'\b%s\b' % a, b, out).replace('  ', ' ')
-    return out if len(out) <= room else None
+    # A string longer than its place is moved by the engine; only one far longer than the English stays English.
+    return out if len(out) <= max(room, min(2 * len(text) + 16, 200)) else None
 
 
 def batches(todo, limit=2500):

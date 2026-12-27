@@ -14,6 +14,13 @@ import nsun5.port.data.SaveManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.inputmethod.EditorInfo
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
 import android.graphics.Color
 import android.media.MediaPlayer
 import android.net.Uri
@@ -33,7 +40,6 @@ import nsun5.port.launcher.ui.components.DynamicIslandView
 import nsun5.port.launcher.ui.components.LauncherBackgroundView
 import nsun5.port.launcher.ui.components.NoticeBannerView
 import nsun5.port.launcher.ui.components.SocialGlyph
-import nsun5.port.launcher.ui.screens.AdvancedRow
 import nsun5.port.launcher.ui.screens.HomeMenuItem
 import nsun5.port.launcher.ui.screens.HomeScreenView
 import nsun5.port.launcher.ui.screens.ManagerScreenView
@@ -73,7 +79,6 @@ class MainActivity : Activity() {
     private var destination: LauncherDestination = LauncherDestination.HOME
     private var focusedHomeItem: HomeMenuItem = HomeMenuItem.PLAY
     private var activeSettingsTab: SettingsTab = SettingsTab.DISPLAY
-    private var focusedAdvancedRow: AdvancedRow = AdvancedRow.LANGUAGE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,6 +109,13 @@ class MainActivity : Activity() {
         managerView = ManagerScreenView(
             context = this,
             onBack = { navigateTo(LauncherDestination.HOME) },
+            onRefresh = {
+                managerView.refresh()
+                noticeBanner.show("Daftar dimuat ulang")
+            },
+            onSearch = {
+                search("Cari mod / texture", managerActions().map { it.first }) { managerView.focus(it) }
+            },
             actions = { managerActions() },
         )
 
@@ -113,16 +125,10 @@ class MainActivity : Activity() {
                 activeSettingsTab = tab
                 bindSettings()
             },
-            onSelectAdvancedRow = { row ->
-                focusedAdvancedRow = row
-                bindSettings()
-            },
-            onLanguageChange = { switchLanguage(it) },
-            onThemeChange = { switchTheme(it) },
-            onAmbientToggle = { toggleAmbientSound() },
-            onResetDefaults = { resetSettingsToDefault() },
+            onResetDefaults = { confirmReset() },
+            onSearch = { searchSettings() },
             onBack = { navigateTo(LauncherDestination.HOME) },
-            rowsFor = { engineRows.rows(it) },
+            rowsFor = { settingRows(it) },
         )
 
         musicView = MusicScreenView(
@@ -309,8 +315,6 @@ class MainActivity : Activity() {
             LauncherDestination.SETTINGS -> {
                 val tabs = SettingsTab.entries
                 val idx = tabs.indexOf(activeSettingsTab)
-                val advRows = AdvancedRow.entries
-                val advIdx = advRows.indexOf(focusedAdvancedRow)
                 when (keyCode) {
                     KeyEvent.KEYCODE_BUTTON_L1 -> {
                         activeSettingsTab = tabs[(idx - 1 + tabs.size) % tabs.size]
@@ -323,62 +327,23 @@ class MainActivity : Activity() {
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (activeSettingsTab == SettingsTab.ADVANCED) {
-                            focusedAdvancedRow = advRows[(advIdx - 1 + advRows.size) % advRows.size]
-                            bindSettings()
-                            true
-                        } else {
-                            false
-                        }
+                        settingsView.moveFocus(-1)
+                        true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (activeSettingsTab == SettingsTab.ADVANCED) {
-                            focusedAdvancedRow = advRows[(advIdx + 1) % advRows.size]
-                            bindSettings()
-                            true
-                        } else {
-                            false
-                        }
+                        settingsView.moveFocus(1)
+                        true
                     }
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (activeSettingsTab == SettingsTab.ADVANCED) {
-                            when (focusedAdvancedRow) {
-                                AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.previous())
-                                AdvancedRow.THEME -> switchTheme(currentTheme.previous())
-                                AdvancedRow.AMBIENT -> toggleAmbientSound()
-                            }
-                        } else {
-                            activeSettingsTab = tabs[(idx - 1 + tabs.size) % tabs.size]
-                            bindSettings()
-                        }
+                        settingsView.stepFocused(-1)
                         true
                     }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (activeSettingsTab == SettingsTab.ADVANCED) {
-                            when (focusedAdvancedRow) {
-                                AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.next())
-                                AdvancedRow.THEME -> switchTheme(currentTheme.next())
-                                AdvancedRow.AMBIENT -> toggleAmbientSound()
-                            }
-                        } else {
-                            activeSettingsTab = tabs[(idx + 1) % tabs.size]
-                            bindSettings()
-                        }
-                        true
-                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT,
                     KeyEvent.KEYCODE_DPAD_CENTER,
                     KeyEvent.KEYCODE_ENTER,
                     KeyEvent.KEYCODE_BUTTON_A -> {
-                        if (activeSettingsTab == SettingsTab.ADVANCED) {
-                            when (focusedAdvancedRow) {
-                                AdvancedRow.LANGUAGE -> switchLanguage(currentLanguage.next())
-                                AdvancedRow.THEME -> switchTheme(currentTheme.next())
-                                AdvancedRow.AMBIENT -> toggleAmbientSound()
-                            }
-                            true
-                        } else {
-                            false
-                        }
+                        settingsView.stepFocused(1)
+                        true
                     }
                     KeyEvent.KEYCODE_BUTTON_B,
                     KeyEvent.KEYCODE_ESCAPE -> {
@@ -509,34 +474,106 @@ class MainActivity : Activity() {
         startActivity(Intent(this, nsun5.port.MainActivity::class.java))
     }
 
-    private fun managerActions(): List<Pair<String, () -> Unit>> = listOf<Pair<String, () -> Unit>>(
-        "MAINKAN / PASANG ISO GAME" to { openGame() },
-        "EXPORT LOG KE DOWNLOAD" to {
-            background("Log tersimpan di Download/nsun5log") {
-                val export = LogExport(applicationContext, GamePaths(applicationContext))
-                export.saveToDownloads()
-                export.saveProfiles()
-            }
-        },
-        "CADANGKAN SAVE" to {
-            background(null) {
-                val zip = SaveManager(applicationContext, GamePaths(applicationContext)).backup()
-                runOnUiThread { noticeBanner.show(if (zip == null) "Belum ada save" else "Cadangan: ${zip.name}") }
-            }
-        },
-        "PASANG SAVE 100%" to {
-            AlertDialog.Builder(this)
-                .setTitle("Pasang save 100%?")
-                .setMessage("Save lama dicadangkan dulu. Tutup game sebelum memasang.")
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Pasang") { _, _ ->
-                    background("Save 100% terpasang") {
-                        SaveManager(applicationContext, GamePaths(applicationContext)).install100PercentSave()
-                    }
+    private fun managerActions(): List<Pair<String, () -> Unit>> = packRows()
+
+    // The rows of a settings tab. "Sistem" also has the app's own choices, the saves and the log.
+    private fun settingRows(tab: SettingsTab): List<SettingRow> {
+        if (tab != SettingsTab.ADVANCED) return engineRows.rows(tab)
+        val strings = currentLanguage.strings()
+        val app = listOf(
+            SettingRow(strings.settingLanguage, { currentLanguage.displayName }, { by ->
+                switchLanguage(if (by < 0) currentLanguage.previous() else currentLanguage.next())
+            }),
+            SettingRow(
+                strings.settingTheme,
+                { if (currentTheme == AppTheme.BLUE) strings.themeBlue else strings.themeOrange },
+                { by -> switchTheme(if (by < 0) currentTheme.previous() else currentTheme.next()) },
+            ),
+            SettingRow(strings.settingAmbient, { if (!ambientMuted) strings.valueOn else strings.valueOff }, { toggleAmbientSound() }),
+        )
+        val data = listOf(
+            SettingRow("CADANGKAN SAVE", { "PILIH" }, {
+                background(null) {
+                    val zip = SaveManager(applicationContext, GamePaths(applicationContext)).backup()
+                    runOnUiThread { noticeBanner.show(if (zip == null) "Belum ada save" else "Cadangan: ${zip.name}") }
                 }
-                .show()
-        },
-    ) + packRows()
+            }, action = true),
+            SettingRow("PASANG SAVE 100%", { "PILIH" }, {
+                AlertDialog.Builder(this)
+                    .setTitle("Pasang save 100%?")
+                    .setMessage("Save lama dicadangkan dulu. Tutup game sebelum memasang.")
+                    .setNegativeButton("Batal", null)
+                    .setPositiveButton("Pasang") { _, _ ->
+                        background("Save 100% terpasang") {
+                            SaveManager(applicationContext, GamePaths(applicationContext)).install100PercentSave()
+                        }
+                    }
+                    .show()
+            }, action = true),
+            SettingRow("EXPORT LOG KE DOWNLOAD", { "PILIH" }, {
+                background("Log tersimpan di Download/nsun5log") {
+                    val export = LogExport(applicationContext, GamePaths(applicationContext))
+                    export.saveToDownloads()
+                    export.saveProfiles()
+                }
+            }, action = true),
+        )
+        return app + engineRows.rows(tab) + data
+    }
+
+    private fun searchSettings() {
+        val all = SettingsTab.entries.flatMap { tab -> settingRows(tab).map { tab to it.label } }
+        search("Cari pengaturan", all.map { it.second }) { picked ->
+            val tab = all.first { it.second == picked }.first
+            activeSettingsTab = tab
+            bindSettings()
+            settingsView.focusRow(picked)
+        }
+    }
+
+    // A text box over a list of names; the list narrows while typing.
+    private fun search(title: String, names: List<String>, onPick: (String) -> Unit) {
+        val box = EditText(this).apply {
+            hint = "Ketik nama..."
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        }
+        val shown = ArrayList(names)
+        val adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, shown)
+        val found = ListView(this).apply { this.adapter = adapter }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(box, LinearLayout.LayoutParams(-1, -2))
+            addView(found, LinearLayout.LayoutParams(-1, dp(180)))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(title).setView(body).setNegativeButton("Tutup", null).create()
+        box.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                adapter.clear()
+                adapter.addAll(names.filter { it.contains(s.toString().trim(), ignoreCase = true) })
+            }
+        })
+        found.setOnItemClickListener { _, _, position, _ ->
+            val name = adapter.getItem(position) ?: return@setOnItemClickListener
+            dialog.dismiss()
+            onPick(name)
+        }
+        dialog.setOnDismissListener { hideSystemBars() }
+        dialog.show()
+    }
+
+    private fun confirmReset() {
+        AlertDialog.Builder(this)
+            .setTitle("Kembalikan semua pengaturan ke bawaan?")
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Kembalikan") { _, _ ->
+                engineRows.reset()
+                resetSettingsToDefault()
+            }
+            .show()
+    }
 
     private fun packRows(): List<Pair<String, () -> Unit>> {
         val paths = GamePaths(applicationContext).also { it.ensure() }
@@ -599,6 +636,7 @@ class MainActivity : Activity() {
             val result = runCatching(work)
             runOnUiThread {
                 managerView.refresh()
+                if (destination == LauncherDestination.SETTINGS) settingsView.renderRows()
                 val error = result.exceptionOrNull()
                 if (error != null) noticeBanner.show("Gagal: ${error.message}") else if (done != null) noticeBanner.show(done)
             }
@@ -677,14 +715,7 @@ class MainActivity : Activity() {
     }
 
     private fun bindSettings() {
-        settingsView.bind(
-            strings = currentLanguage.strings(),
-            language = currentLanguage,
-            theme = currentTheme,
-            ambientEnabled = !ambientMuted,
-            activeTab = activeSettingsTab,
-            focusedAdvancedRow = focusedAdvancedRow,
-        )
+        settingsView.bind(currentLanguage.strings(), activeSettingsTab)
     }
 
     private fun bindAll(animate: Boolean) {

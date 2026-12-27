@@ -33,6 +33,9 @@ object TouchBridge {
     @JvmStatic external fun nativeSetZeroFg(multiplier: Int)
     @JvmStatic external fun nativeSetVsync(enabled: Boolean)
     @JvmStatic external fun nativeSetFxOff(mask: Int)
+    @JvmStatic external fun nativeSetFrameGen(multiplier: Int)
+    @JvmStatic external fun nativeSetAccurate(on: Boolean)
+    @JvmStatic external fun nativeSetTextId(on: Boolean)
 
     
     @JvmStatic external fun nativeSetMenuOnline(on: Boolean)
@@ -95,6 +98,18 @@ object TouchBridge {
 
     fun setVsync(enabled: Boolean) {
         runCatching { nativeSetVsync(enabled) }
+    }
+
+    fun setFrameGen(multiplier: Int) {
+        runCatching { nativeSetFrameGen(multiplier) }
+    }
+
+    fun setAccurate(on: Boolean) {
+        runCatching { nativeSetAccurate(on) }
+    }
+
+    fun setTextId(on: Boolean) {
+        runCatching { nativeSetTextId(on) }
     }
 
     fun setFxOff(mask: Int) {
