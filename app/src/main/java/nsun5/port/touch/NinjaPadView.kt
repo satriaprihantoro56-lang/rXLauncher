@@ -250,9 +250,13 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
     private var candidateScene = 0
     private var candidateSince = 0L
     private var talkEndedAt = 0L
+    private var engineScene = 0
+
     private val scenePoll = object : Runnable {
         override fun run() {
             if (!isAttachedToWindow) return
+            // Menu touch follows the game even though the button layout does not change by itself.
+            if (!editing) TouchBridge.scene().let { if (it != 0) engineScene = it }
             if (false && !editing && previewScene == null && config.autoMode) {
                 val s = TouchBridge.scene()
                 val now = android.os.SystemClock.uptimeMillis()
@@ -318,7 +322,8 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             return true
         }
         if (editing) return editTouch(ev)
-        if (scene == PadScene.MENU && config.menuTouch && menuGesture(ev)) return true
+        val inMenu = scene == PadScene.MENU || engineScene == 1 || engineScene == 4
+        if (config.menuTouch && (gActive || inMenu) && menuGesture(ev)) return true
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = ev.actionIndex

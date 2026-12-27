@@ -84,7 +84,7 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         e.set(EngineSettings.FX_OFF, 0)
         e.set(EngineSettings.ACCURATE, 0)
         e.set(EngineSettings.VU_NATIVE, 1)
-        e.set(EngineSettings.TEXT_ID, 0)
+        e.set(EngineSettings.TEXT_ID, 1)
         e.set(EngineSettings.SKIP_INTRO, 1)
         touch.save(TouchConfig())
     }
@@ -123,7 +123,7 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
             touchRow("GETAR TOMBOL", { if (it.haptics) "NYALA" else "MATI" }) { c, _ -> c.copy(haptics = !c.haptics) },
         )
         SettingsTab.ADVANCED -> listOf(
-            choice("TEKS GAME", EngineSettings.TEXT_ID, 0, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
+            choice("TEKS GAME", EngineSettings.TEXT_ID, 1, listOf(0, 1), listOf("INGGRIS", "INDONESIA")),
             toggle("LEWATI INTRO", EngineSettings.SKIP_INTRO, 1),
         )
     }

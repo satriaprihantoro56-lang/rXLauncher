@@ -2299,6 +2299,7 @@ namespace hlgs
         int64_t stepAvgUs = 0, costUs = 8000, limitCredit = 0;
         int32_t curMaxX = 0, curMaxY = 0;
         bool extraNow = false;
+        bool fullSpeed = false;
         // Pacing by the display (VK_GOOGLE_display_timing).
         bool hasDisplayTiming = false, pacedByDisplay = false;
         int64_t refreshUs = 0, pictureIntervalUs = 0;
@@ -2350,9 +2351,9 @@ namespace hlgs
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
             const int fps = targetFps.load(std::memory_order_relaxed);
-            followDisplay(fps, wall);
+            followDisplay(fps * std::max(1, frameGen()), wall);
             // Limit FPS = pictures a second, never more than the screen can show (0 = the screen's rate).
-            int64_t targetUs = fps > 0 ? 1000000 / fps : (refreshUs > 0 ? refreshUs : 16666);
+            int64_t targetUs = fps > 0 ? 1000000 / (fps * std::max(1, frameGen())) : (refreshUs > 0 ? refreshUs : 16666);
             targetUs = std::max(targetUs, refreshUs);
 
             if (wall - smoothLogAt >= std::chrono::seconds(5))
@@ -2418,11 +2419,12 @@ namespace hlgs
                 pendingVerts.clear();
                 pendingDraws.clear();
                 pictureClock.newGamePicture(stepUs);
-                // The chosen multiplier stays on. It is capped by Limit FPS and the screen, and pauses only
-                // while the game itself runs below 87% speed.
+                // Extra pictures only while the game is at full speed, or they slow it down further.
+                // On at 102%, off above 108%, so it does not flicker on and off.
+                fullSpeed = stepAvgUs * 100 <= vsyncUs * (fullSpeed ? 108 : 102);
                 const int want = static_cast<int>((pictureClock.frameLength + targetUs / 2) / targetUs);
                 pictures = std::clamp(std::min(frameGen(), want), 1, 4);
-                extraNow = pictures > 1 && stepAvgUs * 100 <= vsyncUs * 115;
+                extraNow = pictures > 1 && fullSpeed;
                 ++logGame;
                 if (!extraNow)
                     motion.clear();

@@ -47,7 +47,7 @@ namespace hl_game
     std::atomic<float> g_cameraXScale{1.0f};
     std::atomic<uint32_t> g_vsync{0u};
     std::atomic<bool> g_unlockAll{false};
-    std::atomic<bool> g_textId{false};
+    std::atomic<bool> g_textId{true};
     std::atomic<bool> g_specialOn{false};
     std::atomic<uint32_t> g_specialMask{0x20u};
     std::atomic<int> g_mashPercent{100};
@@ -190,10 +190,18 @@ namespace
     bool ougiOnScreen();
     bool wideCamera()
     {
+        // Once a fight is seen, stay wide until the fight overlay or round ends. Pauses, hit stops and
+        // Jutsu stop the fighter tick for a while, and the picture must not jump to 4:3 and back.
+        static bool s_inFight = false;
         const int mode = hl_game::overlay();
-        if (mode == 1 && read32(kRoundEndPanel) != 0u)
-            return false;
-        return mode == 2 || (mode == 1 && ((g_fighterTick != 0u && g_tick - g_fighterTick < 6u) || ougiOnScreen()));
+        if (mode != 1 || read32(kRoundEndPanel) != 0u)
+        {
+            s_inFight = false;
+            return mode == 2;
+        }
+        if ((g_fighterTick != 0u && g_tick - g_fighterTick < 6u) || ougiOnScreen())
+            s_inFight = true;
+        return s_inFight;
     }
 
     void cameraScale(uint8_t *rdram, uint32_t camera)

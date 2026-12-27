@@ -2,12 +2,70 @@
 
 Terakhir diubah: 26 Desember 2026 (v1.46). **Baca file ini dulu sebelum mengubah apa pun.**
 
-## MULAI DI SINI (27 Des 2026, v1.50). Bagian ini yang berlaku kalau bertentangan dengan catatan di bawahnya
+## DAFTAR KERJA (27 Des 2026). Satu daftar, tanpa tahap versi. Berlaku kalau bertentangan dengan catatan di bawahnya
+Kerjakan langsung di kode. Jangan cuma menambah log. Jangan klaim beres sebelum dites di HP.
 
-### Cara lanjut
-1. Kirim ke sesi baru: zip source terbaru (NSUN5-v1_50), log terbaru, screenshot.
-2. Tulis: "Baca POINT.md bagian MULAI DI SINI, lanjutkan." Untuk UI, sertakan juga NSUN5Launcher-source-v9.zip.
-3. Repo: github.com/satriaprihantoro56-lang/rXLauncher, branch `full-native`, folder Termux `~/n5`. ISO/kode game: `un5_code.zip` di release `iso-private`.
+### Sudah diubah di kode, BELUM di-compile/dites
+- [ ] res/ APK normal lagi (obfuscate aapt2 dihapus, android.enableResourceOptimizations=false).
+- [ ] Kamera fight tidak lompat 4:3 <-> lebar (log v1.50: 17 kali ganti dalam fight).
+- [ ] Frame Generation hanya aktif saat game full speed; batas FPS dikali 2x/3x/4x.
+- [ ] Teks game default Indonesia (setting lama "Inggris" yang tersimpan tetap dipakai).
+
+### Tampilan
+- [ ] Gambar melar / berubah jadi 4:3 sendiri padahal setting 21:9 (cek juga di luar fight).
+- [ ] Adegan cerita setelah Free Battle: tepi kanan-kiri tidak rata, lingkaran matahari gepeng.
+- [ ] Loading Master Mode terpotong dan belum full screen di 21:9.
+- [ ] Ultimate Jutsu: karakter kecil, belum full screen.
+- [ ] HUD/menu tidak boleh ketarik (acuan v1.7).
+- [ ] Tekstur mulut karakter hilang (Ino).
+- [ ] Tekstur Rasengan hilang; cek Konohamaru dan Select Character.
+- [ ] Tekstur/karakter lain yang hilang atau hitam.
+- [ ] Tampilan menu yang masih salah, icon app.
+- [ ] Anti-aliasing.
+
+### Performa (paling penting)
+Uji: Helio G99, Mali-G57 MC2, 2436x1080 resolusi asli, tidak boleh diturunkan.
+- [ ] 40-60 FPS stabil di battle dan Master Mode (waktu per vsync di bawah 20 ms).
+- [ ] Master Mode berat (18-21 FPS; VU1 sekitar 28 ms).
+- [ ] Lonjakan EE (log v1.50: 493 ms, 2 FPS).
+- [ ] Versi sekarang terasa lebih berat dari versi sebelumnya: bandingkan dan cari penyebabnya.
+- [ ] Frame Generation 2x/3x/4x mulus, tanpa bayangan atau karakter melar.
+- [ ] Limit FPS 30/60/90/120/240 sesuai setting (maksimal refresh layar).
+- [ ] FPS asli di atas 25/30: riset timestep, game tidak boleh jadi cepat.
+- PGO SUDAH aktif sejak v1.3x. Jangan minta rekam ulang.
+
+### Sentuh, menu, bahasa
+- [ ] (kode 1.51c, belum dites) Sentuhan menu dulu mati karena deteksi layar dimatikan `if (false && ...)` di NinjaPadView.
+- [ ] Sentuh layar belum lengkap: ketuk langsung item di SEMUA menu game (baru menu pilih mode), tombol HUD tetap jalan.
+- [ ] Menu setting menyatu dengan menu game; pilihan bahasa ada di Tampilan; tanpa setting dobel/istilah teknis.
+- [ ] Edit posisi tombol dan online dari launcher.
+- [ ] Semua teks Indonesia, tidak terpotong; termasuk gambar bertulisan.
+- [ ] Save 100% berfungsi.
+- [ ] Launcher: PLAY, semua setting, Manager (texture pack, mod, save, log), data lama, 120 Hz.
+
+### Full native
+- [ ] Semua program VU1 jadi kode native.
+- [ ] Modul IOP (suara/CD) diganti kode native.
+- Sebelum dua ini selesai, project masih hybrid.
+
+### Full native: cicilan (prioritas pemilik)
+Tiap build, perbarui bagian ini dan POINT.md.
+Keadaan sekarang:
+- VU1: blok native dibuat tools/vu_native (dump.cpp -> gen.py), dikunci dengan hash isi blok (patch 0114). Sekitar 169 blok; sisanya diterjemahkan saat jalan.
+- IOP: modul IRX asli masih diemulasi (ps2xIOP). Belum ada yang diganti.
+Cicilan:
+- [x] 1. (48 program ada di SLES_556.05, paket VIF MPG) Ambil semua microprogram VU1 dari un5_code.zip (ELF), tanpa rekaman dari HP kalau bisa.
+- [ ] 2. (237 dari 773 blok terpasang di recomp/vu1_native; di PC 48 program x 2 seed hasilnya sama. Sisanya belum: fungsi tunggal terlalu besar untuk di-compile, perlu dipecah) Hasilkan blok native untuk semuanya, cocokkan hasilnya dengan interpreter di PC (tools/vu_native/test.cpp).
+- [ ] 3. Tes di HP: tampilan sama, waktu VU1 turun (acuan sekitar 28 ms).
+- [ ] 4. Data daftar modul IRX yang dimuat dan fungsinya.
+- [ ] 5. Ganti modul IOP satu per satu (mulai dari yang paling mahal), tes suara dan baca CD tiap ganti.
+Yang dibutuhkan untuk cicilan 1: un5_code.zip (ada di HP pemilik dan release iso-private) diunggah ke sesi.
+
+### Sebelum rilis publik
+- [ ] keystore/ keluar dari repo dan kunci diganti.
+- [ ] HL_PERF dan release otomatis dimatikan.
+- [ ] File game tidak ikut tersebar; lisensi dan kredit (izin kode Hidden Leaf).
+- [ ] Tes online, gambar bertulisan Indonesia, HP low-end lain.
 
 ### Push
 ```bash
@@ -17,43 +75,6 @@ rm -f recomp/android/pgo/RECORD tools/textid/id.tsv &&
 git add -A && git commit -m "v1.50.1" &&
 git push origin full-native
 ```
-
-### Status build
-- v1.46/v1.47 gagal compile di Actions (`validAspect` dipakai sebelum dideklarasikan); diperbaiki di v1.48.
-- v1.42 sampai v1.48 BELUM dikonfirmasi lolos Actions dan belum dites di HP.
-- Terbukti dari log: PGO aktif (`[pgo] build optimised`) dan 870 teks Indonesia (build sebelum pengiriman per kelompok).
-- Rekaman PGO 543 MB, di atas batas GitHub 100 MB: harus `gzip -9` jadi `pgo/*.profraw.gz`. Belum dikonfirmasi sudah ter-push.
-
-### Belum beres (urut prioritas)
-- [ ] 0. Actions hijau untuk v1.49. Rawan: Kotlin launcher baru, langkah obfuscate di workflow.
-- [ ] 1. FPS: Master Mode 18-20, battle 25/30 tanpa Frame Tambahan, 40-60 tidak stabil dengan Frame Tambahan. Target playable di HP kentang.
-- [ ] 2. Loading Master Mode terpotong di 21:9. Ambil log `[2d]` + screenshot (dugaan: mode 2 selalu dianggap kamera lebar di `wideCamera()`).
-- [ ] 3. Tekstur Rasengan hilang. Tes: Pengaturan > Grafis > Perbaiki Gambar Hilang.
-- [ ] 4. Ultimate Jutsu: karakter kecil, tidak full screen.
-- [ ] 5. Terjemahan Indonesia: cek langkah "Translate" di Actions (harus ribuan teks). Gambar bertulisan belum.
-- [ ] 6. Launcher v9: tes PLAY, semua setting, Manager (texture pack, mod, save, log), data lama, 120 Hz. Edit posisi tombol dan online masih di menu dalam game.
-- [ ] 7. Obfuscate resource: tes APK bisa dipasang dan dibuka.
-- [ ] 8. Frame generation sesuai setting 30/60/90/120/240 yang stabil.
-- [ ] 9. Full native: IOP masih diemulasi, VU1 native belum penuh.
-- [ ] 10. Sebelum publik: keluarkan `keystore/` dari repo (pindah ke GitHub Secrets), periksa file turunan game, matikan `HL_PERF`.
-
-### v1.50.1
-- Actions v1.50 (27 Des): C++ dan Kotlin lolos, PGO aktif, 2724 teks Indonesia (103 tidak muat). Gagal hanya di cek `res/` yang salah: `res/color*/` memang tidak dipindah aapt2. Cek diperbaiki; batas panjang teks 200 -> 400. Belum dites di HP.
-
-### v1.50 (belum di-build, belum dites di HP)
-- Teks Indonesia campuran: terjemahan panjang dipindah ke 0x90000 dan pointernya diarahkan (`host/hl_textid.h`, diuji dengan modul tiruan di PC). Gaya slang/singkatan dibuang; cache CI `textid-v2`. Log `[text]` menunjukkan berapa yang tetap Inggris (tanpa pointer).
-- Live tanpa restart: rasio, FPS meter, resolusi, batas FPS, Frame Generation, filter, VSync, bayangan, teks game, akurasi (bagian VU1 baru berlaku saat buka lagi). Driver, texture pack, mod, save 100% tetap perlu restart.
-- Sentuh menu game: nyala secara bawaan, tombol tetap tampil.
-- Preset "Mode HP Kentang" (belum diukur efeknya).
-- CI gagal kalau `res/` punya subfolder atau icon hilang.
-- BELUM: optimasi CPU/VU1 (butuh Export Log dari HP, lalu PGO/VU native), IOP native, FPS asli di atas 25/30, anti-aliasing.
-
-### v1.49 (belum di-compile, belum dites di HP)
-- Glow/Efek Cahaya dibuang: saat mati, semua gambar offscreen ikut terbuang (dugaan penyebab karakter/Rasengan/Ultimate hilang).
-- HUD: batch dianggap latar penuh hanya kalau segitiganya menutup layar (dugaan penyebab teks Select Character berubah ukuran).
-- Loading Master Mode: bendera kamera lebar dikirim juga dari `cameraScale` (dugaan penyebab gambar dipersempit dua kali).
-- Frame Generation jadi setting sendiri (`framegen` 0/2/3/4); `extra_frames` tidak dipakai. Jeda hanya kalau game di bawah 87%.
-- BELUM: FPS asli di atas 25/30 (perlu timestep game), VU1 native penuh, IOP native, optimasi CPU baru, anti-aliasing.
 
 ### Aturan setting (permintaan pemilik, v1.49)
 - Nama seperti game PC. Tanpa istilah teknis dan tanpa setting dobel.

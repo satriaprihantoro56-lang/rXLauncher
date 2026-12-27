@@ -520,7 +520,7 @@ class GameMenuHost(
 
         addRow(
             g, null, "Teks Game", null,
-            trailing = listOf(makeSegments(listOf("Inggris", "Indonesia"), state.get(EngineSettings.TEXT_ID, 0).coerceIn(0, 1)) {
+            trailing = listOf(makeSegments(listOf("Inggris", "Indonesia"), state.get(EngineSettings.TEXT_ID, 1).coerceIn(0, 1)) {
                 setEng(EngineSettings.TEXT_ID, it)
             }),
         )

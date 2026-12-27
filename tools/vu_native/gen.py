@@ -5,7 +5,7 @@ src = open(sys.argv[1]).read(); out = sys.argv[2]; dumps = sys.argv[3:]
 KOPM = 140
 names = ['Opm','MaxMin','Itof','Ftoi','Abs','Move','Mr32','SetI','Lq','LqPost','LqPre','Sq','SqPost','SqPre','Ilw','Ilwr','Isw','Iswr',
  'Iaddiu','Isubiu','Iadd','Isub','Iaddi','Iand','Ior','Mtir','Mfir','Xtop','Xitop','SaveVi','Fmand','Fmor','Fmeq','Fsand','Fsset',
- 'Div','Sqrt','Rsqrt','WaitQ','Efu','WaitP','Mfp','Xgkick','Branch','Jump','End','EndProgram','ToInterpreter']
+ 'Div','Sqrt','Rsqrt','WaitQ','Efu','WaitP','Mfp','Xgkick','Branch','Jump','End','EndProgram','ToInterpreter','Xform']
 bodies = {}
 lines = src.split('\n')
 for i, l in enumerate(lines):
@@ -37,7 +37,7 @@ for n, (h, ops) in enumerate(sorted(blocks.items())):
     keys.append(f'{{0x{h:016x}ull, {n}, {len(ops)}}},')
     labels.append(f'&&N_{n},')
     code.append(f'N_{n}:\n{{')
-    for kind, a, b, c, d, imm, off, x in ops:
+    for i, (kind, a, b, c, d, imm, off, x) in enumerate(ops):
         k = f'static constexpr FOp K{{nullptr, {a}, {b}, {c}, {d}, {"(-2147483647 - 1)" if imm == -2**31 else imm}, {off}u, {x}}}; const FOp *const op = &K;'
         if kind < KOPM:
             g = kind // 4
@@ -50,7 +50,13 @@ for n, (h, ops) in enumerate(sorted(blocks.items())):
                         'branchTo = -1; if (HL_UNLIKELY(cyc >= budget)) { m_state.pc = nextPair * 8u; goto L_Out; } pair = nextPair; goto L_Enter;')
             else:
                 body = bodies[name]
+        if name == 'Xform':
+            # one fused op for the four that follow: run it, and skip them unless a special value needs them
+            five = ', '.join('{nullptr, %d, %d, %d, %d, %d, %du, %d}' % o[1:] for o in ops[i:i+5])
+            k = f'static constexpr FOp KA[5]{{{five}}}; const FOp *const op = KA;'
+            body = bodies[name].replace('op += 4;', f'goto X_{n}_{i};')
         code.append(f'    do {{ {k}\n{body}\n    }} while (0);')
+        if i >= 4 and ops[i - 4][0] == KOPM + names.index('Xform'): code.append(f'X_{n}_{i - 4}: ;')
     code.append('}')
 open(f'{out}/ps2_vu_native_keys.inc','w').write('\n'.join(keys)+'\n')
 open(f'{out}/ps2_vu_native_labels.inc','w').write('\n'.join(labels)+'\n')
