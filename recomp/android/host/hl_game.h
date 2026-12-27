@@ -11,6 +11,7 @@ namespace hl_game
 
     extern bool (*g_nativeOn)();
     extern void (*g_wideCameraOut)(bool wide);
+    extern void (*g_stretchOut)(bool on); // layar hasil: tarik penuh
     extern void (*g_liveFight)(bool live);
     int divider();
 

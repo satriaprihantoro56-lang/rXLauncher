@@ -25,6 +25,7 @@
 #define HLGS_LOGE(...) do { std::fprintf(stderr, "E/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
 #endif
 
+#include "hlgs_layout.h"
 #include "hlgs_frontend.h"
 #include "hlgs_null_backend.h"
 #include "hlgs_present.h"
@@ -453,6 +454,12 @@ extern "C"
         if (g_vk)
             g_vk->setWideCamera(wide);
     }
+    __attribute__((visibility("default"))) void Nsun5Gsx_Stretch(bool on)
+    {
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk)
+            g_vk->setStretch(on);
+    }
     __attribute__((visibility("default"))) void Nsun5Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
     __attribute__((visibility("default"))) int Nsun5Gsx_PresentRate()
     {
@@ -484,7 +491,7 @@ extern "C"
             g_resScale.store(v->upscale, std::memory_order_release);
         g_videoFilter.store(v->filter, std::memory_order_release);
         g_videoAspect.store(v->aspect, std::memory_order_release);
-        const int fpsMode = (v->fpsMode == 0 || v->fpsMode == 30 || v->fpsMode == 60 || v->fpsMode == 90 || v->fpsMode == 120 || v->fpsMode == 240) ? v->fpsMode : 60;
+        const int fpsMode = hlgs::layout::sanitizeFps(v->fpsMode);
         g_videoFpsMode.store(fpsMode, std::memory_order_release);
         {
             std::lock_guard<std::mutex> lock(g_vkLock);

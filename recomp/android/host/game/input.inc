@@ -258,6 +258,8 @@
                 std::fprintf(stderr, "[sp] v%llu human fighter 0x%x chakra %.1f action %u move 0x%x\n", static_cast<unsigned long long>(g_tick), f,
                              static_cast<double>(readf(f + kFighterChakra)), read16(f + kFighterAction), read32(f + kFighterMove));
         }
+        if (f == g_p1Fighter && validAddress(f) && f < 0x1F00000u - 0x600u)
+            diagFight(f, g_rdram + f, g_tick);
         g_fighterTick = g_tick;
         hl_fps60::onFighterTick(g_rdram, f, g_tick);
         special(f);

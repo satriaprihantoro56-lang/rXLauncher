@@ -265,7 +265,7 @@ namespace
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
         bool pinRender = true;
-        int frameGen = 0;
+        int frameGen = 2; // the default of the setting
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -283,7 +283,7 @@ namespace
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 240) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 144 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "skip_intro"))
@@ -291,7 +291,7 @@ namespace
             else if (!std::strcmp(line, "fx_off"))
                 g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v) & 1u; // shadows only
             else if (!std::strcmp(line, "framegen"))
-                frameGen = (v >= 2 && v <= 4) ? v : 0;
+                frameGen = (v >= 2 && v <= 4) ? v : 1;
             else if (!std::strcmp(line, "pin_render"))
                 pinRender = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
@@ -319,8 +319,7 @@ namespace
         if (gpuApi >= 0)
             setenv("HL_GS_API", gpuApi == 1 ? "gl" : "vulkan", 0);
         // The game stays on its own 50 Hz (true speed). Extra pictures and the compiled VU1 blocks are settings.
-        if (frameGen > 1)
-            setenv("HL_FRAMEGEN", std::to_string(frameGen).c_str(), 0);
+        setenv("HL_FRAMEGEN", std::to_string(frameGen).c_str(), 0); // hl_env.txt wins
         // The exact drawing path goes with "Akurasi Grafis"; no separate hidden switch can stay off.
         if (accurate)
             setenv("HL_VUNATIVE", "0", 0);
@@ -593,7 +592,7 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetVi
     g_settings.scale4 = scale4;
     g_settings.filter = filter;
     g_settings.aspectMilli = validAspect(aspectMilli);
-    g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 240) ? fpsMode : 60;
+    g_settings.fpsMode = (fpsMode == 0 || fpsMode == 30 || fpsMode == 60 || fpsMode == 90 || fpsMode == 120 || fpsMode == 144 || fpsMode == 240) ? fpsMode : 60;
     hl_game_set_divider(0);
     applyVideo();
 }
@@ -687,6 +686,22 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     startProfileRecording(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
+    {
+        // Diagnostik sekali jalan: VU diverifikasi + data fighter ditulis ke log. Mati sendiri
+        // setelah satu fight terekam, atau setelah 3 kali buka.
+        const std::string done = root + "/diag_v180.done", tries = root + "/diag_v180.try";
+        int n = 0;
+        if (FILE *t = std::fopen(tries.c_str(), "r")) { if (std::fscanf(t, "%d", &n) != 1) n = 0; std::fclose(t); }
+        if (access(done.c_str(), F_OK) != 0 && n < 3)
+        {
+            if (FILE *t = std::fopen(tries.c_str(), "w")) { std::fprintf(t, "%d", n + 1); std::fclose(t); }
+            setenv("HL_VUVERIFY", "1", 0);
+            setenv("HL_DIAG_DONE", done.c_str(), 1);
+            std::fprintf(stderr, "[diag] AKTIF (percobaan %d/3): game lebih lambat sesi ini\n", n + 1);
+        }
+        else
+            std::fprintf(stderr, "[diag] mati, game normal\n");
+    }
     unsetenv("HL_RPC_LOG"); // a line left over from testing slows the game
     setenv("HL_PERF", "1", 0);
     // the VU1 program recorder is off (it hashes the microcode on every change). To record again, put
@@ -895,8 +910,14 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     hl_game::g_nativeOn = reinterpret_cast<bool (*)()>(dlsym(gsx, "Nsun5Gsx_NativeOn"));
     hl_game::g_liveFight = reinterpret_cast<void (*)(bool)>(dlsym(gsx, "Nsun5Gsx_LiveFight"));
     hl_game::g_wideCameraOut = reinterpret_cast<void (*)(bool)>(dlsym(gsx, "Nsun5Gsx_WideCamera"));
+    hl_game::g_stretchOut = reinterpret_cast<void (*)(bool)>(dlsym(gsx, "Nsun5Gsx_Stretch"));
     hl_game::g_gsDump = reinterpret_cast<void (*)(const char *, int)>(dlsym(gsx, "Nsun5Gsx_GsDump"));
 #endif
+    if (auto setFrameGen = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetFrameGen")))
+    {
+        const char *fg = std::getenv("HL_FRAMEGEN");
+        setFrameGen(fg ? std::atoi(fg) : 2);
+    }
     g_windowW = width;
     g_windowH = height;
     applyVideo();

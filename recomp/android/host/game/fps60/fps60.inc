@@ -9,6 +9,8 @@ namespace hl_fps60
         float g_scale = 1.0f;
         int g_mode = -1;
         ::PS2Runtime::RecompiledFunction g_divGetterOrig = nullptr;
+        ::PS2Runtime::RecompiledFunction g_frameStepOrig = nullptr;
+        ::PS2Runtime::RecompiledFunction g_counterSubOrig = nullptr;
 
         int readConfigFps60()
         {
@@ -44,6 +46,28 @@ namespace hl_fps60
                 g_divGetterOrig(rdram, ctx, runtime);
             if (enabled() && hl_game::overlay() == 1)
                 SET_GPR_U32(ctx, 2, 1u);
+        }
+
+        void frameStepHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
+        {
+            if (g_frameStepOrig != nullptr)
+                g_frameStepOrig(rdram, ctx, runtime);
+        }
+
+        // Scales integer countdown subtractions (round timer, hitstun, cooldown) when 50/60 Hz logic is active.
+        void counterSubHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
+        {
+            if (enabled() && hl_game::overlay() == 1)
+            {
+                const uint32_t step = GPR_U32(ctx, 5);
+                if (step > 1u && step <= 4u)
+                {
+                    const uint32_t scaled = static_cast<uint32_t>(std::max(1, static_cast<int>(std::lround(step * g_scale))));
+                    SET_GPR_U32(ctx, 5, scaled);
+                }
+            }
+            if (g_counterSubOrig != nullptr)
+                g_counterSubOrig(rdram, ctx, runtime);
         }
     }
 
@@ -88,6 +112,18 @@ namespace hl_fps60
                 std::fprintf(stderr, "[fps60] hooked divider getter 0x105EE0 (mode=%d, vblank=%lld us)\n",
                              mode(), static_cast<long long>(vblankUs()));
             }
+        }
+        if (g_frameStepOrig == nullptr)
+        {
+            g_frameStepOrig = runtime->lookupFunction(0x105BB0u);
+            if (g_frameStepOrig != nullptr)
+                runtime->registerFunction(0x105BB0u, frameStepHook);
+        }
+        if (g_counterSubOrig == nullptr)
+        {
+            g_counterSubOrig = runtime->lookupFunction(0x113E20u);
+            if (g_counterSubOrig != nullptr)
+                runtime->registerFunction(0x113E20u, counterSubHook);
         }
     }
 

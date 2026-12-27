@@ -26,6 +26,7 @@ class EngineRows(private val activity: Activity, private val notice: (String) ->
         val e = engine()
         e.set(EngineSettings.PIN_RENDER, 1)
         e.set(EngineSettings.UNLOCK_ALL, 0)
+        e.set(EngineSettings.FPS60, 0)
     }
 
     private fun <T> next(values: List<T>, current: T, by: Int): T {

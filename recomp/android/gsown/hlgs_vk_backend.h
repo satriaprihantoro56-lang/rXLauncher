@@ -50,6 +50,7 @@ namespace hlgs
         void surfaceDestroyed();
         void setAspect(float aspect);
         void setWideCamera(bool wide);
+        void setStretch(bool on);
         void setHudScale(float hudScale);
         void setFilter(int filter);
         void setResPct(int pct);

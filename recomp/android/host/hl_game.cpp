@@ -62,6 +62,7 @@ namespace hl_game
     bool (*g_nativeOn)() = nullptr;
     void (*g_liveFight)(bool) = nullptr;
     void (*g_wideCameraOut)(bool) = nullptr;
+    void (*g_stretchOut)(bool) = nullptr;
     void (*g_gsDump)(const char *, int) = nullptr;
     std::string g_gsDumpDir;
     std::string g_vifDumpDir;
@@ -139,6 +140,7 @@ namespace
 #include "game/online_text.inc" // label Online dan bahasa
 #include "game/mode_select.inc" // menu pilih mode
 #include "game/fps60/fps60.inc" // modul 50/60 FPS native + delta time (F3)
+#include "game/diag_fight.inc"
 #include "game/input.inc" // pad dan input fighter
 #include "common/scene_dump.inc" // rekam adegan untuk debug
 #include "game/vsync.inc" // kerja tiap vsync

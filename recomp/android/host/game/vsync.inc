@@ -213,6 +213,15 @@
         }
         if (hl_game::g_wideCameraOut != nullptr)
             hl_game::g_wideCameraOut(wideCamera());
+        {
+            static bool s_stretchWas = false;
+            const bool stretch = hl_game::overlay() == 1 && read32(kRoundEndPanel) != 0u;
+            if (stretch != s_stretchWas)
+                std::fprintf(stderr, "[winner] v%llu tarik penuh %s\n", static_cast<unsigned long long>(tick), stretch ? "ON" : "OFF");
+            s_stretchWas = stretch;
+            if (hl_game::g_stretchOut != nullptr)
+                hl_game::g_stretchOut(stretch);
+        }
         if (hl_game::g_liveFight != nullptr)
             hl_game::g_liveFight(hl_game::overlay() == 1 && g_fighterTick != 0u && tick - g_fighterTick <= 30u && !ougiOnScreen());
         static const bool s_spLog = std::getenv("HL_SP_LOG") != nullptr;

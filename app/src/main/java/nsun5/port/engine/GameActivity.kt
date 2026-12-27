@@ -212,7 +212,9 @@ class GameActivity : Activity() {
             val now = display.mode
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
-            val target = fpsMode.toFloat().coerceAtMost(144f)
+            // Frame Generation multiplies the limit, the screen has to keep up with the result
+            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 2).coerceIn(1, 4)
+            val target = (fpsMode * multiplier).toFloat().coerceAtMost(144f)
             val best = sameRes.filter { Math.round(it.refreshRate).toFloat() >= target }
                 .minByOrNull { Math.abs(Math.round(it.refreshRate) - target) }
                 ?: sameRes.filter { it.refreshRate <= 144.5f }.maxByOrNull { it.refreshRate }
@@ -613,7 +615,10 @@ class GameActivity : Activity() {
             EngineSettings.METER -> meterLevel = value
             EngineSettings.FX_OFF -> TouchBridge.setFxOff(value)
             EngineSettings.FILTER -> applyVideo()
-            EngineSettings.FRAMEGEN -> TouchBridge.setFrameGen(value)
+            EngineSettings.FRAMEGEN -> {
+                TouchBridge.setFrameGen(value)
+                preferRefresh()
+            }
             EngineSettings.ACCURATE -> TouchBridge.setAccurate(value != 0)
             EngineSettings.TEXT_ID -> TouchBridge.setTextId(value != 0)
             EngineSettings.SPECIAL_ONE, EngineSettings.SPECIAL_BUTTON, EngineSettings.MASH_PERCENT ->

@@ -1,6 +1,6 @@
-// v1.74 F3 delta-time patch sites for BTL.BIN (base 0x6c6d00).
+// v1.74/v1.75 F3+F4 native delta-time hooks for BTL.BIN (base 0x6c6d00).
 // Confirmed static divider reads (SLES_556.05 / BTL.BIN):
-//   0x105ee0  divider getter (lbu v0, 1(a0) from *(0x617AFC))
+//   0x105ee0  divider getter (lbu v0, 1(a0) from *(0x617AFC)) -- hooked via C++ in fps60.inc
 //   0x105bb0  stores frame step into *(*(0x617B3C) + 0)
 //   0x113e20  subtracts divider from counter
 //   0x19ec38  reads gfx+1 directly as float delta multiplier (cvt.s.w f22, f0)
@@ -8,26 +8,32 @@
 //   0x703d38  BTL.BIN: computes 5s ring buffer capacity = 250 / divider
 //
 // Live [fps] capture from TECNO LI7 (Helio G99, nsun5.log.txt, fighter 0xd69a80, 250 samples):
-//   Continuous float accumulators / motion channels:
-//     +0x1c8 (229/250, avg 1.9127), +0x1cc (231/250, avg 1.9091), +0x1d0 (231/250, avg 1.9221)
-//     +0x1ec (224/250, avg 2.2133), +0x1f0 (232/250, avg 2.1956), +0x1f4 (232/250, avg 2.2542)
-//     +0x1f8 (170/250, avg 0.3492), +0x030 (167/250, avg 11.8212)
-//     +0x2d0 (185/250, avg 11.5107), +0x32c (180/250, avg 12.9760)
-//     +0x330 (180/250, avg 13.8164), +0x334 (64/250, avg 13.2506), +0x338 (68/250, avg 2.0079)
-//   Counters / phase integers:
-//     +0x1c0 (220/250), +0x1c4 (222/250), +0x1e4 (165/250), +0x1e8 (170/250), +0x4c4 (243/250)
+//   All 13 continuous float motion/jump/gravity/animation channels:
+//     +0x1c8, +0x1cc, +0x1d0, +0x1ec, +0x1f0, +0x1f4,
+//     +0x1f8, +0x030, +0x2d0, +0x32c, +0x330, +0x334, +0x338
+//   All 5 integer phase/hitstun/cooldown/timer counters:
+//     +0x1c0, +0x1c4, +0x1e4, +0x1e8, +0x4c4
 namespace
 {
     constexpr uint32_t kFpsFloatOffsets[] = {
         0x1c8u, 0x1ccu, 0x1d0u,
         0x1ecu, 0x1f0u, 0x1f4u,
+        0x1f8u, 0x030u, 0x2d0u,
+        0x32cu, 0x330u, 0x334u, 0x338u,
     };
     constexpr std::size_t kFpsFloatCount = sizeof(kFpsFloatOffsets) / sizeof(kFpsFloatOffsets[0]);
+
+    constexpr uint32_t kFpsIntOffsets[] = {
+        0x1c0u, 0x1c4u, 0x1e4u, 0x1e8u, 0x4c4u,
+    };
+    constexpr std::size_t kFpsIntCount = sizeof(kFpsIntOffsets) / sizeof(kFpsIntOffsets[0]);
 
     struct FighterDeltaState
     {
         uint32_t addr = 0u;
-        float prev[kFpsFloatCount]{};
+        float prevFloat[kFpsFloatCount]{};
+        int32_t prevInt[kFpsIntCount]{};
+        float fracInt[kFpsIntCount]{};
         bool init = false;
     };
 
@@ -41,24 +47,26 @@ namespace
         for (auto &s : g_deltaStates)
             if (s.addr == 0u)
             {
+                s = FighterDeltaState{};
                 s.addr = addr;
-                s.init = false;
                 return s;
             }
+        g_deltaStates[0] = FighterDeltaState{};
         g_deltaStates[0].addr = addr;
-        g_deltaStates[0].init = false;
         return g_deltaStates[0];
     }
 }
 
 static inline void applyFighterDeltaHooks(uint8_t *rdram, uint32_t fighterAddr, float scale)
 {
-    if (rdram == nullptr || fighterAddr == 0u || fighterAddr >= 0x1F00000u - 0x500u)
+    if (rdram == nullptr || fighterAddr == 0u || fighterAddr >= 0x1F00000u - 0x600u)
         return;
     if (scale >= 0.99f || scale <= 0.05f)
         return;
 
     FighterDeltaState &st = stateFor(fighterAddr);
+
+    // 1. Scale continuous float channels (velocity, position delta, jump/gravity, anim blend).
     for (std::size_t i = 0; i < kFpsFloatCount; ++i)
     {
         const uint32_t off = (fighterAddr + kFpsFloatOffsets[i]) & 0x1FFFFFFu;
@@ -68,21 +76,53 @@ static inline void applyFighterDeltaHooks(uint8_t *rdram, uint32_t fighterAddr, 
             continue;
         if (!st.init)
         {
-            st.prev[i] = cur;
+            st.prevFloat[i] = cur;
             continue;
         }
-        const float delta = cur - st.prev[i];
-        // Guard against teleports, KO resets, or animation switches.
-        if (std::fabs(delta) > 0.0001f && std::fabs(delta) < 20.0f)
+        const float delta = cur - st.prevFloat[i];
+        // Guard against teleports, KO resets, or animation clip switches.
+        if (std::fabs(delta) > 0.0001f && std::fabs(delta) < 25.0f)
         {
-            const float damped = st.prev[i] + delta * scale;
+            const float damped = st.prevFloat[i] + delta * scale;
             std::memcpy(rdram + off, &damped, sizeof(float));
-            st.prev[i] = damped;
+            st.prevFloat[i] = damped;
         }
         else
         {
-            st.prev[i] = cur;
+            st.prevFloat[i] = cur;
         }
     }
+
+    // 2. Fractional accumulator scaling for integer counters (phase, hitstun, cooldown, timers).
+    // Only damps small per-tick steps (|delta| <= 4) so large resets/state jumps pass untouched.
+    for (std::size_t i = 0; i < kFpsIntCount; ++i)
+    {
+        const uint32_t off = (fighterAddr + kFpsIntOffsets[i]) & 0x1FFFFFFu;
+        int32_t cur = 0;
+        std::memcpy(&cur, rdram + off, sizeof(int32_t));
+        if (!st.init)
+        {
+            st.prevInt[i] = cur;
+            st.fracInt[i] = 0.0f;
+            continue;
+        }
+        const int32_t delta = cur - st.prevInt[i];
+        if (delta != 0 && delta >= -4 && delta <= 4)
+        {
+            st.fracInt[i] += static_cast<float>(delta) * scale;
+            const int32_t emit = static_cast<int32_t>(st.fracInt[i]);
+            st.fracInt[i] -= static_cast<float>(emit);
+            const int32_t damped = st.prevInt[i] + emit;
+            std::memcpy(rdram + off, &damped, sizeof(int32_t));
+            st.prevInt[i] = damped;
+        }
+        else
+        {
+            st.prevInt[i] = cur;
+            if (delta != 0)
+                st.fracInt[i] = 0.0f;
+        }
+    }
+
     st.init = true;
 }

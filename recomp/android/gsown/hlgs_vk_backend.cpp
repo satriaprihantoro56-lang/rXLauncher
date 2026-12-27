@@ -17,6 +17,7 @@
 #include <vector>
 #include "hlgs_regs.h"
 #include "hlgs_interp.h"
+#include "hlgs_layout.h"
 #include <cstdlib>
 #if defined(HLGS_HAS_VULKAN) && __has_include("hlgs_shaders_spv.h")
 #include "hlgs_shaders_spv.h"
@@ -755,6 +756,7 @@ namespace hlgs
         int32_t maxDrawnY = 0;
         float aspectRatio = 0.0f;
         std::atomic<bool> wideCam{false};
+        std::atomic<bool> stretch{false};
         std::atomic<float> hudScale{1.0f};
         std::atomic<int> activeFilter{0};
         std::atomic<int> resPct{100};
@@ -1689,6 +1691,9 @@ namespace hlgs
                 surface = VK_NULL_HANDLE;
             }
             attachedWindow = nullptr;
+#if defined(__ANDROID__)
+            surfaceWindow = nullptr;
+#endif
         }
 
         bool createDepthResources()
@@ -2296,10 +2301,10 @@ namespace hlgs
         PictureClock pictureClock;
         int pictures = 1;
         std::chrono::steady_clock::time_point lastVsyncAt{}, smoothLogAt{};
-        int64_t stepAvgUs = 0, costUs = 8000, limitCredit = 0;
+        int64_t stepAvgUs = 0, costUs = 8000;
+        layout::PresentLimiter limiter, shownLimiter; // game pictures; all pictures (limit x multiplier)
         int32_t curMaxX = 0, curMaxY = 0;
         bool extraNow = false;
-        bool fullSpeed = false;
         // Pacing by the display (VK_GOOGLE_display_timing).
         bool hasDisplayTiming = false, pacedByDisplay = false;
         int64_t refreshUs = 0, pictureIntervalUs = 0;
@@ -2309,15 +2314,12 @@ namespace hlgs
         int hintedFps = -1;
         std::chrono::steady_clock::time_point refreshAt{};
         uint32_t logPictures = 0, logGame = 0, logDropped = 0, logMoved = 0;
-        int holdOff = 0; // vsyncs without extra pictures, after they slowed the game
+        layout::FrameGenGovernor governor;
 
         // Setting "Frame Generation" (HL_FRAMEGEN=2..4): pictures per game picture. 1 = off.
-        // Limit FPS alone decides the pictures a second. Above 30, pictures are added between the game's own
-        // (the game keeps its 50 Hz logic, so speed stays true). HL_FRAMEGEN=1 turns that off.
+        // The game keeps its own 50 Hz logic, so speed stays true.
         int frameGen() const
         {
-            if (targetFps.load(std::memory_order_relaxed) == 30)
-                return 1;
             return std::clamp(g_liveFrameGen.load(std::memory_order_relaxed), 1, 4);
         }
 
@@ -2348,34 +2350,32 @@ namespace hlgs
 
             // Delta time: how long a vsync of the game really takes now (longer when the game is slow).
             const auto wall = std::chrono::steady_clock::now();
+            const int64_t sinceUs = stepAvgUs == 0 ? vsyncUs : std::clamp<int64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(wall - lastVsyncAt).count(), 0, vsyncUs * 4);
             if (stepAvgUs == 0)
                 stepAvgUs = vsyncUs;
             else
             {
-                const int64_t took = std::chrono::duration_cast<std::chrono::microseconds>(wall - lastVsyncAt).count();
-                stepAvgUs = (stepAvgUs * 15 + std::clamp<int64_t>(took, 0, vsyncUs * 4)) / 16;
+                stepAvgUs = (stepAvgUs * 15 + sinceUs) / 16;
             }
             lastVsyncAt = wall;
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
-            // If extra pictures noticeably slow the game, pause them briefly (75 vsyncs ~1.5 s)
-            // instead of 10 s; tolerates normal Android vsync jitter on Helio G99 / mid-range chips.
-            if (holdOff > 0)
-                --holdOff;
-            else if (extraNow && stepAvgUs * 100 > vsyncUs * 130)
-                holdOff = 75;
+            const int multiplier = governor.update(frameGen(), stepAvgUs, vsyncUs);
 
             const int fps = targetFps.load(std::memory_order_relaxed);
-            followDisplay(fps, wall);
-            // Limit FPS = pictures a second, never more than the screen can show (0 = the screen's rate).
+            // the panel has to show the multiplied rate
+            followDisplay(fps > 0 ? std::min(fps * frameGen(), 144) : 0, wall);
+            // Limit FPS = the game's own pictures a second (0 = the screen's rate). Frame Generation multiplies
+            // it, like on a PC: 30 with 2x shows up to 60.
             int64_t targetUs = fps > 0 ? 1000000 / fps : (refreshUs > 0 ? refreshUs : 16666);
             targetUs = std::max(targetUs, refreshUs);
 
             if (wall - smoothLogAt >= std::chrono::seconds(5))
             {
                 if (smoothLogAt.time_since_epoch().count() != 0)
-                    HLGS_VK_LOGI("[pace] 5s: %u pictures, %u game pictures (%u interpolated, %u over limit), extra %s, limit %d, vsync %lld us, refresh %lld us, cost %lld us",
-                                 logPictures, logGame, logMoved, logDropped, frameGen() > 1 ? "on" : "off", fps,
+                    HLGS_VK_LOGI("[pace] 5s: %u pictures, %u game pictures (%u interpolated, %u over limit), framegen %d/%dx, limit %d, vsync %lld us, refresh %lld us, cost %lld us",
+                                 logPictures, logGame, logMoved, logDropped, multiplier, frameGen(), fps,
                                  static_cast<long long>(stepUs), static_cast<long long>(refreshUs),
                                  static_cast<long long>(costUs));
                 smoothLogAt = wall;
@@ -2383,15 +2383,17 @@ namespace hlgs
             }
 
             const bool fresh = !pendingDraws.empty();
-            limitCredit = std::min(limitCredit + stepUs, targetUs * 2);
+            bool freshAccepted = false;
+            limiter.elapsed(sinceUs, targetUs);
+            const int64_t shownUs = targetUs / multiplier;
+            shownLimiter.elapsed(sinceUs, shownUs);
             // true: this game picture is over Limit FPS (30 in a 50 Hz menu), do not show it
             auto overLimit = [this, fps, targetUs] {
-                if (fps > 0 && limitCredit < targetUs * 95 / 100)
+                if (fps > 0 && !limiter.take(targetUs))
                 {
                     ++logDropped;
                     return true;
                 }
-                limitCredit = std::max<int64_t>(0, limitCredit - targetUs);
                 return false;
             };
             auto timed = [this](auto &&work) {
@@ -2401,11 +2403,13 @@ namespace hlgs
                     std::chrono::steady_clock::now() - from).count());
             };
 
-            // v1.71: Zero-copy direct path when extra pictures are off or during low-end hold-off recovery.
-            if (frameGen() <= 1 || holdOff > 2)
+            // Zero-copy direct path when extra pictures are off.
+            if (multiplier <= 1)
             {
                 extraNow = false;
                 pictureIntervalUs = 0;
+                curDraws.clear(); // nothing old to blend with when extra pictures come back
+                curVerts.clear();
                 if (!fresh)
                     return;
                 ++logGame;
@@ -2421,7 +2425,13 @@ namespace hlgs
                 return;
             }
 
-            if (fresh)
+            if (fresh && overLimit())
+            {
+                // over the limit: this game picture is skipped, the extra ones of the last one go on
+                pendingVerts.clear();
+                pendingDraws.clear();
+            }
+            else if (fresh)
             {
                 prevVerts.swap(curVerts);
                 prevDraws.swap(curDraws);
@@ -2433,17 +2443,14 @@ namespace hlgs
                 pendingVerts.clear();
                 pendingDraws.clear();
                 pictureClock.newGamePicture(stepUs);
-                // Extra pictures only while the game is at full speed, or they slow it down further.
-                // On at 102%, off above 104% (then held off, see above), so it does not flicker on and off.
-                fullSpeed = holdOff == 0 && stepAvgUs * 100 <= vsyncUs * (fullSpeed ? 130 : 120);
-                const int want = static_cast<int>((pictureClock.frameLength + targetUs / 20) / targetUs);
-                pictures = std::clamp(std::min(frameGen(), want), 1, 4);
-                extraNow = pictures > 1 && fullSpeed;
+                pictures = layout::fitToRefresh(multiplier, pictureClock.frameLength, refreshUs);
+                extraNow = pictures > 1;
                 ++logGame;
                 if (!extraNow)
                     motion.clear();
                 else if (motion.build(prevVerts, prevDraws, curVerts, curDraws))
                     ++logMoved;
+                freshAccepted = true;
             }
 
             if (curDraws.empty())
@@ -2452,7 +2459,9 @@ namespace hlgs
                 return;
             }
 
-            auto picture = [this, &timed](float alpha) {
+            auto picture = [this, &timed, fps, shownUs](float alpha) {
+                if (fps > 0 && !shownLimiter.take(shownUs))
+                    return; // the game is catching up after a stall
                 const int64_t took = timed([&] {
                     motion.apply(curVerts, alpha, pendingVerts);
                     pendingDraws = curDraws;
@@ -2466,7 +2475,7 @@ namespace hlgs
             if (!extraNow)
             {
                 pictureIntervalUs = 0;
-                if (fresh && !overLimit())
+                if (freshAccepted)
                 {
                     const int64_t took = timed([&] {
                         pendingVerts = curVerts;
@@ -2483,7 +2492,7 @@ namespace hlgs
                 return;
             }
             pictureIntervalUs = pictureClock.frameLength / pictures;
-            bool first = fresh;
+            bool first = freshAccepted;
             pictureClock.tick(stepUs, pictureIntervalUs, [&](float alpha) {
                 // (a cut cannot be interpolated: draw it once, not over and over)
                 if (first || motion.ready())
@@ -2510,6 +2519,11 @@ namespace hlgs
             vk.vkWaitForFences(device, 1, &inFlight[slot], VK_TRUE, UINT64_MAX);
             const auto t1 = std::chrono::steady_clock::now();
 
+            if (!attachedWindow || surface == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE || swapchainDirty)
+            {
+                clearPendingFrame();
+                return;
+            }
             const VkResult acq = vk.vkAcquireNextImageKHR(
                 device, swapchain, UINT64_MAX, imgAvailable[slot], VK_NULL_HANDLE, &imageIndex);
             statFenceMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -3200,6 +3214,11 @@ namespace hlgs
                 pi.pNext = &times;
             }
 
+            if (!attachedWindow || surface == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE)
+            {
+                clearPendingFrame();
+                return;
+            }
             const VkResult pres = vk.vkQueuePresentKHR(queue, &pi);
             if (pres == VK_ERROR_OUT_OF_DATE_KHR)
             {
@@ -3811,6 +3830,11 @@ namespace hlgs
         m_impl->aspectRatio = (aspect > 0.1f) ? aspect : 0.0f;
     }
 
+    void VkBackend::setStretch(bool on)
+    {
+        if (m_impl) m_impl->stretch.store(on, std::memory_order_relaxed);
+    }
+
     void VkBackend::setWideCamera(bool wide)
     {
         if (!m_impl) return;
@@ -3847,7 +3871,7 @@ namespace hlgs
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
-        const int clamped = (fps == 0 || fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 60;
+        const int clamped = layout::sanitizeFps(fps);
         m_impl->targetFps.store(clamped, std::memory_order_relaxed);
         HLGS_VK_LOGI("targetFps updated: %d Hz (0=unlock)", clamped);
     }
@@ -3959,6 +3983,15 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
+        // Full-screen flashes and post effects the game narrowed in a wide fight fill the screen again.
+        // Before the white-flash rule below, so a widened flash is treated like any other.
+        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
+            layout::unnarrowFullScreen(m_verts, m_impl->hudScale.load(std::memory_order_relaxed), p.key.tme,
+                                                p.key.tme && m_tex.isRenderTarget(d.tbp)))
+        {
+            d.scissorX0 = 0;
+            d.scissorX1 = 511;
+        }
         // v1.75: Prevent untextured opaque white flash/fade quads (Ultimate Jutsu W[1181],
         // START BATTLE top/bottom white bands, loading cuts) from blanking the screen solid white
         // while offscreen render-target feedback (rt=300 bad=300) is unavailable.
@@ -3989,7 +4022,7 @@ namespace hlgs
         // wipes the Z-buffer at z=0 and leaves the center 4:3 screen stuck solid white.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !m_impl->stretch.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
@@ -4026,39 +4059,6 @@ namespace hlgs
                 {
                     d.scissorX0 = static_cast<int32_t>(std::floor(kCx + (static_cast<float>(d.scissorX0) - kCx) * hs));
                     d.scissorX1 = static_cast<int32_t>(std::ceil(kCx + (static_cast<float>(d.scissorX1) - kCx) * hs));
-                }
-            }
-        }
-        else if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
-                 (m_verts.size() == 4u || m_verts.size() == 6u))
-        {
-            float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
-            float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
-            for (const auto &vv : m_verts)
-            {
-                if (vv.x < bMinX) bMinX = vv.x;
-                if (vv.x > bMaxX) bMaxX = vv.x;
-                if (vv.y < bMinY) bMinY = vv.y;
-                if (vv.y > bMaxY) bMaxY = vv.y;
-            }
-            const float expectedL = 256.0f * (1.0f - hs);
-            const float expectedR = 256.0f * (1.0f + hs);
-            if (bMinY <= 8.0f && bMaxY >= 440.0f &&
-                std::fabs(bMinX - expectedL) <= 14.0f && std::fabs(bMaxX - expectedR) <= 14.0f)
-            {
-                bool isRect = true;
-                for (const auto &vv : m_verts)
-                {
-                    const bool onX = (std::fabs(vv.x - bMinX) <= 1.5f) || (std::fabs(vv.x - bMaxX) <= 1.5f);
-                    const bool onY = (std::fabs(vv.y - bMinY) <= 1.5f) || (std::fabs(vv.y - bMaxY) <= 1.5f);
-                    if (!onX || !onY) { isRect = false; break; }
-                }
-                if (isRect)
-                {
-                    for (auto &vv : m_verts)
-                        vv.x = (std::fabs(vv.x - bMinX) <= 1.5f) ? 0.0f : 512.0f;
-                    d.scissorX0 = 0;
-                    d.scissorX1 = 511;
                 }
             }
         }

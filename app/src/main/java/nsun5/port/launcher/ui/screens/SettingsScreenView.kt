@@ -305,7 +305,7 @@ class SettingsScreenView(
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = false
-            setOnClickListener { onNextClick() }
+            setOnClickListener { onRowClick() }
             styleText(sizeSp = 14f, color = Colors.TextPrimary, bold = true, letterSpacingEm = 0.02f)
         }
         val rightArrowGlyph = ChevronView(context, isRight = true, color = Colors.TextPrimary)
@@ -343,11 +343,23 @@ class SettingsScreenView(
         rows.forEachIndexed { i, item -> bindSelectorRow(built[i], item.label, item.value(), i == focus, animate && i == focus) }
     }
 
+    private fun tapRow(index: Int, by: Int = 1) {
+        val item = rows.getOrNull(index) ?: return
+        if (index != focus) {
+            // 1st tap: move blue highlight to this row without changing the value.
+            focus = index
+            paint(animate = true)
+            scrollToFocus()
+            return
+        }
+        // 2nd tap (already highlighted): change the value / run the action.
+        change(index, by)
+    }
+
     private fun change(index: Int, by: Int) {
         val item = rows.getOrNull(index) ?: return
         focus = index
         item.step(by)
-        // Update highlight and value immediately on first tap so touch feels instant.
         paint(animate = true)
         if (!item.action) {
             built.getOrNull(index)?.value?.let { Motion.popValue(it) }
@@ -365,7 +377,7 @@ class SettingsScreenView(
         rows = rowsFor(currentTab)
         focus = focus.coerceIn(0, maxOf(0, rows.size - 1))
         rows.forEachIndexed { i, item ->
-            val row = buildSelectorRow({ change(i, 1) }, { change(i, -1) }, { change(i, 1) })
+            val row = buildSelectorRow({ tapRow(i, 1) }, { change(i, -1) }, { change(i, 1) })
             if (item.action) {
                 (row.leftArrow.parent as View).visibility = View.INVISIBLE
                 (row.rightArrow.parent as View).visibility = View.INVISIBLE
@@ -435,7 +447,7 @@ class SettingsScreenView(
             Motion.slideInHorizontal(content, direction = if (nextIdx >= prevIdx) 1 else -1)
         }
         engineNote.text = when (activeTab) {
-            SettingsTab.GRAPHICS -> "Saat bertarung game menggambar 25/30 fps; di atas itu dari Frame Generation. Berlaku saat game dimulai ulang."
+            SettingsTab.GRAPHICS -> "Batas FPS = gambar asli dari game, Frame Generation mengalikannya (30 + 2x = sampai 60). Berlaku saat game dimulai ulang."
             else -> "Berlaku saat game dimulai ulang"
         }
 

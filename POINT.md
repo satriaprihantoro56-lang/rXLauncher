@@ -1,5 +1,47 @@
-# POINT.md: serah terima NSUN5 port Android (v1.73, 27 Des 2026)
+# POINT.md: serah terima NSUN5 port Android (v1.79, 27 Des 2026)
+
+## v1.80 (belum di-compile Android / dites HP)
+- Layar hasil (panel akhir ronde): HUD/latar tidak dipersempit ke 4:3, ditarik penuh. Log `[winner]`. Pemilik mau lihat dulu; kalau tidak cocok, kembalikan (hapus `!m_impl->stretch...` di `hlgs_vk_backend.cpp`).
+- Diagnostik sekali jalan (`diag_v180.*`): `HL_VUVERIFY=1` + `game/diag_fight.inc`. Mati setelah satu fight terekam atau 3 kali buka. Hapus kodenya setelah log diterima.
+- Log `[rpc]`: argumen RPC suara, sekali per (sid, fno). IOP masih emulasi.
 Baca file ini saja. Riwayat lama ada di `docs/HISTORI.md` (buka kalau perlu).
+
+## Peta Update Resmi (disesuaikan per permintaan pemilik)
+| Versi | Target | Status Jujur |
+|---|---|---|
+| **v1.74** | 50/60 FPS Asli Gerak Fighter (F3) | Kode selesai (`game/fps60/hooks.inc` diisi offset fighter `0xd69a80`, `.uppercase()` nilai `< ... >`, Frame Generation kembali, editor HUD toolbar baru). **Belum dites fight penuh di HP dengan delta-time aktif.** |
+| **v1.75** | Sinkronisasi Waktu & Efek Battle (F4) | Hook C++ `0x105EE0` aktif di log HP (`[fps60] hooked divider getter 0x105EE0`), batas FPS maks `144` & pembulatan Hz (`60/90/120/144`). **Perluasan delta-time ke timer ronde/hitstun/QTE & uji stopwatch belum selesai.** |
+| **v1.76** | IOP Audio Native Tahap 1 (I6 `sdrdrv` + I4 `SNDBASE`) | Telemetri & binding RPC `0x80000701` (`sdrdrv`), `0x12346` (`SNDBASE`), `0x90000200` (`CRI_ADXI`) **terkonfirmasi jalan di HP** (`sdr=2195 snd=12 adxi=43`). **Bypass `0x80d0/0x80e0` dicabut di v1.77 karena belum isi `recv`/`end_func` (potensi stall intro). IRX asli belum dimatikan.** |
+| **v1.77** | IOP Streaming Native (I5 `CRI_ADXI`) & Lepas Emulator (I7) + Fix Kritis | **Update ini (belum di-compile Android / dites HP):** (1) Setting klik 1x pindah highlight biru, klik ke-2 baru ubah nilai (`SettingsScreenView.kt`); (2) Hapus setting FPS dobel (`Logika FPS Native` / `25 Asli`) — sisa **1 `Batas FPS` (30–144)** + **1 `Frame Generation` (Mati/2x/3x/4x)**; (3) Cabut bypass kosong `sdrdrv` `0x80d0/0x80e0` di `iop_audio.inc` agar intro FMV tidak stuck; (4) Guard `surfaceWindow = nullptr` & cek `attachedWindow/surface/swapchain` sebelum `vkAcquireNextImageKHR` & `vkQueuePresentKHR` (fix crash `libvulkan.so+0x2bdd0` saat `surface detached`). **Decoder ADX native & lepas `ps2xIOP/emulator` masih dalam tahap lanjut.** |
+| **v1.78** | Perbaikan dari foto + log, verifikasi ADX | Lihat "v1.78" di bawah. Belum di-compile Android / dites HP. |
+| **v1.79** | Frame Generation ala game PC, stabil di HP lemah | Lihat "v1.79". Belum di-compile Android / dites HP. |
+| **v1.80** | Polish & persiapan rilis | Belum: sentuh langsung menu, edit layout + online dari launcher, keystore keluar repo, flag debug/auto-release, lisensi/kredit. |
+
+## v1.79 (belum di-compile Android / dites HP)
+**Arti setting (keputusan pemilik):** Batas FPS = gambar asli dari game, Frame Generation = pengali. 30 + 2x = sampai 60. Jangan diubah lagi.
+- Dulu limit 30 mematikan Frame Generation. Diperbaiki.
+- Dulu pilihan Frame Generation tidak terbaca saat game dibuka (env dibaca sebelum di-set; selalu 2x). Diperbaiki di `nsun5_main.cpp`.
+- Layar diminta refresh sesuai limit x pengali (`GameActivity.preferRefresh`, `followDisplay`).
+- HP lemah: pengali turun satu tingkat (4x->3x->2x->1x) kalau game melambat, naik lagi pelan-pelan (`FrameGenGovernor` di `hlgs_layout.h`). Adegan berat karena VU1 tetap dapat gambar tambahan.
+- Fight (game 25 gambar/dtk): 2x=50, 3x=75, 4x=100 (kalau layar dan HP sanggup). Menu 50/dtk dengan limit 30: 2x=60.
+- Tes PC: `tools/gsown_test/run_pace_test.sh` (kode pacing asli, jam simulasi) + `layout_test.cpp`. Log HP: baris `[pace]` menulis `framegen aktif/diminta`.
+
+**Performa (dari log HP):** adegan berat 37-46 vsync/dtk (game melambat), VU1 14-18 ms, EE 5-10 ms, GS 6-8 ms. Penghambat utama VU1. Belum dioptimasi: perlu profil di HP.
+
+## v1.78 (belum di-compile Android / dites HP)
+Sudah (diuji g++ di PC):
+- Kilatan/efek layar penuh yang tergencet ke kotak 4:3 saat fight dilebarkan lagi (`gsown/hlgs_layout.h`; dulu hanya 1 kotak yang pas). Tes: `tools/gsown_test/layout_test.cpp`.
+- Batas FPS 144 dulu diam-diam jadi 60 (`nsun5_main.cpp`, `hlgs_export.cpp`, backend). Diperbaiki.
+- Meter melewati batas (foto 171 FPS): pembatas sekarang pakai waktu nyata, juga untuk gambar tambahan.
+- Decoder ADX (`cri_adxi.inc`) cocok bit per bit dengan acuan (ffmpeg, konvensi scale+1): `tools/iop_test/run_adx_test.sh`. Belum disambungkan ke streaming.
+
+Belum beres (jangan dianggap selesai):
+- **60 fps logika asli mati** (`HL_FPS60` saja). Skala di `fps60/hooks.inc` juga mengecilkan impuls kecepatan (lompat/pukulan bisa jadi lemah) karena offset posisi dan kecepatan belum dibedakan. Berikutnya: petakan penulis offset itu di BTL.BIN, skala hanya integrator.
+- Fight tetap 25 gambar/dtk dari game (arti limit/pengali: lihat v1.79).
+- IOP: SNDBASE/sdrdrv/ADXI masih emulasi; FILEIO/CDVD dan `ps2xIOP/emulator` belum dilepas. Perlu argumen RPC (belum diketahui).
+- WINNER: gambar latarnya memang 4:3, tidak dilebarkan (nanti ketarik). Hitam di karakter, Master Mode berat, loading Master Mode: belum disentuh.
+
+Tes HP: Ultimate Jutsu (kilatan putih & efek abu-abu penuh?), HUD tidak berubah, Batas FPS 144, meter tidak melewati batas.
 
 ## Aturan pemilik
 - Balas bahasa Indonesia santai. Kirim **full source satu zip** + perintah push. POINT.md selalu diperbarui.
@@ -153,12 +195,11 @@ Tes HP: (a) D-pad baru di fight dan menu game; (b) layar loading pindah area, ka
 ## Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_70-full-source.zip &&
-git rm -rq --ignore-unmatch app/src/main/assets/fonts app/src/main/res/font/inter_display_*.otf app/src/main/res/font/shojumaru_regular.ttf &&
-git add -A && git commit -m "v1.70" &&
+unzip -qo /sdcard/Download/NSUN5-v1_79-full-source.zip &&
+git add -A && git commit -m "v1.79" &&
 git push origin full-native
 ```
-`unzip` tidak menghapus file lama; file yang dihapus perlu `git rm`.
+`unzip` tidak menghapus file lama; file yang dihapus perlu `git rm`. v1.79 tidak menghapus file.
 
 ## Update v1.71 (27 Des 2026, belum di-compile Android / dites HP)
 - **Step 2 (Setting tunggal):** `app/src/main/java/nsun5/port/data/SettingDefs.kt` jadi satu-satunya sumber daftar setting untuk launcher (`EngineRows.kt`) dan menu dalam game (`GameMenuHost.kt`). Mode HP Kentang tetap tidak ada.
@@ -210,3 +251,9 @@ git push origin full-native
 - **Modul `game/fps60/`**: logging vblank target (`20000 us` untuk 50 Hz / `16666 us` untuk 60 Hz) di `installHooks`.
 - **Target berikutnya (v1.77)**: `CRI_ADXI` (`0x90000200`) streaming native & pelepasan `ps2xIOP/emulator` (I5 + I7).
 - **Status build**: perubahan kode belum di-compile / di-test di Android pada container Linux ini.
+
+### Detail Implementasi v1.77 (dites `g++` PC `-Wall -Wextra`: `ALL_TESTS_PASSED`, belum di-compile Android / dites HP)
+- **`game/fps60/hooks.inc` (F3/F4):** diperluas ke **semua 13 float offset** gerak/animasi (`+0x1c8, +0x1cc, +0x1d0, +0x1ec, +0x1f0, +0x1f4, +0x1f8, +0x030, +0x2d0, +0x32c, +0x330, +0x334, +0x338`) + **akumulator fraksional untuk 5 counter integer** (`+0x1c0, +0x1c4, +0x1e4, +0x1e8, +0x4c4`).
+- **`game/iop_native/snd_base.inc` (I6 `sdrdrv` + I4 `SNDBASE`):** handler state untuk semua `fno` aktif `0x80000701` (`0x8000..0x8131`, baca master volume) dan `0x12346` (`0x00a0..0x9400`, baca path `cdrom0:\DATA\` di `0x1340` & `snddata.bin` di `0x1350`).
+- **`game/iop_native/cri_adxi.inc` (I5 `CRI_ADXI`):** decoder ADPCM CRI ADX C++ murni (`computeCoefs` Q12 + `decodeFrame` 18 byte -> 32 sampel PCM 16-bit) + state machine semua 7 `fno` aktif (`0x2, 0x400, 0x403, 0x408, 0x40a, 0x40c` 48 kHz, `0x422`).
+- **Belum selesai (tahan versi di `1.77`, belum naik ke `1.78`):** pematian IRX asli + koneksi buffer PCM ADX ke `hl_spu2` + penghapusan `ps2xIOP/emulator` (I7) dan validasi stopwatch di HP.

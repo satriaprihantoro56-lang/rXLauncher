@@ -577,3 +577,37 @@ void hl_spu2_pause(bool paused)
         SDL_ResumeAudioStreamDevice(s_stream);
 #endif
 }
+
+extern "C" void hl_spu2_push_native_pcm(const int16_t *interleavedStereo, int frames, int volumeQ15)
+{
+    if (!interleavedStereo || frames <= 0)
+        return;
+    if (s_muted.load(std::memory_order_relaxed))
+        return;
+    const float gain = static_cast<float>(std::clamp(volumeQ15, 0, 0x7FFF)) / 32767.0f / 32768.0f;
+#if defined(HL_SEAM_AAUDIO)
+    if (s_aaudio)
+    {
+        float buf[512]; // up to 256 stereo frames per chunk
+        int pos = 0;
+        while (pos < frames)
+        {
+            const int n = std::min(frames - pos, 256);
+            const int queued = static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame;
+            if (queued > kMaxBytes)
+                break;
+            for (int i = 0; i < n * 2; ++i)
+                buf[i] = static_cast<float>(interleavedStereo[pos * 2 + i]) * gain;
+            s_aaudio->pushFrames(buf, static_cast<uint32_t>(n));
+            pos += n;
+        }
+        if (!s_playing && static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame >= kStartBytes)
+        {
+            s_aaudio->setPaused(false);
+            s_playing = true;
+        }
+    }
+#else
+    (void)gain;
+#endif
+}
