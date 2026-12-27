@@ -60,7 +60,7 @@ def translate(text, room, engine=google):
         out = out.replace(a, b)
     out = out.encode('latin1', 'ignore').decode('latin1')
     # A string longer than its place is moved by the engine; only one far longer than the English stays English.
-    return out if len(out) <= max(room, min(2 * len(text) + 16, 200)) else None
+    return out if len(out) <= max(room, min(2 * len(text) + 16, 400)) else None
 
 
 def batches(todo, limit=2500):

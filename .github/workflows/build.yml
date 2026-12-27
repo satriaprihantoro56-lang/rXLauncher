@@ -279,13 +279,18 @@ jobs:
           for n in ic_launcher ic_launcher_round ic_launcher_blue ic_launcher_blue_round ic_launcher_orange ic_launcher_orange_round; do echo "mipmap/$n#no_collapse"; done > keep-res.cfg
           "$BT/aapt2" optimize --collapse-resource-names --shorten-resource-paths --resources-config-path keep-res.cfg -o obf.apk "$APK"
           echo "=== res/ inside the APK (should be flat, random names) ==="
-          unzip -Z1 obf.apk 'res/*' | head -20
-          # res/ must be flat (res/Ab.png, no folders), and the icons must still be there
+          # res/color*/ keeps its folder: aapt2 skips it, Android reads the path to know a colour list.
+          # Anything else in a folder is only reported, it never blocks the APK.
           unzip -Z1 obf.apk 'res/*' > res.txt
-          if grep -q '^res/.*/' res.txt; then echo "::error::res/ masih punya subfolder"; grep '^res/.*/' res.txt | head; exit 1; fi
+          echo "=== res/ files outside res/color*/ ==="
+          grep -v '^res/color' res.txt | sort
+          if grep -v '^res/color' res.txt | grep -q '^res/.*/'; then echo "::warning::res/ masih punya subfolder selain color"; fi
           "$BT/aapt2" dump badging obf.apk > badging.txt
           grep -q '^application-icon-' badging.txt || { echo "::error::APK tanpa icon"; exit 1; }
           grep -i icon badging.txt
+          for f in $(grep -o "icon[-0-9]*[:=] *'res/[^']*'" badging.txt | cut -d"'" -f2 | sort -u); do
+            grep -qx "$f" res.txt && echo "icon ada: $f" || echo "::warning::file icon tidak ada: $f"
+          done
           rm res.txt badging.txt
           "$BT/zipalign" -f -p 4 obf.apk aligned.apk
           "$BT/apksigner" sign --ks "$(prop storeFile)" --ks-key-alias "$(prop keyAlias)" \

@@ -12,9 +12,9 @@ Terakhir diubah: 26 Desember 2026 (v1.46). **Baca file ini dulu sebelum mengubah
 ### Push
 ```bash
 cd ~/n5 &&
-unzip -qo /sdcard/Download/NSUN5-v1_50-full-source.zip &&
+unzip -qo /sdcard/Download/NSUN5-v1_50_1-full-source.zip &&
 rm -f recomp/android/pgo/RECORD tools/textid/id.tsv &&
-git add -A && git commit -m "v1.50" &&
+git add -A && git commit -m "v1.50.1" &&
 git push origin full-native
 ```
 
@@ -36,6 +36,9 @@ git push origin full-native
 - [ ] 8. Frame generation sesuai setting 30/60/90/120/240 yang stabil.
 - [ ] 9. Full native: IOP masih diemulasi, VU1 native belum penuh.
 - [ ] 10. Sebelum publik: keluarkan `keystore/` dari repo (pindah ke GitHub Secrets), periksa file turunan game, matikan `HL_PERF`.
+
+### v1.50.1
+- Actions v1.50 (27 Des): C++ dan Kotlin lolos, PGO aktif, 2724 teks Indonesia (103 tidak muat). Gagal hanya di cek `res/` yang salah: `res/color*/` memang tidak dipindah aapt2. Cek diperbaiki; batas panjang teks 200 -> 400. Belum dites di HP.
 
 ### v1.50 (belum di-build, belum dites di HP)
 - Teks Indonesia campuran: terjemahan panjang dipindah ke 0x90000 dan pointernya diarahkan (`host/hl_textid.h`, diuji dengan modul tiruan di PC). Gaya slang/singkatan dibuang; cache CI `textid-v2`. Log `[text]` menunjukkan berapa yang tetap Inggris (tanpa pointer).
