@@ -39,8 +39,7 @@ namespace hl_iop_audio
                 b.cd = cd;
                 b.sid = sid;
                 if (sid == kSidSndBase || sid == kSidSdrDrv || sid == kSidCriAdxi)
-                    std::fprintf(stderr, "[iop-native] bind cd=0x%x sid=0x%08x
-", cd, sid);
+                    std::fprintf(stderr, "[iop-native] bind cd=0x%x sid=0x%08x\n", cd, sid);
                 return;
             }
         }
@@ -85,8 +84,7 @@ namespace hl_iop_audio
         const uint64_t total = g_sdrCalls + g_sndCalls + g_adxiCalls;
         if (total == 1u || total % 250u == 0u)
         {
-            std::fprintf(stderr, "[iop-native] sdr=%llu snd=%llu adxi=%llu bypassed=%llu (last sid=0x%08x fno=0x%x)
-",
+            std::fprintf(stderr, "[iop-native] sdr=%llu snd=%llu adxi=%llu bypassed=%llu (last sid=0x%08x fno=0x%x)\n",
                          static_cast<unsigned long long>(g_sdrCalls),
                          static_cast<unsigned long long>(g_sndCalls),
                          static_cast<unsigned long long>(g_adxiCalls),

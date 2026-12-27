@@ -8,7 +8,7 @@ namespace hl_fps60
 #include "game/fps60/hooks.inc"
         float g_scale = 1.0f;
         int g_mode = -1;
-        PS2Runtime::RecompiledFunction g_divGetterOrig = nullptr;
+        ::PS2Runtime::RecompiledFunction g_divGetterOrig = nullptr;
 
         int readConfigFps60()
         {
@@ -38,7 +38,7 @@ namespace hl_fps60
 
         // God Hand-style C++ hook on SLES_556.05 divider getter (0x105EE0).
         // Returns 1 frame-step per vsync when native 50/60 Hz logic is enabled in battle.
-        void dividerGetterHook(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
+        void dividerGetterHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
         {
             if (g_divGetterOrig != nullptr)
                 g_divGetterOrig(rdram, ctx, runtime);
@@ -75,7 +75,7 @@ namespace hl_fps60
         return (mode() == 2) ? 16666 : 20000;
     }
 
-    void installHooks(PS2Runtime *runtime)
+    void installHooks(::PS2Runtime *runtime)
     {
         if (runtime == nullptr)
             return;
@@ -85,8 +85,8 @@ namespace hl_fps60
             if (g_divGetterOrig != nullptr)
             {
                 runtime->registerFunction(0x105EE0u, dividerGetterHook);
-                std::fprintf(stderr, "[fps60] hooked divider getter 0x105EE0 (mode=%d)
-", mode());
+                std::fprintf(stderr, "[fps60] hooked divider getter 0x105EE0 (mode=%d, vblank=%lld us)\n",
+                             mode(), static_cast<long long>(vblankUs()));
             }
         }
     }
