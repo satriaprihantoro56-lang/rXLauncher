@@ -687,17 +687,16 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
     {
-        // Diagnostik sekali jalan: VU diverifikasi + data fighter ditulis ke log. Mati sendiri
+        // Diagnostik sekali jalan: data fighter ditulis ke log. Mati sendiri
         // setelah satu fight terekam, atau setelah 3 kali buka.
-        const std::string done = root + "/diag_v180.done", tries = root + "/diag_v180.try";
+        const std::string done = root + "/diag_v181.done", tries = root + "/diag_v181.try";
         int n = 0;
         if (FILE *t = std::fopen(tries.c_str(), "r")) { if (std::fscanf(t, "%d", &n) != 1) n = 0; std::fclose(t); }
         if (access(done.c_str(), F_OK) != 0 && n < 3)
         {
             if (FILE *t = std::fopen(tries.c_str(), "w")) { std::fprintf(t, "%d", n + 1); std::fclose(t); }
-            setenv("HL_VUVERIFY", "1", 0);
             setenv("HL_DIAG_DONE", done.c_str(), 1);
-            std::fprintf(stderr, "[diag] AKTIF (percobaan %d/3): game lebih lambat sesi ini\n", n + 1);
+            std::fprintf(stderr, "[diag] AKTIF (percobaan %d/3): kecepatan game normal\n", n + 1);
         }
         else
             std::fprintf(stderr, "[diag] mati, game normal\n");

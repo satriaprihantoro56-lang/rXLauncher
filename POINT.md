@@ -1,5 +1,10 @@
 # POINT.md: serah terima NSUN5 port Android (v1.79, 27 Des 2026)
 
+## v1.81 (belum di-compile / dites)
+- v1.80 bikin 1-4 fps: `HL_VUVERIFY=1` menjalankan interpreter di tiap run VU. Dibuang. Jangan nyalakan otomatis lagi.
+- Hasil v1.80: VU1 0 beda dari 180rb run. VU0 ada beda di entry 0xc00 (vf21, lebih dari 1 ulp): belum diselidiki.
+- Lookup salah 0x105bb0/0x113e20 di fps60.inc dibuang. Rekaman fighter diulang (`diag_v181`).
+
 ## v1.80 (belum di-compile Android / dites HP)
 - Layar hasil (panel akhir ronde): HUD/latar tidak dipersempit ke 4:3, ditarik penuh. Log `[winner]`. Pemilik mau lihat dulu; kalau tidak cocok, kembalikan (hapus `!m_impl->stretch...` di `hlgs_vk_backend.cpp`).
 - Diagnostik sekali jalan (`diag_v180.*`): `HL_VUVERIFY=1` + `game/diag_fight.inc`. Mati setelah satu fight terekam atau 3 kali buka. Hapus kodenya setelah log diterima.

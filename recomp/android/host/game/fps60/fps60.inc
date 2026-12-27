@@ -113,18 +113,6 @@ namespace hl_fps60
                              mode(), static_cast<long long>(vblankUs()));
             }
         }
-        if (g_frameStepOrig == nullptr)
-        {
-            g_frameStepOrig = runtime->lookupFunction(0x105BB0u);
-            if (g_frameStepOrig != nullptr)
-                runtime->registerFunction(0x105BB0u, frameStepHook);
-        }
-        if (g_counterSubOrig == nullptr)
-        {
-            g_counterSubOrig = runtime->lookupFunction(0x113E20u);
-            if (g_counterSubOrig != nullptr)
-                runtime->registerFunction(0x113E20u, counterSubHook);
-        }
     }
 
     void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider)
