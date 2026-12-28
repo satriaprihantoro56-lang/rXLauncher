@@ -18,7 +18,7 @@ namespace hl_story
 
     struct State
     {
-        bool repack = false; // off: suspected NPC dialog freeze in v2.00
+        bool repack = true; // v2.30: on again (the NPC freeze was still there with it off)
         std::unordered_map<uint32_t, const HlStoryId *> map;
         uint32_t at = 0x100000u;
         uint32_t logged = 0u;

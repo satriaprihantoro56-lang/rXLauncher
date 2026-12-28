@@ -73,8 +73,7 @@ for name, list_ in by_file.items():
         done += 1
         changed = True
     if changed:
-        first = next(i for i, l in enumerate(lines) if l.startswith("#include"))
-        last = max(i for i, l in enumerate(lines) if l.startswith("#include"))
-        lines[last + 1:last + 1] = ['#include "un5k.h"', "#include <algorithm>"] + helpers
+        # at the very top: a later #include in the file must not put the declarations below their first use
+        lines[0:0] = ['#include "un5k.h"', "#include <algorithm>"] + helpers
         open(path, "w", encoding="utf-8").write("\n".join(lines))
 print("un5k %s: %d applied, %d skipped, of %d" % (unit, done, missed, len(todo)))

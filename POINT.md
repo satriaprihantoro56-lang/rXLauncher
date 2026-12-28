@@ -1,4 +1,4 @@
-## v2.29 - belum di-build / dites HP
+## v2.30 - belum di-build / dites HP\n- CI sebelumnya GAGAL: sub_005E4E70.cpp 'g_un5FpsShift' tidak dideklarasikan. Include dipindah ke atas file + force include di CMake.\n- Story: repack blok dinyalakan lagi (baris pendek meminjamkan ruang). Log CI mencetak jumlah baris yang tampil Indonesia. Kalau NPC macet, matikan lagi.\n\n## v2.29 - belum di-build / dites HP
 - Menu: "FPS Jutsu & Jeda" dan "Rekam Bug" dibuang (user: menu jangan diisi opsi tidak berguna). Jutsu ikut FPS. Export Log tetap ada.
 
 ## v2.28 - belum di-build / dites HP
