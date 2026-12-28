@@ -176,8 +176,8 @@ jobs:
           here="$PWD"
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
           mkdir -p "$B_GEN"
-          python3 "$here/recomp/patches/fps60.py" "$B_DISC/SLES_556.05"
           python3 "$here/tools/nsun5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/nsun5_split.elf"
+          python3 "$here/recomp/patches/fps60.py" "$B_GEN/nsun5_split.elf"  # after prepelf: it checks the hash of the untouched ELF
           git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
           git -C "$B/PS2Recomp" checkout -q -f e563698
           for p in "$here"/recomp/patches/*.patch; do
