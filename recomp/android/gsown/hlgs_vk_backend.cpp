@@ -4085,11 +4085,13 @@ namespace hlgs
         // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        // v2.17: 2D screens (loading, VS, transitions, menus) fill the whole screen. Squeezing them to 4:3 draw by
-        // draw left side pillars, gaps in sliding panels, and rotating circles whose size jumped whenever their
-        // bounding box crossed the "full background" limit. HL_2D_43=1 brings the old squeeze back.
-        static const bool s_keep2d43 = std::getenv("HL_2D_43") != nullptr;
-        if (s_keep2d43 && p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !m_impl->stretch.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        // v2.38: 16:9 / 21:9 must not look like "Penuh". Outside the wide fight camera, 2D pictures keep their
+        // shape (narrowed around the centre); full-screen backgrounds, bars, FMV and wipes still fill the screen.
+        // HL_2D_43=0 = v2.17..v2.37 (everything stretched). The WINNER screen keeps its shape too; its scissor is
+        // still opened above. HL_WINNER_STRETCH=1 = stretched WINNER (v1.88).
+        static const bool s_winnerStretch = [] { const char *e = std::getenv("HL_WINNER_STRETCH"); return e && e[0] == '1'; }();
+        static const bool s_keep2d43 = [] { const char *e = std::getenv("HL_2D_43"); return !(e && e[0] == '0'); }();
+        if (s_keep2d43 && p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !(s_winnerStretch && m_impl->stretch.load(std::memory_order_relaxed)) && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;

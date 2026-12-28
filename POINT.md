@@ -1,3 +1,9 @@
+## v2.38 - belum di-build / dites HP
+- 16:9 / 21:9 tidak lagi sama dengan Penuh di luar fight: 2D disempitkan lagi (latar penuh tetap penuh). HL_2D_43=0 = v2.37.
+- Kamera lebar di menu (v2.36) dimatikan supaya tidak sempit dua kali. HL_WIDE_MENU=1 = v2.36.
+- Layar WINNER ikut ultrawide (scissor tetap dibuka). HL_WINNER_STRETCH=1 = ditarik penuh (v1.88). Cek potongan tajam pada gambar latar.
+- Risiko (alasan v2.17): pilar samping, celah panel geser, lingkaran loading berubah ukuran. Perlu dicek di HP.
+
 ## v2.37 - belum di-build / dites HP
 - assets/ hanya TEXTIND.BIN (dulu indo.pak). Font -> res/font, gambar menu -> res/drawable-nodpi, dibaca lewat AppRes.
 - res/ di APK release dipendekkan (enableResourceOptimizations=true); baseline.prof dimatikan.
