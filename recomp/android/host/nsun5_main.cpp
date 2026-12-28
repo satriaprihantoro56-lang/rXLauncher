@@ -288,7 +288,7 @@ namespace
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 144 || v == 240) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 120 || v == 144 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "skip_intro"))
@@ -375,7 +375,7 @@ namespace
         const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
         hl_game::g_want120.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 120, std::memory_order_relaxed);
-        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 90, std::memory_order_relaxed);
+        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 60, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {
             const float outAspect = isFullStretch ? 0.0f : (x < 1.0f ? shape : game);

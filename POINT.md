@@ -1,3 +1,6 @@
+## v2.44
+- Memisahkan setting **FPS** (`30`, `60`, `120`) dan **Frame Generation** (`Mati`/`1`, `2x`, `3x`, `4x`) secara total. Menghapus label `25 asli`, `60 halus`, dan kode `90`; `minFrameGen()` selalu `1`; `g_want60` kembali aktif pada `fps_mode >= 60`.
+
 ## v2.43 - terverifikasi test pacer PC, belum di-build APK / dites HP
 - Bug Frame Gen "60 halus" diperbaiki: FrameGenGovernor sekarang menerima minMult (2x saat fps_mode=60), langsung mulai di 2x dan tidak turun ke 1x (25 fps) saat adegan berat.
 - Bug "60 asli (uji)" (fps_mode=90) diperbaiki: effectiveTargetFps() memetakan 90 -> 60 agar limiter/followDisplay/vsync target tidak memakai 90 FPS (11,1 ms).

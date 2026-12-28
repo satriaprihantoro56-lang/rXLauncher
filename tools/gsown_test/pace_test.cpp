@@ -88,7 +88,7 @@ int main()
     struct Case { int limit, mult, game, want; };
     const Case cases[] = {
         {30, 1, 50, 30}, {30, 2, 50, 60}, {30, 2, 25, 50}, {30, 3, 25, 75}, {30, 4, 25, 100},
-        {60, 1, 25, 50}, {60, 2, 25, 50}, {60, 2, 50, 100}, {144, 1, 50, 50}, {144, 4, 25, 100},
+        {60, 1, 25, 25}, {60, 2, 25, 50}, {60, 2, 50, 100}, {144, 1, 50, 50}, {144, 4, 25, 100},
     };
     int fails = 0;
     for (const auto &c : cases)
@@ -102,14 +102,13 @@ int main()
     const int heavy = run(30, 2, 25, 23800);
     std::printf("heavy scene (21 game pictures/s) x2 -> %d shown\n", heavy);
     fails += heavy < 39;
-    // v2.43: "60 halus" (limit=60) with framegen=1 (Mati) stays >= 2x even in heavy scenes (42 vsyncs/s = 21 game fps -> >= 42 shown)
-    const int smoothHeavy = run(60, 1, 25, 23800);
-    std::printf("60 halus heavy (21 game fps, fg=1) -> %d shown (expected >= 40)\n", smoothHeavy);
-    fails += smoothHeavy < 40;
-    // v2.43: "60 asli (uji)" uses fps_mode=90 -> must map to effective 60, not 90
-    const int asli60 = run(90, 1, 50, 16667);
-    std::printf("60 asli (mode=90, fg=1, game 60/s) -> %d shown (expected 60)\n", asli60);
-    fails += std::abs(asli60 - 60) > 2;
+    // v2.44: FPS and FrameGen are independent: 60 with fg=1 (Mati) stays 1x (60 shown when game is 60/s, 25 when game is 25/s)
+    const int fgOff60 = run(60, 1, 50, 16667);
+    std::printf("60 fg=1 (Mati, game 60/s) -> %d shown (expected 60)\n", fgOff60);
+    fails += std::abs(fgOff60 - 60) > 2;
+    const int fg2x60 = run(60, 2, 50, 16667);
+    std::printf("60 fg=2 (2x, game 60/s) -> %d shown (expected 120)\n", fg2x60);
+    fails += std::abs(fg2x60 - 120) > 4;
     std::printf(fails ? "%d FAILED\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

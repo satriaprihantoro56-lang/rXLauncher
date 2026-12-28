@@ -130,7 +130,7 @@ namespace hl_fps60
         if (g_speedOrig != nullptr)
             runtime->registerFunction(0x311680u, speedHook);
         resetGovernors();
-        std::fprintf(stderr, "[fps60] v2.43 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
+        std::fprintf(stderr, "[fps60] v2.44 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
                      g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
     }
 
