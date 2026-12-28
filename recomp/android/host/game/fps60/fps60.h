@@ -122,9 +122,11 @@ namespace hl_fps60
 // logic frames. Vsync timing cannot see a slow phone: it stays 20 ms however slow the game is.
     struct Governor
     {
+        double nominal = 20.0;
         double last = -1.0, avg = 20.0, retryAt = 0.0, backoff = 3000.0, since = 0.0;
         int frames = 0, fails = 0;
         bool full = true;
+        double limit = 23.0; // slower than this per logic frame: give up the faster mode
 
         void frame(double now)
         {
@@ -135,7 +137,7 @@ namespace hl_fps60
                 if (fails < 2 && now >= retryAt) // two failures: stay at 25 until the fight ends
                 {
                     full = true;
-                    avg = 20.0;
+                    avg = nominal;
                     frames = 0;
                     since = now;
                 }
@@ -144,7 +146,7 @@ namespace hl_fps60
             if (dt < 0.0 || dt > 150.0) // pause or loading
                 return;
             avg += (dt - avg) * 0.15;
-            if (++frames >= 8 && avg > 23.0) // under ~43 fps would be slow motion at step 1
+            if (++frames >= 8 && avg > limit) // slower than the mode needs: it would play in slow motion
             {
                 full = false;
                 ++fails;
@@ -159,7 +161,7 @@ namespace hl_fps60
 #ifndef HL_FPS60_PURE_HEADER
     bool enabled();
     void installHooks(::PS2Runtime *runtime);
-    void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider);
+    void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider, ::PS2Runtime *runtime, bool live, bool adventure = false);
     void onFighterTick(uint8_t *rdram, uint32_t fighterAddr, uint64_t tick);
 #endif
 }

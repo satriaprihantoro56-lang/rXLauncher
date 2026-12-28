@@ -49,6 +49,8 @@ std::unique_ptr<GSRasterBackend> CreateDiligentGSBackend(const char *api);
 namespace hlgs
 {
     extern std::atomic<int> g_liveFrameGen;
+    extern std::atomic<int> g_liveVblankUs;
+    extern std::atomic<uint32_t> g_gamePictures;
     extern std::atomic<bool> g_liveAccurate;
 }
 
@@ -533,7 +535,17 @@ extern "C"
 
     __attribute__((visibility("default"))) void Nsun5Gsx_SetFrameGen(int n)
     {
-        hlgs::g_liveFrameGen.store(n >= 2 && n <= 4 ? n : 1, std::memory_order_relaxed);
+        hlgs::g_liveFrameGen.store((n >= 2 && n <= 4) || (n >= 12 && n <= 14) ? n : 1, std::memory_order_relaxed);
+    }
+
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetVblankUs(int us)
+    {
+        hlgs::g_liveVblankUs.store(us > 0 ? us : 0, std::memory_order_relaxed);
+    }
+
+    __attribute__((visibility("default"))) uint32_t Nsun5Gsx_GamePictures()
+    {
+        return hlgs::g_gamePictures.load(std::memory_order_relaxed);
     }
 
     __attribute__((visibility("default"))) void Nsun5Gsx_SetAccurate(int on)

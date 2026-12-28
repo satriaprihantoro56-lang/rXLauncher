@@ -225,7 +225,7 @@ class GameActivity : Activity() {
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             // Frame Generation multiplies the limit, the screen has to keep up with the result
-            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 2).coerceIn(1, 4)
+            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 2).let { if (it > 10) it - 10 else it }.coerceIn(1, 4)
             val target = (fpsMode * multiplier).toFloat().coerceAtMost(144f)
             val best = sameRes.filter { Math.round(it.refreshRate).toFloat() >= target }
                 .minByOrNull { Math.abs(Math.round(it.refreshRate) - target) }

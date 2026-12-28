@@ -1,3 +1,61 @@
+## v2.29 - belum di-build / dites HP
+- Menu: "FPS Jutsu & Jeda" dan "Rekam Bug" dibuang (user: menu jangan diisi opsi tidak berguna). Jutsu ikut FPS. Export Log tetap ada.
+
+## v2.28 - belum di-build / dites HP
+- Menu GRAFIS: "FPS Jutsu & Jeda" (Ikut FPS / 30), menggantikan HL_JUTSU30 di hl_env.txt. User tidak mau mengatur lewat file.
+
+## v2.27 - belum di-build / dites HP
+- Permintaan user: TIDAK ADA penurunan otomatis. FPS, Frame Gen, resolusi = sesuai setting (membatalkan otomatis v2.25/v2.26). HP tidak kuat = slow motion.
+- Jutsu/pembuka/jeda fight ikut setting juga (HL_JUTSU30=1 = 30 lagi; risiko suara tidak pas).
+- Resolusi otomatis hanya dengan HL_GS_AUTORES=1.
+
+## v2.26 - tes PC, belum di-build / dites HP
+- Vulkan: resolusi otomatis 100 -> 75 -> 50 saat lambat; dikembalikan kalau tidak membantu (CPU). HL_GS_AUTORES=0 = mati.
+- Frame Generation "2x Paksa" (nilai 12): governor tidak mematikan gambar tambahan.
+- Belum: VU1/GS/EE lebih ringan, IOP snd/adxi/cdvd native.
+
+## v2.25 - tes governor + pacer di PC, belum di-build / dites HP
+- Menu, film, Master Mode: turun 120 -> 60 -> 30 kalau gambar asli dari renderer < 85% target selama 3 detik (dulu slow motion). Coba naik lagi setelah 10-80 detik.
+- Fight: tidak berubah. Di bawah 30 fps masih slow motion.
+
+## v2.24 - belum di-build / dites HP
+- Semua layar offline ikut setting FPS (intro, menu, film, Master Mode, fight). Ultimate jutsu/pembuka/jeda fight = 30. Online tetap asli.
+- HL_FPS_ALL=0 = perilaku v2.23. Belum terbukti: film dan audio di 60 Hz (v2.15 pernah layar hitam), kecepatan menu.
+
+## v2.23 - belum di-build / dites HP
+- Master Mode jalan bebas: vblank 60 Hz + divider 2 = 30 (dulu PAL 25). Percakapan, film, menu tetap PAL.
+
+## v2.22 - belum di-build CI / dites HP
+- recomp/un5fps: 842 dari 1764 titik patch UN5-Recomp (GPL-3) + modul sendiri, faktor = gambar per detik / 25. Aktif hanya saat fight. HL_RAIDEN=0 = cara v2.21. Hapus folder itu = build tanpa patch.
+- Log CI `un5k ...: N applied, M skipped` menunjukkan berapa yang benar-benar menempel.
+- Belum: titik yang butuh modul asli (222), widescreen tidak diambil, mode di luar fight.
+
+## v2.21 - belum di-compile Android / dites HP
+- Menu FPS 120 (uji): fight di vblank 120 Hz, divider 1, dt 1/120, faktor 0x311680 x 50/120; turun ke 60 lalu 30.
+- patches/0116: HL_VBLANK_US juga mengubah periode siklus EE.
+- Kecepatan hanya dikoreksi di dua titik: timer/efek per frame bisa kecepetan. Di luar fight tetap PAL. Belum: konversi NTSC + patch per fungsi (cara Bit.Raiden).
+
+## v2.20 - belum di-compile Android / dites HP
+- Frame gen ikut vblank 60 Hz saat fight (dulu selalu dihitung 20000 us). 60 + 2x = 120 gambar/detik di layar 120 Hz; logika tetap 60.
+- 120 fps logika asli belum: butuh konversi PAL->NTSC + patch per fungsi (UN5-Recomp), dan HP masih 20-35 fps di fight.
+
+## v2.19 - cek compile + tes pacer di PC, belum di-build APK / dites HP
+- Fight offline selalu di vblank 60 Hz: menu 60 = divider 1 (turun ke 30 kalau HP tidak kuat), menu 30 = divider 2. Tidak ada 25/50 di fight.
+- Di luar fight tetap PAL. Koreksi kecepatan: dt 1/60 atau 1/30, faktor 0x311680 x 50/60. Belum terbukti lengkap.
+- HP di bawah 30 fps = slow motion (belum ada delta time penuh).
+
+## v2.18 - cek compile hl_game.cpp + tes pacer di PC, belum di-build APK / dites HP
+- 60 FPS saat fight (menu FPS 60): vblank 60 Hz + divider 1 hanya selagi fighter jalan; intro/film/loading/menu tetap 50 Hz.
+- Kecepatan: dt 0x22f1c0 = 1/60, faktor 0x311680 (yang disimpan ke +0x1AC) x 50/60. BELUM terbukti mencakup semua gerak.
+- HP tidak kuat: turun ke 50 (step 1), lalu ke 25 asli. Online selalu asli. Menu FPS 30 = mati.
+- Cek log: `[fps60] v2.18 ... speed terpasang`, `[gs-crt] video mode 2`, `[fps60] t=... hz60=1 step=1`.
+
+## v2.17 - tes layout/story di PC, belum di-build / dites HP
+- Layar 2D (loading, VS, transisi, menu) tidak lagi disempitkan ke 4:3 per draw: sekarang penuh (melebar). Adegan 3D non-wide ikut melebar. HL_2D_43=1 = perilaku lama.
+- Perekam PGO: profraw tidak lagi menumpuk (tulis ke .part lalu ganti).
+- Log `[story]` menambah headRefs/headRefAt (data untuk memindahkan blok dialog). Teks story BELUM bertambah.
+- Belum: Rasengan/objek hilang, bayangan hitam, teks tembus, story Indonesia penuh, 60 FPS.
+
 ## v2.16 - belum di-build / dites HP
 - Eksperimen 60 Hz (fps60.py + vblank 60) dicabut: log HP v2.15 layar hitam di intro, bacaan film kedua berhenti di lbn 0x8e5a9. Penyebab belum terbukti.
 - Build lama (log 11.09, vblank 50 Hz) sampai ke fight. Kalau v2.16 masih hitam, periksa perubahan v2.07-v2.14.

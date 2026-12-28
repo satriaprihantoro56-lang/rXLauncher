@@ -265,7 +265,7 @@ class GameMenuHost(
             SettingDefs.GRAPHICS.map { it.label to 1 } +
             listOf("VSync" to 1, "Bayangan" to 1, "Akurasi Grafis" to 1, "Driver GPU" to 2, "Tombol Sentuh" to 3,
                 "Edit Posisi HUD" to 3, "Gamepad" to 3, "Mode Online" to 4, "Texture Pack" to 5, "Mod ISO" to 5,
-                "Lewati Intro" to 5, "Pasang Save 100%" to 5, "Rekam Bug" to 5, "Export Log" to 5)
+                "Lewati Intro" to 5, "Pasang Save 100%" to 5, "Export Log" to 5)
         val results = vCol()
         fun fill(q: String) {
             results.removeAllViews()
@@ -853,14 +853,8 @@ class GameMenuHost(
     private fun buildAppSection() {
         sectionLabel("SISTEM")
         val sg = glassGroup()
-        val rec = java.io.File(context.getExternalFilesDir(null), "rekam.flag")
-        addRow(
-            sg, null, "Rekam Bug", null,
-            trailing = listOf(makeSwitch(rec.exists()) { on ->
-                runCatching { if (on) rec.createNewFile() else rec.delete() }
-                rerender()
-            }),
-        )
+        // the bug recorder is gone from the menu; a switch left on must not keep recording
+        java.io.File(context.getExternalFilesDir(null), "rekam.flag").delete()
         addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5.log (timpa yang lama)") { exportLog() }
         addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
         addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {

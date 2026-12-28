@@ -168,7 +168,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/PS2Recomp
-          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'recomp/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Generate C++ game code with PS2Recomp
         if: steps.gamecode.outputs.cache-hit != 'true'
@@ -182,7 +182,7 @@ jobs:
           for p in "$here"/recomp/patches/*.patch; do
             name=$(basename "$p")
             case "$name" in
-              0111-*.patch|0112-*.patch) continue ;;
+              0111-*.patch|0112-*.patch|0116-*.patch) continue ;;
             esac
             echo "patch: $name"
             git -C "$B/PS2Recomp" apply "$p"
@@ -194,6 +194,8 @@ jobs:
           git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
           echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
           git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0112-*.patch
+          echo "patch: 0116 (EeScheduler.cpp, after 0112)"
+          git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0116-*.patch
           cmake -S "$B/PS2Recomp" -B "$B/PS2Recomp/build-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
           cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
@@ -239,6 +241,7 @@ jobs:
               rm -rf output
               "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
             )
+            [ ! -f "$here/recomp/un5fps/apply.py" ] || python3 "$here/recomp/un5fps/apply.py" "$d/output" "$n"
             python3 "$here/recomp/overlays.py" "$n" "$bin" "$d/output" "$B_GEN/ovl/modules" >/dev/null
             names+=("$n")
           done
@@ -249,6 +252,11 @@ jobs:
           cp "$B_GEN"/output/*.h "$rt/include/"
           cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
           cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
+          if [ -f "$here/recomp/un5fps/apply.py" ]; then
+            python3 "$here/recomp/un5fps/apply.py" "$rt/src/runner" elf
+            cp "$here/recomp/un5fps/un5k.h" "$rt/include/"
+            cp "$here/recomp/un5fps/un5k.cpp" "$rt/src/runner/"
+          fi
 
       - name: Trim generator tools before caching
         run: rm -rf build/PS2Recomp/build-tools
@@ -258,7 +266,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/PS2Recomp
-          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'recomp/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Stub optional private Nominum-Render
         run: |

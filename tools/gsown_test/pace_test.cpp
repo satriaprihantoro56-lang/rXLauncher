@@ -17,6 +17,8 @@ struct FakeVk { int vkGetRefreshCycleDurationGOOGLE(int, int, VkRefreshCycleDura
 static int64_t g_fakeUs = 0;
 static std::chrono::steady_clock::time_point fakeNow() { return std::chrono::steady_clock::time_point(std::chrono::microseconds(g_fakeUs)); }
 
+namespace hlgs { std::atomic<int> g_liveVblankUs{0}; std::atomic<uint32_t> g_gamePictures{0}; }
+
 namespace hlgs
 {
     struct GpuVertex { float x; };
@@ -58,7 +60,7 @@ static int run(int limit, int multiplier, int gamePerSec, int64_t vsyncReal = 20
     hlgs::g_liveFrameGen = multiplier;
     im.targetFps = limit;
     g_fakeUs = 1000000;
-    const int every = 50 / gamePerSec, warm = 300, total = 1300;
+    const int every = 50 / gamePerSec, warm = 700, total = 1700;
     int before = 0;
     int64_t from = 0;
     for (int i = 0; i < total; ++i)

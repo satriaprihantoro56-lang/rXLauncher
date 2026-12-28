@@ -201,12 +201,17 @@ namespace
         mkdir(dir.c_str(), 0770);
         static std::string file;
         file = dir + "/nsun5_" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".profraw";
-        __llvm_profile_set_filename(file.c_str());
+        static const std::string part = file + ".part";
+        __llvm_profile_set_filename(part.c_str());
         std::thread([] {
             for (;;)
             {
                 std::this_thread::sleep_for(std::chrono::seconds(30));
+                // The runtime appends to an existing file, so write a fresh one and swap it in.
+                std::remove(part.c_str());
                 const int r = __llvm_profile_write_file();
+                if (r == 0)
+                    std::rename(part.c_str(), file.c_str());
                 std::fprintf(stderr, "[pgo] profile written: %d\n", r);
             }
         }).detach();
@@ -291,7 +296,7 @@ namespace
             else if (!std::strcmp(line, "fx_off"))
                 g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v) & 1u; // shadows only
             else if (!std::strcmp(line, "framegen"))
-                frameGen = (v >= 2 && v <= 4) ? v : 1;
+                frameGen = ((v >= 2 && v <= 4) || (v >= 12 && v <= 14)) ? v : 1;
             else if (!std::strcmp(line, "pin_render"))
                 pinRender = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
@@ -369,6 +374,8 @@ namespace
         const float game = 4.0f / 3.0f;
         const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
+        hl_game::g_want120.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 120, std::memory_order_relaxed);
+        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 60, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {
             const float outAspect = isFullStretch ? 0.0f : (x < 1.0f ? shape : game);

@@ -161,8 +161,21 @@ namespace hl_story
                 std::memcpy(&v, ram + o, 4);
                 refs += (v & 0x1FFFFFFu) == firstLine;
             }
-            std::fprintf(stderr, "[story] block=0x%x sep=%s replaced=%u long=%u refs=%u\n", at,
-                         sep ? "#" : "nul", done, tooLong, refs);
+            // Who points at the start of the block (its line count)? Needed to move a whole block elsewhere.
+            const uint32_t head = d + 1u;
+            uint32_t headRefs = 0u, headRefAt = 0u;
+            for (uint32_t o = 0x100000u; o + 4u <= kRam; o += 4u)
+            {
+                uint32_t v;
+                std::memcpy(&v, ram + o, 4);
+                if ((v & 0x1FFFFFFu) == head)
+                {
+                    ++headRefs;
+                    headRefAt = o;
+                }
+            }
+            std::fprintf(stderr, "[story] block=0x%x sep=%s replaced=%u long=%u refs=%u headRefs=%u headRefAt=0x%x\n", at,
+                         sep ? "#" : "nul", done, tooLong, refs, headRefs, headRefAt);
         }
     }
 

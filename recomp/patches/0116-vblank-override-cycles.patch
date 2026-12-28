@@ -1,0 +1,13 @@
+--- a/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
++++ b/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp
+@@ -1600,6 +1600,9 @@
+     m_vblankPeriod = pal ? std::chrono::microseconds(20000) : kVBlankPeriod;
+     if (const char *us = std::getenv("HL_VBLANK_US")) // (the vblank's period, to try the game at another rate)
+-        m_vblankPeriod = std::chrono::microseconds(std::atoi(us));
++    {
++        m_vblankPeriod = std::chrono::microseconds(std::atoi(us));
++        m_vblankPeriodCycles = microsecondsToEeCycles(std::atoi(us));
++    }
+     if (s_palVideo.exchange(pal) != pal)
+     {
+         std::cerr << "[gs-crt] video mode " << mode << ": vblank at " << (pal ? "50" : "60") << " Hz" << std::endl;

@@ -242,7 +242,10 @@
         if (gfx != 0u)
         {
             static const uint64_t s_divFrom = std::getenv("HL_GFX_DIV_FROM") ? std::strtoull(std::getenv("HL_GFX_DIV_FROM"), nullptr, 10) : 0u;
-            hl_fps60::onVsync(g_rdram, gfx, hl_game::overlay(), tick, s_divFrom, g_divider);
+            hl_fps60::onVsync(g_rdram, gfx, hl_game::overlay(), tick, s_divFrom, g_divider, runtime,
+                              hl_game::overlay() == 1 && g_fighterTick != 0u && tick - g_fighterTick <= 30u && !ougiOnScreen(),
+                               hl_game::overlay() == 2 && g_advFreeTick != 0u && tick - g_advFreeTick < 10u &&
+                                   (g_advTalkTick == 0u || tick - g_advTalkTick > 60u));
             static int s_lastOvl = -1;
             const int curOvl = hl_game::overlay();
             if (curOvl != s_lastOvl)
