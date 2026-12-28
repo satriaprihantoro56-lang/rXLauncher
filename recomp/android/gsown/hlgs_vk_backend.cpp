@@ -18,6 +18,7 @@
 #include "hlgs_regs.h"
 #include "hlgs_interp.h"
 #include "hlgs_layout.h"
+#include "hlgs_bugrec.h"
 #include <cstdlib>
 #if defined(HLGS_HAS_VULKAN) && __has_include("hlgs_shaders_spv.h")
 #include "hlgs_shaders_spv.h"
@@ -3986,6 +3987,12 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
+        hlgs::bugrec::record(m_verts, {m_impl->frameCounter, p.frame.fbp, d.tbp, p.key.tme ? 1 : 0,
+                                       p.key.tme && m_tex.isRenderTarget(d.tbp) ? 1 : 0, p.key.blendEnable ? 1 : 0,
+                                       static_cast<int>(p.key.blendSrc), static_cast<int>(p.key.blendDst),
+                                       p.key.depthWrite ? 1 : 0, m_impl->wideCam.load(std::memory_order_relaxed) ? 1 : 0,
+                                       m_impl->stretch.load(std::memory_order_relaxed) ? 1 : 0,
+                                       d.scissorX0, d.scissorY0, d.scissorX1, d.scissorY1});
         // The big white box in a fight is dropped, not widened (owner: it must not be there).
         if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && m_impl->wideCam.load(std::memory_order_relaxed) &&
             m_impl->pendingDraws.size() >= 8u)
@@ -4124,6 +4131,31 @@ namespace hlgs
             }
         }
 
+        // Full-height pictures narrower than the screen in a wide fight (the white box): textured or not.
+        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && d.key.blendEnable && !m_verts.empty())
+        {
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            for (const auto &vv : m_verts)
+            {
+                x0 = std::min<float>(x0, vv.x);
+                x1 = std::max<float>(x1, vv.x);
+                y0 = std::min<float>(y0, vv.y);
+                y1 = std::max<float>(y1, vv.y);
+            }
+            static uint32_t s_boxes = 0u;
+            static uint64_t s_boxNext = 0u;
+            if (x0 > 20.0f && x1 < 492.0f && x1 - x0 >= 250.0f && y1 - y0 >= 330.0f && m_verts[0].a > 0 &&
+                s_boxes < 120u && m_impl->frameCounter >= s_boxNext)
+            {
+                ++s_boxes;
+                s_boxNext = m_impl->frameCounter + 3u;
+                std::fprintf(stderr, "[box] f=%llu tme=%d zw=%d n=%zu rgba=%.0f,%.0f,%.0f,%.0f x=%.0f..%.0f y=%.0f..%.0f\n",
+                             static_cast<unsigned long long>(m_impl->frameCounter), p.key.tme ? 1 : 0, d.key.depthWrite ? 1 : 0,
+                             m_verts.size(), static_cast<double>(m_verts[0].r), static_cast<double>(m_verts[0].g),
+                             static_cast<double>(m_verts[0].b), static_cast<double>(m_verts[0].a), static_cast<double>(x0),
+                             static_cast<double>(x1), static_cast<double>(y0), static_cast<double>(y1));
+            }
+        }
         // Catat quad putih selayar (transisi mode, start battle, ultimate jutsu): maks 80, berjarak 5 gambar.
         if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u &&
             m_verts[0].r >= 240.0f && m_verts[0].g >= 200.0f) // putih dan kuning muda (loading)

@@ -63,13 +63,11 @@ class GameMenuHost(
     private val mods = Mods(context, paths, context.contentResolver)
     private var uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val blurLayer = View(context)
     private val dimLayer = View(context)
-    private val glassCard = LinearLayout(context)
-    private val subtitle = makeText("", 11f, COLOR_DIM, 400)
-    private val tabContainer = FrameLayout(context)
+    private val glassCard = FrameLayout(context)
+    private val stage = FrameLayout(context)
+    private val subtitle = makeText("", 17f, 0xFF8F8883.toInt(), 700)
     private val tabIndicator = View(context)
-    private val tabRow = LinearLayout(context)
     private val tabLabels = mutableListOf<TextView>()
     private val scroll = ScrollView(context)
     private val content = LinearLayout(context)
@@ -83,151 +81,230 @@ class GameMenuHost(
 
     private val tabs = listOf("TAMPILAN", "GRAFIS", "DRIVER", "KONTROL", "ONLINE", "MANAGER")
 
+    /** Stage width in design pixels. The height is always at least 756. */
+    private var stageW = 1344
+    private var stageH = 756
+    private val rows = mutableListOf<View>()
+    private var selectedRow = 0
+    private var searchOverlay: View? = null
+
     init {
         isClickable = true
         isFocusable = true
         visibility = GONE
-        clipChildren = false
-        clipToPadding = false
 
-        // Solid matte scrim (lobby-matched dark orange theme, no liquid-glass blur cost)
-        blurLayer.setBackgroundColor(Color.TRANSPARENT)
-        addView(blurLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-
-        dimLayer.setBackgroundColor(Color.argb(216, 10, 8, 10))
-        dimLayer.setOnClickListener { handleResumeTapped() }
+        dimLayer.setBackgroundColor(Color.BLACK)
         addView(dimLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // Floating Liquid Glass card
-        glassCard.orientation = LinearLayout.VERTICAL
-        glassCard.setBackgroundColor(0xF20A080A.toInt())
-        glassCard.elevation = dp(18).toFloat()
-        glassCard.setPadding(dp(22), dp(16), dp(22), dp(14))
         glassCard.isClickable = true
-        glassCard.clipToOutline = true
+        glassCard.addView(stage, LayoutParams(1344, 756))
+        addView(glassCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        // Header
-        val head = hLine()
-        val backBtn = makeGlassIconButton("back") { handleResumeTapped() }
-        head.addView(backBtn, LinearLayout.LayoutParams(dp(38), dp(38)))
-
-        val titleCol = vCol().apply { setPadding(dp(12), 0, dp(10), 0) }
-        val badgeText = if (state.online) "NSUN5  ·  ONLINE" else "NSUN5  ·  PENGATURAN"
-        titleCol.addView(
-            makeText(badgeText, 9.5f, COLOR_ORANGE, 700).apply { letterSpacing = 0.14f }
-        )
-        titleCol.addView(makeText("PENGATURAN", 26f, COLOR_TEXT, 700))
-        titleCol.addView(subtitle)
-        head.addView(titleCol, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-
-        val resumeBtn = makePill("Lanjutkan", primary = true) { handleResumeTapped() }
-        head.addView(resumeBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)))
-        glassCard.addView(head, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-
-        // Solid matte orange lobby-style tab bar
-        tabContainer.background = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(0xFF191316.toInt())
-            setStroke(maxOf(1, (0.8f * density()).roundToInt()), 0x38FF8A1E)
-        }
-        tabContainer.setPadding(dp(3), dp(3), dp(3), dp(3))
-
-        tabIndicator.background = GradientDrawable().apply {
-            cornerRadius = dp(9).toFloat()
-            colors = intArrayOf(0xFFFF9B3A.toInt(), COLOR_ORANGE)
-            orientation = GradientDrawable.Orientation.TOP_BOTTOM
-            setStroke(maxOf(1, (0.8f * density()).roundToInt()), 0x99FFB463.toInt())
-        }
-        tabContainer.addView(tabIndicator, LayoutParams(0, dp(32)))
-
-        tabRow.orientation = LinearLayout.HORIZONTAL
-        tabRow.gravity = Gravity.CENTER_VERTICAL
-        tabs.forEachIndexed { i, title ->
-            val tv = makeText(title, 12.5f, if (i == 0) COLOR_TEXT else COLOR_DIM, 600).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (activeTab != i) {
-                        Sfx.click()
-                        activeTab = i
-                        updateTabBar(animate = true)
-                        renderContent(animate = true)
-                        scroll.scrollTo(0, 0)
-                    }
-                }
-            }
-            applyPressScale(tv, 0.94f)
-            tabLabels.add(tv)
-            tabRow.addView(tv, LinearLayout.LayoutParams(0, dp(32), 1f))
-        }
-        tabContainer.addView(tabRow, LayoutParams(LayoutParams.MATCH_PARENT, dp(32)))
-
-        val tabLine = hLine()
-        tabLine.addView(arrow("‹") { stepTab(-1) })
-        tabLine.addView(tabContainer, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        tabLine.addView(arrow("›") { stepTab(1) })
-        glassCard.addView(
-            tabLine,
-            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(10)
-            },
-        )
-
-        // Scrollable content area
+        content.orientation = LinearLayout.VERTICAL
         scroll.isVerticalScrollBarEnabled = false
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
-        content.orientation = LinearLayout.VERTICAL
-        content.setPadding(0, 0, 0, dp(12))
         scroll.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        glassCard.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Floating Restart Notification Bar
         restartBar.orientation = LinearLayout.HORIZONTAL
         restartBar.gravity = Gravity.CENTER_VERTICAL
         restartBar.background = makeRestartBarDrawable(dp(16).toFloat())
-        restartBar.setPadding(dp(14), dp(9), dp(10), dp(9))
+        restartBar.setPadding(dp(14), dp(6), dp(10), dp(6))
         restartBar.visibility = GONE
-
         val rTextCol = vCol().apply { setPadding(0, 0, dp(10), 0) }
+        restartText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
+        restartSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f)
         rTextCol.addView(restartText)
         rTextCol.addView(restartSub)
-        restartBar.addView(rTextCol, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-
-        val laterBtn = makePill("Nanti", primary = false) {
+        restartBar.addView(rTextCol)
+        restartBar.addView(makePill("Nanti", primary = false) {
             state.restartBannerDismissed = true
             hideRestartBar(animate = true)
-        }
-        restartBar.addView(laterBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)).apply {
-            rightMargin = dp(6)
+        }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply { rightMargin = dp(6) })
+        restartBar.addView(makePill("Restart", primary = true) { actions.restart() },
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
+        addView(restartBar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(8)
         })
+    }
 
-        val restartNowBtn = makePill("Restart", primary = true) {
-            actions.restart()
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0 || h <= 0) return
+        val k = minOf(h / 756f, w / 1344f)
+        post {
+            stageW = (w / k).roundToInt()
+            stageH = (h / k).roundToInt()
+            stage.layoutParams = LayoutParams(stageW, stageH)
+            stage.pivotX = 0f
+            stage.pivotY = 0f
+            stage.scaleX = k
+            stage.scaleY = k
+            buildStage()
+            if (state.open) renderContent(animate = false)
         }
-        restartBar.addView(restartNowBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(32)))
+    }
 
-        glassCard.addView(
-            restartBar,
-            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
-            },
-        )
+    private fun place(v: View, x: Int, y: Int, w: Int, h: Int) {
+        (v.parent as? ViewGroup)?.removeView(v)
+        stage.addView(v, LayoutParams(w, h).apply {
+            leftMargin = x
+            topMargin = y
+        })
+    }
 
-        val foot = hLine().apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-        for ((icon, label, color) in listOf(
-            Triple("✥", "UBAH", COLOR_TEXT), Triple("○", "KEMBALI", 0xFFFF6961.toInt()), Triple("✕", "PILIH", 0xFF7CA8FF.toInt()),
-        )) {
-            foot.addView(makeText(icon, 14f, color, 700).apply {
+    private fun picture(path: String, type: android.widget.ImageView.ScaleType): View =
+        android.widget.ImageView(context).apply {
+            scaleType = type
+            runCatching { context.assets.open(path).use { setImageBitmap(android.graphics.BitmapFactory.decodeStream(it)) } }
+        }
+
+    private val background by lazy { picture("menu/bg.jpg", android.widget.ImageView.ScaleType.FIT_XY) }
+    private val logo by lazy { picture("menu/logo.png", android.widget.ImageView.ScaleType.FIT_CENTER) }
+
+    private fun iconButton(name: String, label: String, x: Int, onClick: () -> Unit) {
+        val v = MenuSkin.Icon(context, name).apply {
+            contentDescription = label
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { Sfx.click(); onClick() }
+            setOnFocusChangeListener { view, on -> view.setBackgroundColor(if (on) 0x66F25C05 else 0) }
+        }
+        place(v, x - 25, 74, 50, 50)
+    }
+
+    private fun tabArrow(name: String, x: Int, step: Int) {
+        val box = FrameLayout(context).apply {
+            background = GradientDrawable().apply { cornerRadius = 4f; setColor(0xFFFAFAFA.toInt()) }
+            addView(MenuSkin.Icon(context, name, Color.BLACK).apply { scaleX = 0.7f; scaleY = 0.7f },
+                LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            isClickable = true
+            setOnClickListener { Sfx.click(); stepTab(step) }
+        }
+        place(box, x, 178, 35, 35)
+    }
+
+    /** Everything that does not change with the tab. Left side stays left, right side stays right. */
+    private fun buildStage() {
+        stage.removeAllViews()
+        tabLabels.clear()
+        val extra = stageW - 1344
+        val mid = extra / 2
+
+        // artwork hugs the right edge; anything left of it is black
+        stage.setBackgroundColor(Color.BLACK)
+        place(background, extra, 0, 1344, stageH)
+        place(logo, 66, 43, 270, 119)
+
+        iconButton("music", "Musik", extra + 1079) { actions.openMusic() }
+        iconButton("reload", "Restart game", extra + 1136) { confirmRestart() }
+        iconButton("search", "Cari pengaturan", extra + 1194) { showSearch() }
+        iconButton("back", "Kembali ke game", extra + 1252) { handleResumeTapped() }
+
+        tabArrow("left", mid + 234, -1)
+        tabArrow("right", mid + 1074, 1)
+        val centers = intArrayOf(362, 490, 602, 726, 853, 983)
+        tabs.forEachIndexed { i, title ->
+            val tv = makeText(title, 24.5f, COLOR_DIM, 700).apply {
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setStroke(dp(1), color) }
-            }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(16) })
-            foot.addView(makeText(label, 11f, COLOR_TEXT, 700).apply { setPadding(dp(6), 0, 0, 0) })
+                maxLines = 1
+                isClickable = true
+                setOnClickListener {
+                    if (activeTab != i) {
+                        Sfx.click()
+                        selectTab(i)
+                    }
+                }
+            }
+            tabLabels.add(tv)
+            place(tv, mid + centers[i] - 62, 172, 124, 48)
         }
-        glassCard.addView(foot, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(glassCard, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        place(View(context).apply { setBackgroundColor(0x30FFFFFF) }, 67, 231, 1210 + extra, 1)
+        tabIndicator.setBackgroundColor(MenuSkin.ORANGE)
+        place(tabIndicator, mid + 307, 227, 110, 4)
+
+        place(scroll, 67, 247, 1210 + extra, 404 + (stageH - 756))
+
+        val down = stageH - 756
+        place(View(context).apply { setBackgroundColor(0x24FFFFFF) }, 67, 652 + down, 1210 + extra, 1)
+        subtitle.gravity = Gravity.CENTER_VERTICAL
+        subtitle.typeface = android.graphics.Typeface.createFromAsset(context.assets, "fonts/opensans_regular.ttf")
+        place(subtitle, 67, 685 + down, 600, 40)
+
+        fun hint(icon: String, text: String, iconX: Int, textX: Int) {
+            place(MenuSkin.Icon(context, icon), extra + iconX - 16, 690 + down, 32, 32)
+            place(makeText(text, 19f, Color.WHITE, 700).apply { gravity = Gravity.CENTER_VERTICAL },
+                extra + textX, 686 + down, 90, 40)
+        }
+        hint("pad", "UBAH", 980, 1003)
+        hint("circle", "KEMBALI", 1084, 1107)
+        hint("cross", "PILIH", 1213, 1236)
+        updateTabBar(animate = false)
+    }
+
+    private fun selectTab(i: Int) {
+        activeTab = i
+        selectedRow = 0
+        updateTabBar(animate = true)
+        renderContent(animate = true)
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun confirmRestart() {
+        val a = context as? Activity ?: return
+        Rxl.confirm(a, "Restart game?", "Progres yang belum disimpan akan hilang.", "Restart") { actions.restart() }
+    }
+
+    private fun dismissSearch() {
+        searchOverlay?.let { removeView(it) }
+        searchOverlay = null
+    }
+
+    private fun showSearch() {
+        dismissSearch()
+        val index = SettingDefs.DISPLAY.map { it.label to 0 } +
+            SettingDefs.GRAPHICS.map { it.label to 1 } +
+            listOf("VSync" to 1, "Bayangan" to 1, "Akurasi Grafis" to 1, "Driver GPU" to 2, "Tombol Sentuh" to 3,
+                "Edit Posisi HUD" to 3, "Gamepad" to 3, "Mode Online" to 4, "Texture Pack" to 5, "Mod ISO" to 5,
+                "Lewati Intro" to 5, "Pasang Save 100%" to 5, "Rekam Bug" to 5, "Export Log" to 5)
+        val results = vCol()
+        fun fill(q: String) {
+            results.removeAllViews()
+            index.filter { it.first.contains(q.trim(), ignoreCase = true) }.take(5).forEach { (name, tab) ->
+                results.addView(makeText("$name  ·  ${tabs[tab]}", 14f * density(), COLOR_TEXT, 700).apply {
+                    setPadding(dp(8), dp(9), dp(8), dp(9))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { Sfx.click(); dismissSearch(); selectTab(tab) }
+                })
+            }
+        }
+        val input = android.widget.EditText(context).apply {
+            hint = "Cari pengaturan"
+            setSingleLine()
+            setTextColor(COLOR_TEXT)
+            setHintTextColor(COLOR_DIM)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = fill(t?.toString().orEmpty())
+                override fun afterTextChanged(t: android.text.Editable?) {}
+            })
+        }
+        val box = vCol().apply {
+            background = makeGlassCardDrawable(dp(14).toFloat())
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            isClickable = true
+            addView(input)
+            addView(results)
+        }
+        val overlay = FrameLayout(context).apply {
+            setBackgroundColor(0xB0000000.toInt())
+            setOnClickListener { dismissSearch() }
+            addView(box, LayoutParams(dp(360), LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
+        }
+        addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        searchOverlay = overlay
+        fill("")
     }
 
     override fun onDetachedFromWindow() {
@@ -278,7 +355,6 @@ class GameMenuHost(
             .setInterpolator(Fx.IOS_SPRING)
             .start()
 
-        tabContainer.post { updateTabIndicator(animate = false) }
         requestFocus()
     }
 
@@ -288,6 +364,7 @@ class GameMenuHost(
         state.overlay = null
         state.confirmQuit = false
         dismissRestartPrompt()
+        dismissSearch()
 
         dimLayer.animate().alpha(0f).setDuration(150).start()
         glassCard.animate()
@@ -385,11 +462,11 @@ class GameMenuHost(
             isClickable = true
             elevation = dp(24).toFloat()
         }
-        box.addView(makeText("Restart Game?", 17f, COLOR_TEXT, 700))
+        box.addView(makeText("Restart Game?", 17f * density(), COLOR_TEXT, 700))
         box.addView(
             makeText(
                 "Perubahan berikut aktif setelah game dibuka ulang: ${state.pendingRestart.joinToString(", ")}.",
-                12.5f, COLOR_DIM, 400,
+                12.5f * density(), COLOR_DIM, 400,
             ).apply { setPadding(0, dp(6), 0, dp(16)) }
         )
         val btnRow = hLine().apply { gravity = Gravity.END }
@@ -428,32 +505,20 @@ class GameMenuHost(
 
     private fun updateTabBar(animate: Boolean) {
         tabLabels.forEachIndexed { i, tv ->
-            val selected = i == activeTab
-            tv.setTextColor(if (selected) COLOR_TEXT else COLOR_DIM)
-            tv.typeface = Rxl.font(context, if (selected) 700 else 500)
+            tv.setTextColor(if (i == activeTab) Color.WHITE else 0xFFC8C4C0.toInt())
         }
         updateTabIndicator(animate)
     }
 
     private fun updateTabIndicator(animate: Boolean) {
-        val totalW = tabRow.width
-        if (totalW <= 0 || tabs.isEmpty()) return
-        val itemW = totalW / tabs.size
-        val lp = tabIndicator.layoutParams as LayoutParams
-        if (lp.width != itemW) {
-            lp.width = itemW
-            tabIndicator.layoutParams = lp
-        }
-        val targetX = (activeTab * itemW).toFloat()
-        if (animate) {
-            tabIndicator.animate()
-                .translationX(targetX)
-                .setDuration(260)
-                .setInterpolator(Fx.IOS_SPRING)
-                .start()
-        } else {
-            tabIndicator.translationX = targetX
-        }
+        val tv = tabLabels.getOrNull(activeTab) ?: return
+        val lp = tv.layoutParams as LayoutParams
+        val w = (tv.paint.measureText(tabs[activeTab]) + 5f).roundToInt()
+        val x = lp.leftMargin + (lp.width - w) / 2
+        val bar = tabIndicator.layoutParams as LayoutParams
+        bar.width = w
+        bar.leftMargin = x
+        tabIndicator.layoutParams = bar
     }
 
     private fun setEng(key: String, value: Int, restartReason: String? = null) {
@@ -474,8 +539,11 @@ class GameMenuHost(
 
     private fun renderContent(animate: Boolean) {
         content.removeAllViews()
-        val drvName = drivers.selected()?.name ?: "Driver Sistem"
-        subtitle.text = "${state.rendererInUse} · $drvName · Engine ${BuildInfo.ENGINE_VERSION}"
+        rows.clear()
+        val aspect = SettingDefs.DISPLAY.first { it.key == EngineSettings.ASPECT }
+        val ratio = aspect.names.getOrElse(aspect.values.indexOf(state.get(aspect.key, aspect.default))) { "Penuh" }
+        val drv = drivers.selected()?.name ?: "Sistem"
+        subtitle.text = "$ratio  ·  ${state.get(EngineSettings.FPS_MODE, 60)} FPS  ·  ${state.rendererInUse}  ·  $drv".uppercase()
 
         when (activeTab) {
             0 -> buildDisplayTab()
@@ -484,11 +552,12 @@ class GameMenuHost(
             3 -> buildControlsTab()
             4 -> buildOnlineTab()
             else -> {
-                MusicTab.build(context, content, { actions.openMusic() }, ::rerender)
                 buildModsTab()
                 buildSystemTab()
             }
         }
+        selectRow(selectedRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0)))
+        if (state.padNav) rows.getOrNull(selectedRow)?.let { row -> row.post { row.requestFocus() } }
 
         if (animate) {
             content.alpha = 0f
@@ -502,63 +571,32 @@ class GameMenuHost(
         }
     }
 
-    // Same names and choices as the launcher (launcher/EngineRows.kt).
+    private fun choices(g: LinearLayout, list: List<SettingDefs.Choice>) {
+        list.forEach { d ->
+            val at = d.values.indexOf(state.get(d.key, d.default))
+            addRow(g, null, d.label, null, trailing = listOf(makeSegments(d.names, at) { setEng(d.key, d.values[it]) }))
+        }
+    }
+
     private fun buildDisplayTab() {
-        fun segments(g: LinearLayout, title: String, key: String, default: Int, values: List<Int>, names: List<String>, restart: Boolean = false) {
-            addRow(
-                g, null, title, null,
-                trailing = listOf(
-                    makeSegments(names, values.indexOf(state.get(key, default))) {
-                        setEng(key, values[it], if (restart) title else null)
-                    }
-                ),
-            )
-        }
-
-        sectionLabel("TAMPILAN")
-        val g = glassGroup()
-        SettingDefs.DISPLAY.forEach { d ->
-            segments(g, d.label, d.key, d.default, d.values, d.names)
-        }
-
+        choices(glassGroup(), SettingDefs.DISPLAY)
     }
 
     private fun buildGraphicsTab() {
-        fun segments(g: LinearLayout, title: String, key: String, default: Int, values: List<Int>, names: List<String>, restart: Boolean = false) {
-            addRow(
-                g, null, title, null,
-                trailing = listOf(
-                    makeSegments(names, values.indexOf(state.get(key, default))) {
-                        setEng(key, values[it], if (restart) title else null)
-                    }
-                ),
-            )
-        }
-
-        sectionLabel("GRAFIS")
         val q = glassGroup()
-        SettingDefs.GRAPHICS.forEach { d ->
-            segments(q, d.label, d.key, d.default, d.values, d.names)
-        }
-        addRow(
-            q, null, "VSync", null,
-            trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->
-                setEng(EngineSettings.VSYNC, if (on) 1 else 0)
-            }),
-        )
-        addRow(
-            q, null, "Bayangan", null,
-            trailing = listOf(makeSwitch(state.get(EngineSettings.FX_OFF, 0) and 1 == 0) { on ->
-                setEng(EngineSettings.FX_OFF, if (on) 0 else 1)
-            }),
-        )
-        addRow(
-            q, null, "Akurasi Grafis", "Untuk gambar yang hilang. Sebagian berlaku saat game dibuka lagi",
-            trailing = listOf(makeSegments(listOf("Cepat", "Akurat"), state.get(EngineSettings.ACCURATE, 0).coerceIn(0, 1)) {
+        choices(q, SettingDefs.GRAPHICS)
+        addRow(q, null, "VSync", null, trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->
+            setEng(EngineSettings.VSYNC, if (on) 1 else 0)
+        }))
+        addRow(q, null, "Bayangan", null, trailing = listOf(makeSwitch(state.get(EngineSettings.FX_OFF, 0) and 1 == 0) { on ->
+            setEng(EngineSettings.FX_OFF, if (on) 0 else 1)
+        }))
+        addRow(q, null, "Akurasi Grafis", null, trailing = listOf(
+            makeSegments(listOf("Cepat", "Akurat"), state.get(EngineSettings.ACCURATE, 0).coerceIn(0, 1)) {
                 setEng(EngineSettings.ACCURATE, it)
                 setEng(EngineSettings.VU_NATIVE, 1 - it)
-            }),
-        )
+            },
+        ))
     }
 
     private fun buildControlsTab() {
@@ -617,8 +655,8 @@ class GameMenuHost(
         val g = glassGroup()
         addRow(
             g, "globe", "Mode Online NSUN5",
-            blocked ?: "Bertarung melawan pemain lain lewat internet atau Wi-Fi",
-            trailing = if (blocked == null) listOf(makePill("Buka", primary = true) { actions.openOnline() }) else emptyList(),
+            blocked,
+            onClick = if (blocked == null) ({ actions.openOnline() }) else null,
         )
     }
 
@@ -637,7 +675,7 @@ class GameMenuHost(
                         rerender()
                     }
                 }
-                delBtn.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                delBtn.layoutParams = LinearLayout.LayoutParams(56, 56)
                 val sw = makeSwitch(pack.enabled) { on ->
                     uiScope.launch {
                         runCatching { texPacks.setEnabled(pack, on) }
@@ -677,7 +715,7 @@ class GameMenuHost(
                         rerender()
                     }
                 }
-                delBtn.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                delBtn.layoutParams = LinearLayout.LayoutParams(56, 56)
                 val sw = makeSwitch(m.enabled) { on ->
                     uiScope.launch {
                         runCatching { mods.setEnabled(m, on) }
@@ -779,7 +817,7 @@ class GameMenuHost(
                     }
                 }
             }
-            remove.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+            remove.layoutParams = LinearLayout.LayoutParams(56, 56)
             val isSel = selected?.id == d.id
             addRow(
                 dg, "bolt", d.name, "${d.version} ${d.library}".trim(),
@@ -815,6 +853,14 @@ class GameMenuHost(
     private fun buildAppSection() {
         sectionLabel("SISTEM")
         val sg = glassGroup()
+        val rec = java.io.File(context.getExternalFilesDir(null), "rekam.flag")
+        addRow(
+            sg, null, "Rekam Bug", null,
+            trailing = listOf(makeSwitch(rec.exists()) { on ->
+                runCatching { if (on) rec.createNewFile() else rec.delete() }
+                rerender()
+            }),
+        )
         addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5.log (timpa yang lama)") { exportLog() }
         addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
         addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {
@@ -828,32 +874,27 @@ class GameMenuHost(
     // ---- Liquid Glass UI Builders ----
 
     private fun sectionLabel(title: String) {
-        content.addView(
-            makeText(title, 10.5f, COLOR_DIM, 600).apply {
-                letterSpacing = 0.08f
-                setPadding(dp(8), dp(10), 0, dp(5))
-            }
-        )
+        content.addView(makeText(title, 17f, 0xFFC8C4C0.toInt(), 700).apply { setPadding(36, 14, 0, 8) })
     }
 
     private fun glassGroup(): LinearLayout {
         val g = vCol()
-        g.background = makeGlassSurfaceDrawable(dp(16).toFloat(), alphaFill = 0x16, alphaStroke = 0x24)
-        g.clipToOutline = true
+        g.background = MenuSkin.panel()
         content.addView(g, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         return g
     }
 
     private fun addDivider(g: LinearLayout) {
         if (g.childCount == 0) return
-        g.addView(
-            View(context).apply { setBackgroundColor(0x18FFFFFF) },
-            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 1).apply {
-                leftMargin = dp(14)
-                rightMargin = dp(14)
-            },
-        )
+        g.addView(View(context).apply { setBackgroundColor(0x20FFFFFF) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 1))
     }
+
+    private fun selectRow(i: Int) {
+        selectedRow = i
+        rows.forEachIndexed { n, r -> r.background = if (n == i) MenuSkin.selection() else null }
+    }
+
+    private class Stepper(val step: (Int) -> Unit)
 
     private fun addRow(
         g: LinearLayout,
@@ -865,34 +906,42 @@ class GameMenuHost(
     ) {
         addDivider(g)
         val r = hLine()
-        r.setPadding(dp(14), dp(7), dp(14), dp(7))
-        r.setPadding(dp(16), dp(13), dp(10), dp(13))
-        r.addView(makeText(title.uppercase(), 13.5f, COLOR_TEXT, 700).apply {
+        r.setPadding(36, 0, 17, 0)
+        r.addView(makeText(title.uppercase(), 25.8f, Color.WHITE, 700).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         for (t in trailing) {
-            val lp = (t.layoutParams as? LinearLayout.LayoutParams)
-                ?: LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-            lp.leftMargin = dp(8)
-            r.addView(t, lp)
+            r.addView(t, (t.layoutParams as? LinearLayout.LayoutParams)
+                ?: LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }
-        if (onClick != null) {
-            if (trailing.isEmpty()) r.addView(makeText("›", 20f, COLOR_ORANGE, 700))
-            r.background = android.graphics.drawable.StateListDrawable().apply {
-                val hi = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xCCFF8A1E.toInt(), 0x00FF8A1E))
-                addState(intArrayOf(android.R.attr.state_pressed), hi)
-                addState(intArrayOf(android.R.attr.state_focused), hi)
+        val stepper = trailing.firstNotNullOfOrNull { it.tag as? Stepper }
+        if (onClick != null && trailing.isEmpty()) r.addView(MenuSkin.Icon(context, "right"), LinearLayout.LayoutParams(50, 50))
+        val index = rows.size
+        rows.add(r)
+        r.isFocusable = true
+        r.isClickable = true
+        r.setOnFocusChangeListener { _, on -> if (on) selectRow(index) }
+        r.setOnClickListener {
+            Sfx.click()
+            selectRow(index)
+            onClick?.invoke() ?: run { if (state.padNav) stepper?.step?.invoke(1) }
+        }
+        r.setOnKeyListener { _, code, ev ->
+            val dir = when (code) {
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                else -> 0
             }
-            r.isFocusable = true
-            r.isClickable = true
-            r.setOnClickListener {
+            if (dir == 0 || stepper == null) return@setOnKeyListener false
+            if (ev.action == android.view.KeyEvent.ACTION_DOWN) {
                 Sfx.click()
-                onClick()
+                selectRow(index)
+                stepper.step(dir)
             }
-            applyPressScale(r, 0.985f)
+            true
         }
-        g.addView(r, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        g.addView(r, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, if (g.childCount == 0) 94 else 92))
     }
 
     private fun addSlider(
@@ -907,10 +956,10 @@ class GameMenuHost(
     ) {
         addDivider(group)
         val box = vCol()
-        box.setPadding(dp(14), dp(10), dp(14), dp(8))
+        box.setPadding(36, 16, 36, 14)
         val top = hLine()
-        top.addView(makeText(title, 13.5f, COLOR_TEXT, 600), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        val valueTv = makeText(label(current), 11.5f, COLOR_ORANGE, 700)
+        top.addView(makeText(title.uppercase(), 25.8f, COLOR_TEXT, 700), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val valueTv = makeText(label(current), 25.8f, COLOR_ORANGE, 700)
         top.addView(valueTv)
         box.addView(top)
 
@@ -921,12 +970,12 @@ class GameMenuHost(
             progressBackgroundTintList = ColorStateList.valueOf(0x33FFFFFF)
             thumb = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setSize(dp(18), dp(18))
+                setSize(28, 28)
                 setColor(Color.WHITE)
                 setStroke(maxOf(1, (0.5f * density()).roundToInt()), 0x40000000)
             }
             splitTrack = false
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(14, 10, 14, 10)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     valueTv.text = label(min + p * step)
@@ -941,40 +990,35 @@ class GameMenuHost(
         group.addView(box, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-    private fun arrow(glyph: String, onClick: () -> Unit): TextView =
-        makeText(glyph, 20f, COLOR_ORANGE, 700).apply {
-            gravity = Gravity.CENTER
-            minWidth = dp(32)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { Sfx.click(); onClick() }
-        }
-
-    private fun stepTab(step: Int) {
-        activeTab = (activeTab + step + tabs.size) % tabs.size
-        updateTabBar(animate = true)
-        renderContent(animate = true)
-        scroll.scrollTo(0, 0)
+    fun stepTab(step: Int) {
+        selectTab((activeTab + step + tabs.size) % tabs.size)
     }
 
     private fun makeSwitch(checked: Boolean, onChange: (Boolean) -> Unit): View =
         makeSegments(listOf("Mati", "Nyala"), if (checked) 1 else 0) { onChange(it == 1) }
 
+    /** "< value >": only the arrows and the value, as in the design. */
     private fun makeSegments(labels: List<String>, selected: Int, onPick: (Int) -> Unit): View {
         val n = labels.size
         val at = selected.coerceIn(0, (n - 1).coerceAtLeast(0))
+        val step = { d: Int -> onPick((at + d + n) % n) }
+        fun arrow(name: String, d: Int) = MenuSkin.Icon(context, name, Color.WHITE).apply {
+            isClickable = true
+            setOnClickListener { Sfx.click(); step(d) }
+        }
         return hLine().apply {
-            addView(arrow("‹") { onPick((at - 1 + n) % n) })
-            addView(makeText(labels.getOrElse(at) { "" }, 13f, COLOR_TEXT, 600).apply {
+            tag = Stepper(step)
+            addView(arrow("left", -1), LinearLayout.LayoutParams(50, 70))
+            addView(makeText(labels.getOrElse(at) { "" }, 25.8f, Color.WHITE, 700).apply {
                 gravity = Gravity.CENTER
-                minWidth = dp(96)
-            })
-            addView(arrow("›") { onPick((at + 1) % n) })
+                maxLines = 1
+            }, LinearLayout.LayoutParams(130, LayoutParams.WRAP_CONTENT).apply { leftMargin = 2; rightMargin = -2 })
+            addView(arrow("right", 1), LinearLayout.LayoutParams(50, 70))
         }
     }
 
     private fun makePill(label: String, primary: Boolean, onClick: () -> Unit): TextView =
-        makeText(label, 12f, if (primary) Color.WHITE else COLOR_TEXT, 700).apply {
+        makeText(label, 12f * density(), if (primary) Color.WHITE else COLOR_TEXT, 700).apply {
             gravity = Gravity.CENTER
             setPadding(dp(16), 0, dp(16), 0)
             background = if (primary) {
@@ -996,13 +1040,13 @@ class GameMenuHost(
 
     private fun makeGlassIconButton(iconName: String, tint: Int = COLOR_TEXT, onClick: () -> Unit): View =
         FrameLayout(context).apply {
-            background = makeGlassSurfaceDrawable(dp(19).toFloat(), alphaFill = 0x22, alphaStroke = 0x34)
+            background = makeGlassSurfaceDrawable(28f, alphaFill = 0x22, alphaStroke = 0x34)
             addView(
                 android.widget.ImageView(context).apply {
                     setImageDrawable(Ic(iconName))
                     setColorFilter(tint)
                 },
-                LayoutParams(dp(16), dp(16), Gravity.CENTER),
+                LayoutParams(28, 28, Gravity.CENTER),
             )
             isClickable = true
             setOnClickListener {
@@ -1055,11 +1099,12 @@ class GameMenuHost(
         gravity = Gravity.CENTER_VERTICAL
     }
 
-    private fun makeText(s: String, sizeSp: Float, color: Int, weight: Int) = TextView(context).apply {
+    private fun makeText(s: String, size: Float, color: Int, weight: Int) = TextView(context).apply {
         text = s
-        textSize = sizeSp
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
         setTextColor(color)
-        typeface = Rxl.font(context, weight)
+        typeface = MenuSkin.font(context)
+        includeFontPadding = false
     }
 
     private fun toast(msg: String) {

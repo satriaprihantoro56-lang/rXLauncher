@@ -1,3 +1,16 @@
+## v2.08 - cek tipe Kotlin (stub) lulus, belum di-build APK / dites HP
+- Menu pengaturan dibuat ulang mengikuti mockup 1344x756 (`MenuSkin.kt`, `assets/menu/`). Layar lebih lebar: kiri rata kiri, kanan rata kanan.
+- Musik jadi ikon sendiri di kanan atas, tidak ada lagi di MANAGER. TAMPILAN: rasio, FPS, bahasa; opsi grafis pindah ke GRAFIS. L1/R1 kini ganti tab.
+
+## v2.07 - belum di-compile Android / dites HP
+- MANAGER > Rekam Bug: log `[rekam]` tiap draw besar yang berbeda (dipakai untuk memperbaiki kotak putih, Winner, Start Battle, loading).
+- Musik: satu baris di MANAGER, langsung buka pemutar. `MusicTab.kt` dihapus.
+- Belum: perbaikan gambar rusak, stuck NPC, FPS, story penuh.
+
+## v2.06 - belum di-compile
+- TAMPILAN memuat resolusi, batas FPS, unlock 60, frame generation. Label ganda dibuang.
+- Log `[box]` untuk kotak putih (kuota sendiri, termasuk bertekstur). Tag pacer kini v2.06.
+
 ## v2.05 - belum di-compile
 - Quad putih polos setinggi layar saat fight dibuang (bukan dilebarkan). Kalau kotak putih masih ada, sumbernya draw bertekstur.
 

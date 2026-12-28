@@ -66,7 +66,7 @@ namespace hl_fps60
         g_dtUserOrig = runtime->lookupFunction(0x22F1C0u);
         if (g_dtUserOrig != nullptr)
             runtime->registerFunction(0x22F1C0u, dtUserHook);
-        std::fprintf(stderr, "[fps60] pacer v2.00 (unlock=%d), hook 0x105EE0 %s\n",
+        std::fprintf(stderr, "[fps60] pacer v2.06 (unlock=%d), hook 0x105EE0 %s\n",
                      enabled() ? 1 : 0, g_divGetterOrig ? "terpasang" : "GAGAL");
     }
 

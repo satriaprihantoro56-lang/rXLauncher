@@ -959,11 +959,11 @@ class GameActivity : Activity() {
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_L1 -> {
-                if (down && ev.repeatCount == 0) st.nextTab(-1)
+                if (down && ev.repeatCount == 0) m.stepTab(-1)
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_R1 -> {
-                if (down && ev.repeatCount == 0) st.nextTab(1)
+                if (down && ev.repeatCount == 0) m.stepTab(1)
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_A -> {
