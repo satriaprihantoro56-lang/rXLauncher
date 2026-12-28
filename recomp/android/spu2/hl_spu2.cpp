@@ -65,8 +65,8 @@ namespace
     std::atomic<bool> s_muted{false};
     constexpr uint32_t kChunkFrames = 256u;
     constexpr int kBytesPerFrame = 2 * static_cast<int>(sizeof(float));
-    constexpr int kStartBytes = 48000 * kBytesPerFrame * 140 / 1000;
-    constexpr int kMaxBytes = 48000 * kBytesPerFrame * 300 / 1000;
+    constexpr int kStartBytes = 48000 * kBytesPerFrame * 70 / 1000;
+    constexpr int kMaxBytes = 48000 * kBytesPerFrame * 200 / 1000;
     std::array<float, kChunkFrames * 2u> s_chunk;
     uint32_t s_chunkPos = 0;
     bool s_playing = false;
@@ -147,7 +147,7 @@ namespace
             }();
             if (s_driftAa && s_playing)
             {
-                constexpr float kTarget = 48000.0f * kBytesPerFrame * 160.0f / 1000.0f;
+                constexpr float kTarget = 48000.0f * kBytesPerFrame * 90.0f / 1000.0f;
                 static float s_avgAa = kTarget, s_ratioAa = 1.0f;
                 s_avgAa += (static_cast<float>(s_aaudio->queuedFrames()) * kBytesPerFrame - s_avgAa) * (1.0f / 190.0f);
                 const float ratio = 1.0f + std::clamp((s_avgAa - kTarget) / kTarget * 0.01f, -0.01f, 0.01f);

@@ -1,0 +1,1004 @@
+708	Lawan Bebas
+718	Latihan
+728	Koleksi
+738	Mini Game
+750	<BLACK>Keluar <color080860>%1<BLACK>?
+778	Lawan
+7d0	Hadiah untuk fans setia!
+7f0	<BLACK>Semua karakter <color0808C0>Classic<BLACK> terbuka!
+830	<BLACK>Dapat <color0808C0>100.000 ryo<BLACK>!
+870	Kontrol
+880	Daftar Tombol
+890	Tombol 1P
+8a0	Tombol 2P
+8b0	Tampilan Mini
+8c0	Stok Item
+8d0	Aturan Misi
+8e0	Syarat Selesai
+900	Kembali ke Menu Mode
+920	Kembali ke Pilih Karakter
+940	Kembali ke Hero Mode
+958	Keluar laga
+a00	Yakin ingin keluar dari %1?
+a20	Yakin keluar dari %1 dan kembali ke %2?
+a60	Pilih Karakter
+a80	Pilih Mode Game
+ac0	Fitur menampilkan kontrol khusus dalam game.
+af8	Buka Stok
+b20	Chakra Lv 1+
+b30	Chakra Lv 2+
+b40	Chakra Lv 3
+b50	Banting Darat
+b60	Banting Udara
+b70	Saat melompat
+b80	Pakai Chakra
+b90	Jatuhkan
+ba0	Kombo Udara
+bb0	Charge Udara
+bc0	Pakai Chakra/Jatuhkan
+be0	Pakai Chakra/Charge
+c00	Pakai Chakra/Kombo
+c18	Charge-lemah
+c28	Charge-kuat
+c38	/Lompat OK
+d30	(saat melompat)
+d40	(di depan lawan)
+d60	tombol arah berlawanan dari arah menghadapmu
+db0	(tepat saat kena hit)
+dd0	(saat dilempar/terkena)
+df0	(tombol arah sesuai pilihanmu)
+e30	(tepat saat kena Extra Hit)
+e58	(di tanah)
+e70	(Gerak Cepat & serangan saling batal)
+ea0	(Manual: Tekan lagi untuk menyerang)
+f08	Serangan Duet
+f18	Pilih Item
+f28	Pakai Item
+f38	Lompat 2x
+f50	Gerak Cepat
+f60	Substitution Jutsu (Pakai Chakra)
+fa0	Balas Extra Hit
+fb8	Isi Chakra
+fc8	Hindar Mundur
+fe0	Hindar Maju
+ff8	Pecah Guard
+1030	Atur volume musik, SFX, dan suara.
+1060	Tekan tombol arah kiri atau kanan untuk mengatur ke stereo atau mono.
+1100	<WHITE>Atur kekuatan COM saat di <color00FFFF>Lawan Bebas <WHITE>dan <color00FFFF>Latihan.
+1170	Atur kontrol tombol.
+1190	Ubah volume dan pengaturan suara.
+11c0	Sesuaikan posisi layar.
+11e0	Reset tingkat kesulitan.
+1200	Kesulitan kembali ke awal.
+1240	Tekan <iconOK> untuk pilih tombol/item yang diubah. Tekan tombol arah kiri atau kanan untuk ubah kontrol.
+1330	<iconL1><iconR1> hanya bisa Guard, Pakai Item, Pilih Item.
+1380	Pilih Item hanya bisa diatur ke <iconL1><iconR1> atau <iconL2><iconR2>.
+1490	Tekan <iconCIRCLE> tuk pilih item.
+14b8	Beli Figure.
+14d0	Beli Jutsu Utama.
+14e8	Beli Lagu.
+14f8	Beli Suara
+1510	Beli Panduan.
+1530	Pilih karakter dibeli.
+1550	Pilih item, tekan <iconCIRCLE> tuk beli.
+1580	Tekan <iconSQUARE> untuk pakai poin di game bonus.
+15f0	<BLACK>Dapat <color080860>item figur<BLACK> @<color080860>%1<BLACK>.@
+1640	<BLACK>Dapat <color080860>item suara<BLACK> @<color080860>%1<BLACK>.@
+1690	<BLACK>Dapat <color080860>item musik<BLACK> @<color080860>%1<BLACK>.@
+16e0	<BLACK>Dapat <color080860>item Guide Ninja<BLACK> @<color080860>%1<BLACK>.@
+1730	<BLACK>Dapat <color080860>item Ultimate Jutsu<BLACK> @<color080860>%1<BLACK>.@
+1790	Belum beruntung...
+1800	Tekan <iconSQUARE> untuk lempar shuriken. Kenai tengah target tuk hadiah.
+1850	Tekan <iconSQUARE> lempar shuriken. Tepat sasaran beri hadiah!
+18a0	Yah, kamu meleset.
+18c0	<color080860>Hadiah<BLACK><br>Dapat <color080860>%1 ryo<BLACK>.
+1930	<Figure Items / Dioramas><br><br>Beli Figure Items di sini untuk dilihat di Collection Mode. Membeli figur karakter akan menambahkannya ke diorama hingga lengkap.
+1a20	<color00FFFF>Master Mode<WHITE> berlatar dunia luas. Ikuti kisah baru Naruto Uzumaki yang lebih kuat.
+1a90	<color00FFFF>Lawan Bebas<WHITE> membolehkanmu memakai karakter mana saja sesuka hati.
+1af0	<color00FFFF>Latihan<WHITE> untuk melatih kontrol dasar dan teknik pertarungan lainnya.
+1b60	<WHITE>Mainkan berbagai <color00FFFF>Mini Game<WHITE>.
+1ba0	<WHITE>Belanja di <color00FFFF>Toko<WHITE> untuk membeli item koleksi.
+1bf0	<WHITE>Lihat item <color00FFFF>Koleksi<WHITE> yang sudah kamu beli di Toko.
+1c50	Ubah berbagai pengaturan game.
+1c90	Kembali ke Layar Judul?
+1df0	Kembali ke Pilih Mode?
+2108	Menang!
+3dc0	Naruto Kembali
+f400	Timing: Tekan tombol pada saat yang tepat.
+f430	Putar: Lomba memutar analog kiri dan analog kanan.
+f480	Kombo: Lomba menekan tombol secepat mungkin.
+f4b0	Normal: Darah pulih setelah waktu tertentu.
+f4e0	Setengah: Darah pulih separuh setelah jeda.
+f510	Hampir: Darah selalu berada di dekat 0.
+f540	Tekan arah kiri atau kanan untuk mengatur durasi waktu pertarungan.
+f5a0	Tekan arah kiri atau kanan untuk mengatur kekuatan COM.
+f600	Tekan arah kiri atau kanan untuk mengatur frekuensi munculnya item. Pilih Maks untuk paling sering.
+f6b0	Tekan arah kiri atau kanan untuk mengatur apakah Chakra berkurang saat memakai jutsu.
+f730	Tekan arah kiri atau kanan untuk mengubah tombol kontrol Ultimate Jutsu.
+f7a0	Tekan arah kiri atau kanan untuk atur handicap. Makin banyak tanda merah berarti makin unggul.
+f880	Kesulitan
+f8b8	Daftar Tombol
+f8d0	Suara Panduan
+f8e8	Kekuatan
+f920	Pengaturan Lawan
+f940	Pengaturan latihan kembali ke awal.
+f9c0	Tekan arah kiri atau kanan untuk mengatur darah pemain.
+fa20	Tekan arah kiri atau kanan untuk mengatur apakah Chakra berkurang saat memakai jutsu.
+faa0	Tekan arah kiri atau kanan untuk mengatur cara pengisian Link Gauge.
+fb10	Tekan arah kiri atau kanan untuk mengatur cara aktivasi serangan Link.
+fb80	Tekan arah kiri atau kanan untuk mengatur seberapa sering item muncul.
+fbf0	Tekan arah kiri atau kanan untuk menampilkan atau menyembunyikan perintah.
+fc60	Tekan arah kiri atau kanan untuk mengatur tampilan angka damage yang dihasilkan.
+fcf0	Tekan arah kiri atau kanan untuk mengatur suara panduan ninja saat latihan.
+fd60	Atur kekuatan lawan saat mode COM.
+fd90	Atur pola serangan saat status: Berdiri, Lompat, atau Lompat ganda.
+fde0	Atur pola bertahan saat status: Berdiri, Lompat, atau Lompat ganda.
+fe30	Atur pola gerak saat status: Berdiri, Lompat, atau Lompat ganda.
+fe80	Atur frekuensi Substitution Jutsu saat mode COM.
+fec0	Atur frekuensi serangan Link saat bukan mode Manual.
+ff00	Atur frekuensi Extra Hit Counter saat mode COM.
+ff50	Atur kondisi untuk lawanmu.
+ffe0	Kamu bisa bertarung melawan komputer saat mode COM.
+10020	COM akan melakukan gerakan berdiri berikut saat mode Stand.
+10070	COM akan melakukan gerakan berikut saat mode Jump.
+10120	Serang musuh dgn Ninjutsu
+10140	Serang musuh dgn Ultimate Jutsu
+10170	Serang musuh dgn serangan Link
+101a0	Kelabui musuh dgn Substitution Jutsu
+101d0	Kejar musuh dengan serangan Extra Hit
+10200	Desak musuh dgn serangan beruntun
+10230	Serang dgn Alat Ninja Khusus
+10250	Kalahkan musuh dgn cepat
+10270	Hemat darahmu
+10290	Kalahkan musuh yang kuat
+102b0	Keluarkan kekuatan aslimu
+102d0	Pancing emosi musuh
+102f0	Hancurkan objek yg ada
+10310	Selesaikan misi khusus
+10330	Tumbangkan Ultimate Jutsu musuh
+10360	Menang adu Ninjutsu
+10380	Pakai Shadowblur ke arah musuh
+103b0	Bonus kombo %1 hit
+103d0	Bonus bawa %1 item
+103f0	Bonus hancurkan area
+10410	Bonus menang Shadowblur
+10430	Bonus Ultimate Jutsu
+10450	Bonus kalahkan dlm %1 hitungan waktu
+10480	Bonus Darah 100%
+104a0	Bonus kombinasi karakter
+104c0	Bonus serangan Link khusus %1 hit
+104f0	Bonus Jutsu Link %1 hit
+10510	Bonus Ultimate Jutsu Link %1 hit
+10538	detik waktu
+10580	Ganti Karakter
+105a0	Kembali ke Menu Mode untuk coba lagi.
+105f8	Menangkan laga.
+10610	Bertahan hingga waktu habis.
+10630	Habisi dlm 30 hitungan.
+10650	Habisi dlm 60 hitungan.
+10670	Habisi dgn bantingan.
+10690	Habisi saat lawan berada di udara.
+106c0	Habisi dgn Ultimate Jutsu.
+106e0	Habisi saat mode Awakened.
+10700	Habisi dgn Jutsu.
+10720	Habisi saat Chakra lawan habis (0).
+10750	Habisi dgn serangan Karakter Link.
+10780	Habisi dgn Chakra min. level 1.
+107b0	Habisi dgn Chakra min. level 2.
+107e0	Habisi dgn Chakra min. level 3.
+10810	Darah 10% atau kurang.
+10830	Habisi dgn sisa darah min. 30%.
+10860	Habisi dgn sisa darah min. 50%.
+10890	Habisi dgn sisa darah min. 80%.
+108c0	Mulai dgn darah lawan 30%.
+108f0	Mulai dgn darah lawan 50%.
+10920	Semua serangan kena.
+10938	Tanpa melompat.
+10948	Tanpa Jutsu.
+10960	Tanpa Ultimate Jutsu.
+10980	Jangan menangkis serangan.
+109a0	Lawan dilarang pakai Ultimate Jutsu.
+109d0	Hindari semua serangan.
+109f0	Tanpa Karakter Link.
+10a10	Jangan serang di darat.
+10a30	Wajib serang pakai item.
+10a50	Panjat dinding 4 hitungan.
+10a70	Panjat dinding 6 hitungan.
+10a90	Berdiri di atas air selama min. 60 hitungan total.
+10ad0	Jangan stop serang lebih dari 1 hitungan.
+10b00	Jangan stop serang lebih dari 3 hitungan.
+10b30	Pakai Substitution 3 kali.
+10b50	Pakai Substitution 6 kali.
+10b70	Saling serang bersamaan sebanyak 3 kali.
+10ba0	Lakukan Rebound 3 kali.
+10bc0	Lakukan Extra Hit 3 kali.
+10be0	Lakukan Extra Hit 6 kali.
+10c00	Pakai min. 3 Alat Ninja.
+10c20	Bawa min. 3 item.
+10c40	Hancurkan min. 3 objek.
+10c60	Hancurkan min. 5 objek.
+10c80	Hancurkan min. 7 objek.
+10ca0	Pakai kombo 5-hit.
+10cc0	Pakai kombo 10-hit.
+10ce0	Pakai kombo 15-hit.
+10d00	Pakai kombo 20-hit.
+10d20	Pakai kombo 25-hit.
+10d40	Pakai kombo 30-hit.
+10d60	Pakai kombo 35-hit.
+10d80	Pakai kombo 40-hit.
+10da0	Pakai kombo 45-hit.
+10dc0	Pakai kombo 50-hit.
+10de0	Banting lawan ke bawah min. 3 kali.
+10e10	Banting lawan ke bawah min. 6 kali.
+10e40	Ejek/taunt lawan.
+10e60	Aktifkan mode Awakened.
+10e80	Pakai Ultimate Jutsu biasa atau Link.
+10eb0	Pakai Reversal Ultimate Jutsu.
+10ed0	Pakai Awakening Ultimate Jutsu.
+10f00	Panggil Karakter Link.
+10f20	Gerak lambat.
+10f30	Daya serang rendah.
+10f50	Pertahanan rendah.
+10f70	Pemulihan lambat.
+10f90	Awal keracunan.
+10fa0	Mulai dgn darah 10%.
+10fc0	Mulai tanpa Chakra.
+10fe0	Tanpa gaya gravitasi.
+11000	Kecepatan lawan cepat.
+11020	Daya serang lawan kuat.
+11050	Pertahanan lawan kuat.
+11080	Darah lawan terus pulih.
+110b0	Chakra lawan terus pulih.
+110e0	Serangan lawan kurangi Chakramu.
+11110	Tak bisa pakai Chakra.
+11128	Ukuran mengecil.
+11140	Semua Ultimate Jutsu dilarang.
+11160	Hanya Ultimate Jutsu biasa.
+11180	Hanya Ultimate Jutsu Link.
+111a0	Dengan Chakra Ekor Sembilan.
+111c0	Naruto Ekor Sembilan Mode Bangkit 4
+117b8	Kamu mendapat %1.
+117d0	Tidak bisa bawa lagi.
+117f0	<BLACK>Membaca <colorFFCC99>%1<BLACK> dan mempelajari Jutsu baru, <colorCC99FF>%2<BLACK>!
+11850	Dapat %1 Poin EXP.
+11870	Dapat Catatan %1.
+11890	Blast Orb dimatikan!
+118b0	Kamu menangkap %1!
+118d0	%1 naik ke level %2.
+118f0	Latihan kontrol?
+11910	Jika kembali ke Menu Mode tanpa menyimpan, datamu akan hilang. Yakin?
+11970	Keluar Master Mode ke Menu Mode? Jika keluar sekarang, progres akan hilang.
+119d0	Terkumpul
+119e0	Ingin berpindah?
+11a00	Kamu sudah di sini. Pilih lokasi lain.
+11a30	Kamu tidak punya item jenis ini.
+11a60	<BLACK>Pakai <color080860>%1<BLACK>?
+11a90	Kembali tanpa memilih?
+11ab0	Kalah: %1/%2
+11ac8	Rekor baru!
+11ae0	Hadiah didapat: %1 ryo.
+11b00	Kembali ke Menu Mode? Progres yang belum disimpan akan hilang.
+11b50	Level Skill milikmu belum cukup untuk mematikan alat ini.
+11ba0	Belum waktunya kembali. Pergilah ke tengah lembah!
+11be8	Dapat %1 ryo
+11c00	Kamu akan lanjut dari titik simpanan terakhir saat membuka Master Mode.
+11c50	Ubah pengaturan getar stik untuk aksi Master Mode.
+11c90	Selesai disimpan. Kembali ke Menu Mode?
+11cc0	Tak bisa pindah tanpa %1.
+11ce0	Pindah di peta
+11cf0	Getaran
+11db0	Dapat %1 %2.
+11dc0	Hancurkan %1 %2.
+11dd8	Dimiliki: %1
+11e00	Tekan <iconCIRCLE> untuk pilih karakter.
+11e30	Tekan <iconCIRCLE> pilih Karakter Link. Tekan <iconCROSS> kembali ke karaktermu.
+11e90	Lanjut dengan tim ini?
+11eb0	Pilih anggota untuk diganti.
+11ed0	Pilih Karakter Support untuk diganti.
+11f00	Pilih karakter cadangan untuk diganti.
+11f50	Tidak bisa beli apa pun.
+11f70	Tidak bisa jual apa pun.
+11f90	Tidak bisa tukar apa pun.
+11fc0	Tutup toko
+11fe0	<colorCC99FF>%1<WHITE> keluar dari timmu!
+12010	<colorCC99FF>%1<WHITE> bergabung ke timmu!
+12040	<colorCC99FF>%1<WHITE> satu-satunya di tim!
+12070	Hanya <colorCC99FF>%1<WHITE> dan <colorCC99FF>%2<WHITE> di timmu!
+120d0	Selamat datang!
+120e0	Silakan mampir kapan saja!
+12100	Ada yang bisa kubantu?
+12120	Ada barang baru datang. Silakan lihat!
+12150	Mau barang yang mana?
+12170	Apa ini yang kau mau?
+12190	Terima kasih banyak!
+121b0	Apa yang ingin kau jual?
+121d0	Terima kasih transaksinya.
+121f0	Selamat datang. Ada yang bisa kubantu?
+12220	Datang lagi kapan saja.
+12240	Ada barang baru datang. Silakan lihat.
+12270	Apa ini barang yang kau mau?
+12290	Terima kasih banyak.
+122b0	Apa yang ingin kau jual?
+122d0	Terima kasih sudah mampir.
+122f0	Datang lagi ya!
+12300	Ada lagi yang bisa kubantu?
+12330	Kubuat dango baru. Cobalah!
+12360	Dango mana yang mau kubuatkan?
+12390	Itu saja?
+123b0	Apa yang mau kau jual padaku?
+123d0	OK, datang lagi
+123e0	Jualan kapan pun di mana pun! Selamat datang di toko kelontong serba ada!
+12440	Mau pilih yang mana?
+12460	Senang bertemu lagi!
+12480	Apa yang mau kau jual?
+124a0	OK, sepakat.
+124b0	Selamat datang.
+124c0	Kutunggu kunjungan berikutnya.
+124f0	Bisa kubantu apa?
+12510	Barang baru telah tiba.
+12530	Barang ini sudah habis.
+12550	Semuanya sudah habis.
+12570	Apa yang ingin dibeli?
+12590	Mau beli berapa banyak?
+125b0	Yakin ingin membeli ini?
+125d0	Pembelian berhasil.
+125f0	Ada yang ingin dijual?
+12610	Mau jual berapa banyak?
+12630	Yakin ingin menjual ini?
+12650	Penjualan berhasil.
+12670	Latihan menyerang lawan yang berada di darat.
+126b0	Ground Combo @<iconCIRCLE><iconCIRCLE><iconCIRCLE><iconCIRCLE>@<br><br>Hadap lawan dan tekan <iconCIRCLE> berulang kali untuk melakukan Ground Combo.
+12750	Hadap lawan lalu tekan <iconCIRCLE><iconCIRCLE><iconCIRCLE><iconCIRCLE> untuk melakukan Ground Combo.
+127d0	Latihan menyerang lawan yang berada di udara.
+12810	Air Combo @(Saat melompat) <iconCIRCLE><iconCIRCLE><iconCIRCLE><iconCIRCLE>@<br><br>Tekan <iconCROSS> melompat lalu tekan <iconCIRCLE> berulang untuk Air Combo.
+128d0	Hadap lawan di udara, tekan <iconCROSS> melompat lalu tekan <iconCIRCLE><iconCIRCLE><iconCIRCLE><iconCIRCLE> untuk melakukan kombo udara.
+12980	Latihan serangan yang melontarkan lawan ke udara.
+129d0	Launch @<iconCIRCLE><iconCIRCLE><iconCIRCLE><iconTRIANGLE>@<br><br>Tekan <iconTRIANGLE> di akhir rangkaian <iconCIRCLE> untuk melontarkan lawan ke udara.
+12a80	Hadap lawan dan tekan <iconCIRCLE><iconCIRCLE><iconCIRCLE><iconTRIANGLE> untuk melontarkan lawan ke udara.
+12b00	Latihan Mawarikomi untuk berpindah sekejap saat menyerang.
+12b60	Mawarikomi @(Saat menyerang) <iconCROSS><iconCROSS>@<br><br>Tekan <iconCROSS> dua kali saat menyerang dengan <iconCIRCLE> untuk melakukan Mawarikomi.
+12c10	Tekan <iconCROSS><iconCROSS> saat menyerang untuk melakukan Mawarikomi.
+12c70	Latihan memakai Shuriken, senjata lempar jarak jauh.
+12cb0	Shuriken @<iconSQUARE>@<br><br>Tekan <iconSQUARE> untuk melempar Shuriken. Shuriken memberi damage ke lawan dari jarak jauh.
+12d50	Hadap lawan lalu tekan <iconSQUARE> untuk melempar Shuriken.
+12db0	Latihan Rasengan yang memberi damage besar ke lawan.
+12e00	Rasengan @<iconTRIANGLE>@<br><br>Tekan <iconTRIANGLE> untuk memakai Rasengan. Rasengan sangat kuat, tapi menguras Chakra.
+12ea0	Hadap lawan lalu tekan <iconTRIANGLE> untuk memakai Rasengan.
+12f00	Latihan menghindari serangan dari lawan.
+12f40	Menghindar @(Saat bertahan) Kiri/kanan analog kiri@ <br><br>Gerakkan analog kiri ke kiri/kanan sambil menahan <iconL2> atau <iconR2> untuk menghindar.
+13000	Gerakkan analog kiri ke kiri/kanan sambil menahan <iconL2> atau <iconR2> untuk menghindar.
+13080	Latihan menghindari serangan lawan dengan Substitution Jutsu.
+130d0	Substitution Jutsu @(Saat diserang) <iconL2> atau <iconR2>@<br><br>Tekan <iconL2> atau <iconR2> dengan timing tepat saat diserang untuk mengaktifkan Substitution Jutsu.
+131b0	Tekan <iconL2> atau <iconR2> tepat saat diserang lawan untuk mengaktifkan Substitution Jutsu.
+13230	Aksi Gerak
+13240	Aksi Tempur
+13250	Menang Lawan Bebas
+13270	Menang Master Battle
+13290	Permintaan Selesai
+132b0	Objek Hancur
+13360	Tekan <iconCIRCLE> berulang kali saat menghadap lawan untuk melakukan Ground Combo yang kuat.
+13430	Tekan <iconTRIANGLE> setelah <iconCIRCLE> untuk melontarkan lawan ke udara. Bisa disambung dengan Midair Combo.
+13520	Tekan <iconSQUARE> habis <iconCIRCLE> tuk kombo lempar Shuriken.
+135a0	Tekan <iconSQUARE> habis <iconCIRCLE> tuk tebasan Sword of Kusanagi.
+13680	Setelah lompat dengan <iconCROSS>, tekan <iconCIRCLE> cepat untuk melakukan Midair Combo pada musuh di udara.
+13780	Setelah lompat dengan <iconCROSS>, tekan <iconCIRCLE> lalu <iconTRIANGLE> untuk Midair Combo yang membanting lawan ke tanah.
+13890	Setelah lompat dengan <iconCROSS>, tekan <iconCIRCLE> lalu <iconSQUARE> untuk Midair Combo yang membanting lawan dengan Chidori.
+13970	Tekan <iconCROSS> 2x saat Ground Combo untuk Mawarikomi. Miringkan analog kiri atas, kiri, atau kanan untuk mengatur arah Combo.
+13a80	Setelah Mawarikomi berhasil, tekan <iconCIRCLE> berulang kali untuk Mawarikomi Combo khusus. Arah Mawarikomi memengaruhi efek Combo.
+13ba0	Setelah Mawarikomi berhasil, tekan <iconTRIANGLE> setelah <iconCIRCLE> untuk Mawarikomi Combo khusus. Arah Mawarikomi memengaruhi efek Combo.
+13c80	Tekan <iconSQUARE> untuk lempar Shuriken. Berguna untuk menyerang dari jauh atau menahan lawan.
+13cf0	Tekan <iconSQUARE> untuk lempar Kunai. Berguna untuk menyerang dari jauh atau menahan pergerakan lawan.
+13d80	Tekan <iconTRIANGLE> untuk memakai Rasengan. Menghasilkan damage besar, tetapi menguras Chakra.
+13df0	Tekan <iconTRIANGLE> untuk memakai Chidori. Menghasilkan damage besar, tetapi menguras Chakra.
+13e80	Tekan <iconL2> atau <iconR2> untuk menangkis serangan. Menahan salah satu tombol membuat karakter bertahan.
+13f00	(Saat bertahan) Gerakkan analog kiri ke kiri atau kanan.
+13f40	Untuk menghindar, gerakkan analog kiri ke kiri/kanan sambil menahan <iconL2> atau <iconR2>. Karakter akan menghindar sesuai arah analog kiri.
+14000	(Saat diserang) Tekan <iconL2> atau <iconR2>
+14040	Tekan <iconL2> atau <iconR2> tepat saat terkena serangan untuk memakai Substitution Jutsu agar terhindar.
+14110	Jika ada Karakter Pendukung di tim, tekan <iconL1> atau <iconR1> untuk memakai Support Ninjutsu. Pemakaiannya menguras Chakra.
+141c0	Saat Awaken Gauge di kiri atas layar penuh berwarna biru, tekan tombol R3 untuk Awaken ke Nine-Tailed Mode.
+14250	Saat Awaken Gauge di kiri atas layar penuh berwarna biru, tekan tombol R3 untuk Awaken dan meningkatkan semua kemampuanmu.
+14320	Tekan <iconCIRCLE> untuk bicara dengan karakter atau memeriksa dan mengambil item.
+143b0	Miringkan analog kiri tuk gerak karaktermu.
+14420	Sambil menahan <iconL2> atau <iconR2>, miringkan analog kiri untuk Dash agar berlari lebih cepat.
+14490	Tekan <iconCROSS> untuk melompat. Miringkan analog kiri saat melompat untuk melompat ke arah yang diinginkan.
+14550	Tekan <iconCROSS> lagi saat di udara untuk melakukan Double-jump.
+145a0	Tekan <iconSQUARE> untuk melempar Shuriken. Mengenai musuh akan mengurangi HP mereka.
+14600	Tekan <iconSQUARE> untuk melempar Kunai. Mengenai musuh akan mengurangi HP mereka.
+14690	Tekan <iconL1> untuk masuk Shuriken Mode. Pakai analog kiri untuk bidik, tekan <iconSQUARE> untuk lempar Shuriken, <iconTRIANGLE> untuk keluar.
+14750	Tekan <iconL1> untuk masuk Shuriken Mode. Pakai analog kiri untuk bidik, tekan <iconSQUARE> untuk lempar Kunai, <iconTRIANGLE> untuk keluar.
+14830	Jika ada Karakter Pendukung di tim, tekan <iconR1> untuk ganti karakter pemimpin. (Tak bisa diganti saat Master Battle)
+148e0	Tekan <iconTRIANGLE> untuk memakai Skill Action. Ada yang bisa dipakai di mana saja, ada yang hanya di lokasi tertentu.
+14990	Seorang petarung menantang Naruto di Battle Event. Aturannya mudah: kalahkan lawan. Bisakah kamu meraih kemenangan?
+14a20	Battle Event dimulai! Aturannya mudah: kalahkan semua lawan yang dihadapi untuk membuktikan kekuatanmu!
+14ac0	Cari Anak Hilang
+14ae0	Seorang nenek kebingungan di jalanan ramai Konoha. Cucunya hilang di desa. Pasti belum pergi terlalu jauh...
+14b90	Cari cucu yang hilang di Konoha agar neneknya tenang. Dia pasti belum jauh. Periksa setiap sudut desa berdasarkan info dari neneknya.
+14cc0	Permintaan mendadak dari Jiraiya... Firasatmu kurang enak... Ada apa ya...
+14d30	Antar @Make-out Paradise@ bertanda tangan Jiraiya ke pemenang di Training Field! Hati-hati, ada yang mengincar buku itu!
+14e10	Shizune mengajakmu memetik herbal. Sesekali santai di antara pepohonan pasti menyenangkan...
+14e90	Petik herbal bersama Shizune. Jenis herbalnya tertulis di catatan Shizune. Cari di Forest of Death lalu serahkan padanya.
+14f60	Lee terserang alergi serbuk bunga. Ini bisa mengganggu misinya... Ada yang bisa kamu bantu?
+14fe0	Tanyakan pada ninja medis di Konoha soal alergi Lee. Dia pasti tahu cara menyembuhkannya!
+15080	Petarung Kembali
+150a0	Petarung itu kembali. Event kali ini sepertinya bakal lebih seru dari sebelumnya. Bisa menang lagi?
+15130	Battle Event kedua dimulai! Kalahkan semua lawan sebelum waktu habis. Buktikan kekuatanmu sambil perhatikan sisa waktu.
+15210	Guy dan Kakashi mau berduel... Guy pasti ingin Naruto melihat semangat bertarungnya!
+15270	Guy dan Kakashi mau berduel, tapi Kakashi tak muncul! Cari Kakashi lalu antarkan ke Training Field!
+15310	Tarian Liar Shuriken
+15330	Konon Tenten kalahkan Neji di Evasion Training. Coba selesaikan latihan yang sama memakai Ninja Tool andalannya.
+153e0	Coba Evasion Training andalan Tenten. Terus hindari musuh memakai Ninja Tool selama waktu yang ditentukan.
+154c0	Penjahat kabur dari pengawalan Hinata. Kejar cepat sebelum lepas. Bantu Hinata menangkapnya!
+15550	Penjahat yang lolos dari Gerbang Konoha tak boleh kabur. Kerja sama dengan Hinata untuk segera menangkapnya!
+155d0	Ramuan Sehat Hinata
+15610	Teuchi butuh bahan terbaik untuk riset ramen. Bantu dia membuat ramen...
+15670	Kumpulkan tiga bahan di catatan agar riset ramen Teuchi sukses. Nama bahannya mungkin memberi petunjuk lokasinya...
+15760	Ino mulai diet demi membentuk tubuh. Naruto diminta membantu, tapi... apa yang bisa dia lakukan?
+157e0	Jalani latihan sesuai arahan Ino untuk membantu dietnya. Tujuannya membentuk tubuh!
+15870	Andalkan Penciumanmu
+15890	Kiba dapat permintaan dari seseorang. Kalau ada waktu, kamu bisa membantu mereka...
+158f0	Cari barang hilang mengandalkan penciuman Kiba. Kiba akan memberi tahu saat sudah dekat. Ikuti arahannya.
+159b0	Duel Jembatan Tenchi
+159d0	Bandit menyerang pelancong di Jembatan Tenchi. Shikamaru akan ke sana. Bisa bantu dia?
+15a60	Jembatan Tenchi di Hidden Grass dipenuhi bandit. Ajak Shikamaru ke sana lewat Hidden Sand untuk mengusir mereka.
+15b20	Red Crystal dan Blue Crystal milik Konoha dicuri seseorang. Bekerja sama dengan Shizune untuk mencari pelakunya.
+15bb0	Seseorang mencuri Red dan Blue Crystal. Kumpulkan info di Konoha dan rebut kembali kristal itu dari pencurinya.
+15c80	Kakashi bilang ada misi menarik... Perlu khawatir tidak ya kalau ikut?
+15ce0	Ajang tarung kerja sama digelar di Exercise Ground. Bisakah Naruto dan Sai menang lawan tim lain?
+15da0	Anak yatim piatu diadopsi orang tua asuh baru. Mereka belum akur, jadi bantu pererat ikatan orang tua dan anak itu.
+15e70	Karena kurang jaga kesehatan, Tonton jadi gemuk. Kerja sama dengan Shizune di tempat latihan diet Tonton!
+15f00	Mencari dalam Gelap
+15f20	Periksa ulang markas Orochimaru dan cari info soal Orochimaru serta Sasuke.
+15f90	Mencari dlm Gelap II
+15fb0	Sesuai arahan Orochimaru, ambil Scroll of New Technique di bagian terdalam Dark Area.
+16030	Mencari dlm Gelap III
+16050	Cari pintu yang dibuka Warding Key dan jelajahi bagian dalamnya. Lapor cepat ke Tsunade jika ada petunjuk Sasuke.
+16120	Kawal Tsunade yang sedang cuti khusus. Perintah Tsunade wajib dipatuhi!
+161b0	Ledakan sering terjadi di sekitar Hidden Sand. Dalam misi gabungan Leaf dan Sand, cari pelakunya dan hentikan!
+16270	Drama Sikap Egois
+16290	Turuti keinginan Ino dan kumpulkan bunga yang memuaskannya. Katanya ada bunga langka di arah Hidden Grass...
+16340	Berontak Manisan
+16360	Kerja sama dengan Sakura dan Choji mengantar manisan untuk Tsunade yang kelelahan. Beli di Dumpling Store di Konoha.
+16460	Event 100 Man Challenge baru digelar. Selesaikan tes ini di depan Iruka untuk menunjukkan perkembanganmu.
+16530	Bantu Jiraiya jalankan permintaan konyol Kakashi. Kerja sama dengan kompak dan lindungi Jiraiya dari bahaya.
+16600	Tanamkan rasa percaya diri pada Hinata lewat latihan rancangan Guy.
+16670	<Cara bergerak>
+16680	Miringkan analog kiri untuk berjalan. Sambil menahan <iconL2> atau <iconR2>, kamu akan melakukan Dash untuk berlari lebih cepat dari biasanya.
+16748	<Cara melompat>
+16760	Tekan <iconCROSS> untuk melompat, lalu tekan sekali lagi di udara untuk lompat ganda (Double-jump).
+167c8	<Menu Start>
+167e0	<WHITE>Tekan tombol START untuk membuka <colorCC99FF>Menu Start<WHITE> guna memakai item, cek info, latihan Master Battle, dan lainnya.
+16880	<Isi Menu Start>
+168a0	Di Item kamu bisa lihat dan pakai item. Di Status kamu bisa cek Skill, atur poin Skill, dan Equipment. Di Naruto Notebook kamu bisa cek progres cerita saat bingung harus ke mana.
+16990	<WHITE>Di <colorCC99FF>Practice<WHITE> kamu bisa latihan Master Battle. Pilih <colorCC99FF>Quit<WHITE> untuk berhenti sementara dari Master Mode.<br>*<colorCC99FF>Beberapa menu tak bisa dipilih saat bertarung<WHITE>.
+16ac0	<WHITE>Naruto dapat <colorFFCC99>Aoi's Pendant<WHITE>!<br>*<colorFFCC99>Aoi's Pendant<WHITE> bisa dipakai jadi equipment.
+16b50	Seiring cerita berjalan, karakter lain akan bergabung sebagai Anggota Tim. Tekan <iconR1> untuk mengganti pemimpin tim dengan Anggota Tim lainnya.
+16c20	Seiring cerita berjalan, kamu bisa mengatur anggota tim.<br>*Saat ini tim belum bisa diatur.
+16ca0	Seiring cerita berjalan, muncul<br>ikon balon di atas karakter.<br>Itu info cerita atau event.<br>Ajak bicara mereka tuk<br>memulai dan memajukan<br>event.
+16dd0	<WHITE>Menunjukkan karakter yang melanjutkan <colorCC99FF>cerita<WHITE>.
+16e30	<WHITE>Menunjukkan kapan <colorCC99FF>permintaan<WHITE> dan <colorCC99FF>misi<WHITE> tersedia.
+16ec0	<WHITE><colorFFCC99>Diary<WHITE> tercecer di seluruh dunia, jadi ambil halamannya saat kamu melihatnya. Dengan membaca <colorFFCC99>Diary<WHITE> yang terkumpul, kamu bisa tahu tujuan selanjutnya. Periksa <colorFFCC99>Diary<WHITE> sesering mungkin.
+16fe0	<WHITE>Lewati Hidden Sand Village dan selamatkan Gaara!
+17040	<colorCC99FF>Wooden Dolls<WHITE> tersebar di seluruh dunia. Mereka bisa meniru wujud orang lain lewat Genjutsu. Jika asal diajak bicara, pertarungan akan dimulai.<br>*Detailnya bisa dicek di <colorCC99FF>Wooden Doll Bingo Book <WHITE>pada Menu Start.
+17170	<Pertemuan musuh>
+17190	<WHITE>Area di luar desa penuh dengan <colorCC99FF>musuh<WHITE> seperti bandit dan ninja misterius. Berhati-hatilah, karena menyentuh mereka akan memicu Master Battle.
+17270	Melempar Shuriken ke musuh akan mengurangi HP mereka. Jika HP habis, mereka akan lumpuh sementara sehingga kamu bisa lewat dan menghindar. Tekan <iconSQUARE> untuk lempar Shuriken.
+17370	Banyak penjahat kabur dari Hidden Sand Village<br>di depan. Kalahkan sebanyak mungkin dan segera<br>ke Hidden Sand Village!<br>Penjahatnya berbaju cokelat!
+17450	<WHITE>Cari pedagang Hidden Sand yang memetik herbal di Desert of Wind dan ambil <colorFFCC99>Poison Antidote Herb <WHITE>darinya.
+17510	<WHITE>Cari penjaga Hidden Sand yang hilang di Sandstorm Desert! Suaranya baru terdengar di dekat sini, jadi pasti tak jauh...
+175e0	Sepertinya penjaga Hidden<br>Sand yang hilang saat lawan<br>Akatsuki ada di dekat sini.<br>Segera temukan dan beri<br>perawatan medis.
+176b0	<WHITE>Pakai <colorCC99FF>Byakugan<WHITE> Neji tuk cari 4 segel di Five-Colored Plains. Segel aktif berwarna <colorCC99FF>merah.<WHITE> <colorCC99FF>Lempar<WHITE> <colorCC99FF>Shuriken<WHITE> tuk buka segel.
+177d0	Masuk ke Shuriken Mode dengan menekan <iconL1> untuk membidik segel di tempat tinggi. Tekan <iconCANCEL> untuk kembali ke layar normal.
+178b0	<WHITE>Kejar Deidara menuju lembah. Ada jebakan serangga Detonating Clay yang bergerak di sana. Capai Light Forest di dalam lembah dalam waktu <colorCC99FF>3 menit<WHITE> sambil menghindari jebakan.
+179d0	<WHITE>Sekarang kamu bebas mengatur tim! Bicaralah dengan Shizune di Hokage's Mansion atau Leaf Chunin.
+17a80	<WHITE>Bawa <colorFFCC99>National Treasure Vase<WHITE> ke Desert of Wind. Guci itu terus diincar bandit. Jika tersentuh bandit, guci bisa pecah, jadi hindari mereka dan menuju tujuan!
+17b90	<WHITE>Untuk mendapat <colorFFCC99>izin<WHITE> ke Land of Rivers, pergilah ke Sand Grotto dan ambil paket yang tertinggal oleh pedagang di sana!
+17c30	<WHITE>Jangan biarkan pedagang itu menipumu. Segera kembali ke Hidden Sand Village! Di luar penuh bandit, jadi tetap waspada!
+17ce0	<Menyelidiki markas lagi>
+17d00	<WHITE>Selidiki bagian dalam markas dengan teliti untuk mendapat info tentang Akatsuki!
+17d60	<Save poin>
+17d70	<WHITE>Menyentuh ini <colorCC99FF>pulihkan<WHITE> HP dan Chakra. Juga bisa <colorCC99FF>simpan<WHITE> progresmu, pastikan <colorCC99FF>simpan<WHITE> saat keluar game. <colorCC99FF>Titik simpan<WHITE> ada di banyak tempat.
+17e80	<WHITE>Di sini bisa <colorCC99FF>pulih<WHITE> dan <colorCC99FF>simpan<WHITE> game. Pakai <colorFFCC99>Scrolls of Instant<WHITE> tuk pindah instan ke <colorCC99FF>titik simpan<WHITE> lain. <colorFFCC99>Scroll of Instant<WHITE> habis pakai, beli lagi di Item Shop.
+17fd0	<WHITE>Kini bisa <colorCC99FF>Map Movement<WHITE> di <colorCC99FF>titik simpan<WHITE>. Lewat <colorCC99FF>Map Movement<WHITE> kamu pindah instan ke lokasi lain. Perlu <colorFFCC99>Scrolls of Instant<WHITE>. <colorFFCC99>Scrolls of Instant<WHITE> dijual di Item Shop.
+18130	<Cari kunci>
+18140	<WHITE>Sepertinya perlu <colorFFCC99>kunci<WHITE> untuk membuka pintu ini. Cari di dalam markas untuk mendapat<colorFFCC99> kunci<WHITE>!
+181f0	<WHITE>Selesaikan berbagai <colorCC99FF>permintaan<WHITE> dan <colorCC99FF>misi<WHITE> agar makin kuat. Dengan menyelesaikan beberapa misi, kamu bisa membuka <colorCC99FF>event khusus<WHITE>...
+182d0	Tekan <iconTRIANGLE> untuk memakai Chakra dalam Skill Action. Sebagian bisa dipakai kapan saja, sebagian hanya di lokasi tertentu.
+18380	Naruto bisa pakai Shadow Clone Jutsu tuk cek sekitar dgn <iconTRIANGLE>. Juga, tekan <iconTRIANGLE> di tempat khusus tuk pakai Rasengan hancurkan dinding.
+18450	Saat mendekati lokasi tertentu, ikon <iconTRIANGLE> akan muncul. Hanya pemimpin tim yang bisa memakai Skill Action.
+184d0	Tekan <iconTRIANGLE> di tempat ikon muncul untuk memakai Skill Action pada objek.
+18550	<WHITE>Lempar <colorCC99FF>Shuriken<WHITE> ke segel di dinding untuk membuka atau menyegelnya. Jika buntu, cari segelnya lalu lepaskan.
+18620	<WHITE>I: <colorCC99FF>Silinder dari Land of Fire<WHITE><br>Silinder yang didistribusikan di Land of Fire. Cari tempat yang mengurus distribusi barang.<br>II: <colorCC99FF>Kayu dari Land of Fire<WHITE><br>Kayu yang konon ada di hutan yang paling dekat dengan kematian.
+188b0	<WHITE>Dengan mengalahkan Wooden Dolls, kamu <colorCC99FF>bisa memakai<WHITE> karakter itu <colorCC99FF>di Free Battle<WHITE> dan sebagai <colorCC99FF>Linked Character<WHITE>. Cari dan kalahkan sebanyak mungkin untuk membuka semua karakter.
+189e0	<WHITE>Di sini kamu bisa membagikan Experience Points dari pertarungan ke berbagai Skill untuk <colorCC99FF>Skill up<WHITE>. Setelah mengalokasikan poin<color0808C0> <WHITE>lalu pilih OK, Skill dan karaktermu akan menguat.
+18b00	<WHITE>Di sini bisa ubah <colorCC99FF>equipment<WHITE>. Pilih <colorCC99FF>equipment<WHITE> yg mau ditukar tuk ganti <colorCC99FF>equipment<WHITE>. <colorCC99FF>Equipment<WHITE> menambah poin skill & efek khusus.
+18c20	Di sini kamu bisa lihat level tiap skill. Kumpulkan poin yang tertera pada @Until next level@ di kanan untuk menaikkan level dan performa skill.
+18d00	<WHITE>Beragam <colorCC99FF>jebakan<WHITE> dipasang di luar desa. Terkena <colorCC99FF>jebakan<WHITE> memberi efek buruk. Kamu bisa <colorCC99FF>melumpuhkannya dengan melempar Shuriken<WHITE>.
+18e20	Anak laki-laki 6 tahun.<br>Memakai mantel ungu muda dan celana biru. Suka petak umpet dan sering sembunyi di bayangan.
+18ea0	<Cari yang asli>
+18ec0	<WHITE>Temukan penjahat yang kabur dari Hinata di antara banyak Shadow Clone. Dia sembunyi di dalam hutan. Tangkap dia dalam waktu <colorCC99FF>3 menit<WHITE>!
+18f90	<Capai bagian terdalam>
+18fb0	<WHITE>Menujulah ke bagian terdalam Dark Area untuk mengambil <colorFFCC99>Scroll of New Technique<WHITE> dari Orochimaru. Jika butuh pulih, bicaralah dengan Kabuto.
+19080	<Kalahkan petarung>
+190a0	<WHITE>Forest of Death dipenuhi petarung. Kalahkan semuanya dalam waktu <colorCC99FF>3 menit<WHITE>!
+19140	<WHITE>Pakai Shuriken untuk membuat lawan pingsan atau lari menghindarinya. Bertahanlah selama <colorCC99FF>1 menit<WHITE> tanpa keluar dari Training Field.
+191f0	<Andalkan penciumanmu>
+19210	<WHITE>Bekerja samalah dengan Kiba mencari barang jatuh. Saat dekat dengan lokasi, Kiba akan memberi <colorCC99FF>reaksi tertentu<WHITE>. Temukan barang itu lewat reaksinya.
+19300	<WHITE>Tahan para bandit di Tenchi Bridge selama <colorCC99FF>3 menit<WHITE> saat Shikamaru memanggil bantuan. Bandit ini cukup kuat! Hati-hati jika bertarung.
+193b0	<Pencarian gadis>
+193d0	<WHITE>Cari satu <colorFFCC99>boneka<WHITE> lagi milik anak angkat itu.
+19440	<WHITE>Segera temui Temari di Sandstorm Desert sambil menjinakkan <colorCC99FF>Blast Orbs<WHITE> di gurun! Menjinakkan beberapa <colorCC99FF>Blast Orbs<WHITE> di jalan akan memberimu <colorCC99FF>hadiah khusus<WHITE>!
+19560	<Bela Hidden Sand>
+19580	<WHITE>Jinakkan <colorCC99FF>Blast Orbs<WHITE> di rumah Kazekage di dalam Hidden Sand. Jangan lupa jinakkan juga <colorCC99FF>Blast Orbs<WHITE> di tiap area!
+19640	<Cepat ke Leaf Village>
+19660	<WHITE>Cepat menuju Hidden Leaf Gate sebelum es krimnya mencair! Batas waktunya <colorCC99FF>5 menit<WHITE>!
+196e0	<Lawan 100 orang>
+19700	<WHITE>100 lawan akan muncul bergantian. Usahakan <colorCC99FF>kalahkan semua 100 lawan<WHITE> beruntun memakai kombo, item, dan lainnya.
+197d0	<WHITE>Kalahkan semua musuh di Training Field sebelum waktu habis! Batas waktunya <colorCC99FF>3 menit<WHITE>!
+19890	<WHITE>Kalahkan semua musuh di Training Field sebelum waktu habis! Batas waktunya <colorCC99FF>2 menit 30 detik<WHITE>!
+19950	<WHITE>Seiring waktu, balasan surat akan tiba. Saat balasan masuk, <colorCC99FF>Tanda Surat<WHITE> akan muncul di layar.
+19a20	<WHITE>Bicara dengan Ebisu di sini untuk melihat <colorCC99FF>Records<WHITE> Naruto. Mencapai <colorCC99FF>Records<WHITE> akan memberimu hadiah.
+19ac0	Tekan <iconCIRCLE> berulang kali untuk menghasilkan Combo yang melukai lawan.
+19b30	Tekan <iconL2> atau <iconR2> untuk Guard, menahan serangan dari lawan.
+19bb0	Tekan <iconSQUARE> untuk lempar Shuriken ke lawan. Efektif untuk menjaga jarak.
+19c60	Tekan <iconL2> atau <iconR2> tepat saat diserang untuk mengaktifkan Substitution Jutsu dan menghindari serangan.
+19d10	Tekan <iconTRIANGLE> untuk memakai Rasengan. Damage besar, tapi menguras Chakra.
+19da0	<WHITE>Memenangkan pertarungan memberi <colorCC99FF>Experience Points<WHITE>, <colorCC99FF>uang<WHITE>, dan lainnya. Experience Points bergantung pada panjang Combo. Sambung combo sebanyak mungkin!
+19ea0	<Combo naik!>
+19ec0	Seiring naik level, panjang Combo bertambah. Tekan tombol lain setelah combo <iconCIRCLE> untuk variasi combo. Cek menu Actions di Naruto Notebook.
+19f90	<Dapat Mawarikomi Attack>
+19fb0	Seiring naik level, kamu dapat Mawarikomi Attack. Tekan <iconCROSS> 2x di tengah combo <iconCIRCLE> untuk melakukannya. Cek Actions di Naruto Notebook.
+1a090	<Tak bisa>
+1a0a0	<WHITE>Kamu tak bisa <colorCC99FF>simpan<WHITE> sekarang. Selesaikan dulu urusanmu.
+1a100	<WHITE>Info saat bisa <colorCC99FF>belajar Ninjutsu<WHITE>.
+1a150	<WHITE>Menunjukkan kapan <colorCC99FF>event lain<WHITE> tersedia.
+1a1c0	<WHITE>Untuk melihat kontrol Master Battle, cek menu <colorCC99FF>Actions<WHITE> di <colorCC99FF>Naruto Notebook<WHITE>.
+1a270	<WHITE>Pintu ini <colorFFCC99>terkunci<WHITE> dan tak bisa dibuka. Cari di dalam markas Orochimaru untuk menemukan <colorFFCC99>kuncinya<WHITE>.
+1a340	<WHITE>Karena kau menyelamatkan pedagang itu, harga barang di Item Shop Hidden Sand jadi <colorCC99FF>sedikit lebih murah<WHITE>!
+1a3f0	<WHITE>Kamu <colorCC99FF>bisa mengatur tim <WHITE>memakai anggota Team Guy (<colorCC99FF>Neji<WHITE>,<colorCC99FF> Lee<WHITE>, <colorCC99FF>Tenten<WHITE>, <colorCC99FF>Guy<WHITE>), Team Asuma (<colorCC99FF>Shikamaru<WHITE>,<colorCC99FF> Choji<WHITE>,<colorCC99FF> Ino<WHITE>,<colorCC99FF> Asuma<WHITE>), Team Kurenai (<colorCC99FF>Kiba<WHITE>,<colorCC99FF> Shino<WHITE>,<colorCC99FF> Hinata<WHITE>,<colorCC99FF> Kurenai<WHITE>), atau <colorCC99FF>Shizune<WHITE>!
+1a600	Sekarang kamu bisa bermain Free Battle dengan kondisi khusus dengan memilih karakter tertentu sambil menekan <iconR1> di layar pilih karakter!
+1a6b0	<Ke bagian terdalam>
+1a6d0	<WHITE>Menujulah ke bagian terdalam Dark Area untuk mencari info Orochimaru dan Sasuke. Pakai Searching Skill untuk menemukan tempat tersembunyi!
+1a7c0	Tekan <iconL1> atau <iconR1> saat ada Karakter Pendukung untuk memakai Support Ninjutsu. Ini menguras Chakra Karakter Pendukung.
+1a890	Di sini kamu bisa membeli item untuk dilihat di Collection. Membeli Figur karakter juga akan menambahkannya ke Diorama hingga lengkap.
+1a970	Setiap karakter punya Skill, dan menekan <iconTRIANGLE> akan mengaktifkannya memakai Chakra.
+1a9f0	<WHITE>Ada beberapa jenis <colorCC99FF>Skill<WHITE>. Sebagian bisa dipakai di mana saja, sebagian hanya di tempat tertentu.
+1aa80	<WHITE>Berikut jenis <colorCC99FF>Skill<WHITE> dan efeknya.<br><colorCC99FF>DTR<WHITE> - Destruction: Menghancurkan dinding tertentu.<br><colorCC99FF>CON<WHITE> - Control: Mengaktifkan sakelar jarak jauh.
+1ab80	<colorCC99FF>Skill<WHITE> punya level. Mengumpulkan poin pada @Until next level@ di layar Status Upgraded akan menaikkan level <colorCC99FF>Skill<WHITE>.
+1ac60	<WHITE>Efek menaikkan level:<br><colorCC99FF>DTR<WHITE> - Destruction: Bisa menghancurkan dinding lebih kuat.<br><colorCC99FF>CON<WHITE> - Control: Bisa mengaktifkan sakelar lebih jauh.
+1ad40	<WHITE>Jangan biarkan 2 Akatsuki di gurun kabur! Tangkap mereka dalam<colorCC99FF> 3 menit<WHITE>! Ikuti <colorCC99FF>jejak di tanah<WHITE> <colorCC99FF>milik Sasori<WHITE>!
+1ae50	<Nikmati perjalanan>
+1ae70	<WHITE>Santai menuju<color0808C0> <WHITE>tujuan sambil istirahat.<br>*Tak bisa pakai <colorCC99FF>Map Movement<WHITE> di titik simpan saat event.
+1af60	<WHITE>Sepertinya wooden dolls baru telah ditambahkan ke <colorCC99FF>Wooden Doll Bingo Book<WHITE>! Kalahkan mereka saat bertemu!
+1b010	<WHITE>Sisa <colorFFCC99>Diary<WHITE> (No. 16-20) kini bisa dikumpulkan! Cari di seluruh Land of Rivers dan arah menuju Hidden Grass.
+1b0d0	<colorCC99FF>Kankuro<WHITE> dan <colorCC99FF>Temari<WHITE> kini bisa <colorCC99FF>dipakai di tim<WHITE>!
+1b140	<Kalahkan para bandit>
+1b160	<WHITE>Hajar sebanyak mungkin bandit di Hot Sand Wasteland sebelum Shikamaru dan Temari tiba. Waktunya <colorCC99FF>3 menit<WHITE>. <colorCC99FF>Hadiah<WHITE> sesuai jumlah yang dikalahkan!
+1b260	<WHITE>Memakai Combo dan Ninjutsu akan mengisi <colorCC99FF>Awaken Gauge<WHITE> di kiri atas layar dari <colorCC99FF>merah<WHITE> ke <colorFFCC99>biru<WHITE>.<br>Tekan tombol R3 saat penuh untuk <colorCC99FF>Awakening<WHITE>, agar bisa melancarkan serangan super kuat!
+1b3c0	<colorCC99FF>Jiraiya<WHITE> dan <colorCC99FF>Tsunade<WHITE> kini bisa <colorCC99FF>dipakai di tim<WHITE>!
+1b440	<WHITE>Sepertinya pengembara pemilik Diary sedang pergi... Selesaikan berbagai event seperti <colorCC99FF>permintaan<WHITE> dan <colorCC99FF>misi<WHITE> sampai ia kembali!
+1b510	<WHITE>III: <colorCC99FF>Bahan Hiasan dari Land of Wind<WHITE><br>Bahan dari bebatuan di Hidden Sand dan Sand Grotto.<br>IV: <colorCC99FF>Sisir Baja dari Land of Rivers<WHITE><br>Sisir baja yang konon ada di Light Forest.
+1b630	<WHITE>V: <colorCC99FF>Kunci Pegas dari Hidden Grass<WHITE><br>Kunci pegas dari batu langka.<br><br>Kumpulkan kelima bagian itu.
+1b6e0	<WHITE>Berikut jebakan utama:<br><colorCC99FF>Perangkap baja<WHITE> - Di tanah. Mengurangi kecepatan gerakmu.<br><colorCC99FF>Bola hujan<WHITE> - Di udara. Menurunkan kekuatan dan pertahanan saat didekati.<br><colorCC99FF>Segel pemanggil<WHITE> - Di tanah. Memicu pertarungan paksa jika tersentuh.
+1b880	<WHITE>Dari sini kamu bermain memakai Sasuke. Cek <colorCC99FF>Actions<WHITE> di <colorCC99FF>Naruto Notebook<WHITE> untuk kontrol dasar dan Master Battle Sasuke.
+1b940	<Jauhi orang mencurigakan>
+1b960	<WHITE>Penggemar fanatik seri Make-out mengincar <colorFFCC99>@Make-out Paradise@ bertanda tangan<WHITE> milik Naruto. Jika dekat <colorCC99FF>orang mencurigakan<WHITE>, bukunya akan dirampas. Waspadalah menuju Training Field!
+1baa0	<WHITE>Pergilah ke Tenchi Bridge lewat Land of Wind sesuai arahan Shikamaru.<br>*Tak bisa memakai <colorCC99FF>Map Movement <WHITE>di titik simpan selama event.
+1bb70	<WHITE>Bagian Music Box ada di <colorCC99FF>peti harta<WHITE> di berbagai wilayah. Kumpulkan semua dan serahkan ke Kankuro.<br>*Jika Kankuro sedang tak ada, selesaikan dulu event yang aktif.
+1bca0	<colorCC99FF>Rasengan<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1bcf0	<colorCC99FF>Rasengan<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1bd40	<colorCC99FF>Rasengan<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1bd90	<colorCC99FF>Demon Wind Shuriken<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1bdf0	<colorCC99FF>Demon Wind Shuriken<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1be50	<colorCC99FF>Demon Wind Shuriken<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1beb0	<colorCC99FF>Shadow Clone Jutsu<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1bf00	<colorCC99FF>Shadow Clone Jutsu<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1bf50	<colorCC99FF>Shadow Clone Jutsu<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1bfa0	<colorCC99FF>Herculean Power Punch<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c000	<colorCC99FF>Herculean Power Punch <WHITE>kini Lvl. <colorCC99FF>2<WHITE>!
+1c060	<colorCC99FF>Herculean Power Punch<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c0c0	<colorCC99FF>Medical Ninjutsu <WHITE>kini Lvl. <colorCC99FF>1<WHITE>!
+1c110	<colorCC99FF>Medical Ninjutsu<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c160	<colorCC99FF>Medical Ninjutsu<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c1b0	<colorCC99FF>Summoning: Pakkun <WHITE>kini Lvl. <colorCC99FF>1<WHITE>!
+1c200	<colorCC99FF>Summoning: Pakkun <WHITE>kini Lvl. <colorCC99FF>2<WHITE>!
+1c250	<colorCC99FF>Summoning: Pakkun <WHITE>kini Lvl. <colorCC99FF>3<WHITE>!
+1c2a0	<colorCC99FF>Summoning: Ninja Hound<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c300	<colorCC99FF>Summoning: Ninja Hound<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c360	<colorCC99FF>Summoning: Ninja Hound<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c3c0	<colorCC99FF>Byakugan<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c410	<colorCC99FF>Byakugan<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c460	<colorCC99FF>Byakugan<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c4b0	<colorCC99FF>Beast Scroll Replicas @Bird@<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c510	<colorCC99FF>Beast Scroll Replicas @Bird@<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c570	<colorCC99FF>Beast Scroll Replicas @Bird@<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c5d0	<colorCC99FF>Beast Scroll Replicas @Rats@<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c630	<colorCC99FF>Beast Scroll Replicas @Rats@<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c690	<colorCC99FF>Beast Scroll Replicas @Rats@<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c6f0	<colorCC99FF>Chidori<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c740	<colorCC99FF>Chidori<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c790	<colorCC99FF>Chidori<WHITE> kini Lvl. <colorCC99FF>3<WHITE>!
+1c7e0	<colorCC99FF>Shuriken Jutsu<WHITE> kini Lvl. <colorCC99FF>1<WHITE>!
+1c830	<colorCC99FF>Shuriken Jutsu<WHITE> kini Lvl. <colorCC99FF>2<WHITE>!
+1c880	<colorCC99FF>Shuriken Jutsu <WHITE>kini Lvl. <colorCC99FF>3<WHITE>!
+1c8d0	<colorCC99FF>SRC<WHITE> - Searching: Menampilkan info seperti peti harta di Mini-map.<br><colorCC99FF>MED<WHITE> - Medical: Memulihkan HP dan efek status.
+1ca60	<WHITE>Pergi ke Hidden Sand Village dan bereskan kekacauan akibat ledakan sesuai pesan Kakashi.<br>*Tak bisa pakai <colorCC99FF>Map Movement<WHITE> lewat save point saat event.
+1cb30	No.1 Kakak hilang
+1cb50	Sudah 10 hari sejak kakak perempuanku hilang dari desa akibat bencana itu... Hari ini pun tak ketemu. Dia pasti tak ada di sini. Aku harus cepat...
+1cc10	No.2 Ke Konoha
+1cc30	Aku memutuskan pergi mencari kakakku. Aku sudah pamit ke semua orang dan menuju Konoha dulu. Bagaimana pun juga, aku butuh informasi...
+1ccf8	No.3 Nihil
+1cd10	Aku bertanya soal kakakku di Konoha, tapi tak dapat info berguna. Berikutnya ke Sunagakure... Desa ini selalu ramai. Mengingatkanku saat kami tersesat waktu kecil...
+1ce00	No.4 Gawat
+1ce20	Tak kusangka langsung bertemu bandit sehari setelah diperingatkan warga Konoha... Kukira aku tamat, tapi ninja berbaju merah menyelamatkanku. Siapa dia?
+1cf10	No.5 Iklim gurun
+1cf30	Gurun ini panas. Aku sudah bersiap jadi tak masalah. Tapi kalau kakakku yang polos tersesat di sini... Memikirkannya saja bikin merinding...
+1cfe0	No.6 Belum ada info
+1d000	Tiba di Sunagakure, seharian mencari info tapi tak ada yang tahu soal kakakku. Peluangnya kecil, tapi aku tak boleh menyerah. Mungkin aku perlu temui Kazekage...
+1d0f0	No.7 Bantuan ninja misterius
+1d120	Sesuai dugaanku, aku tak bisa masuk ke Kediaman Kazekage. Saat berbalik putus asa, seorang ninja menawarkan bantuan... Siapa orang bertulis 'cinta' di dahinya itu?
+1d1f0	No.8 Harapan
+1d210	Kuceritakan soal kakakku pada ninja baik dari Sunagakure. Dia tak yakin, tapi ada yang mirip berjalan ke Negeri Sungai. Aku berterima kasih lalu ke sana.
+1d2f0	No.9 Kelelahan fisik
+1d310	Aku harus terus berjalan di gurun tanpa ujung menuju Negeri Sungai. Benar saja, tubuhku sangat lelah, rencana berantakan. Aku tak boleh buang waktu...
+1d3d0	No.10 Tiba di Negeri Sungai
+1d400	Akhirnya tiba di Negeri Sungai... Jauh lebih sejuk dari gurun. Tapi tak boleh istirahat. Aku akan masuk lebih dalam mencari kakakku. Semoga dia baik...
+1d4d0	No.11 Ngobrol lagi
+1d4f0	Negeri Sungai sangat luas. Seharian berkeliling tetap tak ketemu... Seorang pedagang menyapaku dan memberi semangat. Rasanya lega akhirnya bisa mengobrol.
+1d5d0	No.12 Aku dan kakak
+1d5f0	Pedagang itu tanya kenapa aku nekat mencari kakakku. Jelas saja, dia satu-satunya keluargaku. Kami yatim piatu, dia selalu menjagaku. Kini giliranku.
+1d6d0	No.13 Jalan di depan
+1d6f0	Kutanya pedagang soal jalan di Negeri Sungai lalu lanjut berjalan. Katanya ada tebing aneh di depan, tempat apa ya? Apa kakakku ada di sana...
+1d7c0	No.14 Mimpi berulang
+1d7e0	Sejak itu aku sering bermimpi... Kakakku selalu muncul, tapi belakangan makin jarang. Berikutnya kucari di hutan dekat lembah...
+1d8b0	No.15 Cemas
+1d8c0	Sudah berapa lama aku mencarinya? Kuyakin dia selamat dari bencana itu, tapi... Tidak, apa yang kupikirkan? Pasti baik-baik saja...
+1d980	No.16 Tak enak
+1d990	Badanku terasa aneh karena beda cuaca gurun dan Negeri Sungai... Sepertinya aku masuk angin... Tapi aku tak boleh berhenti atau menyerah...
+1da70	No.17 Tanah sepi
+1da90	Tenagaku habis saat mendaki celah gunung... Tak kusangka butuh seharian untuk pulih. Hampir tak ada orang di sini. Apa kakakku ada di sini?
+1db68	No.18 Was-was
+1db80	Kondisiku agak membaik, aku lanjut mendaki. Tapi tak ada tanda orang di depan. Apa aku sudah salah jalan? Keraguan buruk menghantuiku...
+1dc60	No.19 Mirip kakak
+1dc80	Aku bertemu wanita di Jembatan Tenchi. Bajunya sama dengan kakakku, kukira itu dia. Ternyata bukan. Mungkin info dari Sunagakure merujuk padanya...
+1dd60	No.20 Taruhan
+1dd80	Mungkin percuma: aku sudah berusaha sekuat tenaga, tapi hasilnya begini... Pulang saja untuk menenangkan diri? Tidak, sekali lagi. Kucari info di Konoha.
+1de80	No.21 Harapan
+1dea0	Setiba di Konoha, aku dipanggil Hokage. Katanya ada urusan penting, untuk apa memanggil orang luar sepertiku? Aku gugup tapi punya sedikit harapan.
+1df88	No.22 Reuni
+1dfa0	Kukira aku masih bermimpi karena kakakku berdiri di depanku. Katanya ninja Konoha menemukannya atas perintah Hokage. Senyumnya lembut. Aku bahagia sekali!
+1e0a0	No.23 Ninja itu
+1e0c0	Hokage bilang itu cuma kebetulan. Aku tahu... tapi kurasa ini keajaiban berkat ninja itu. Di mana ya dia sekarang?
+1e180	Banyak orang kutemui di perjalanan. Ninja wanita Konoha, ninja baik Sunagakure... Tapi aku takkan melupakan ninja aneh itu selamanya.
+1e260	Naruto Uzumaki. Untukmu...<br><br>Terima kasih.
+21710	Boneka kayu berbentuk Naruto Uzumaki. It uses its Rasengan and Shadow Clone Jutsu, so its powers are not to be taken lightly. Adept at both close and ranged combat, so caution is needed when doing battle.
+217f0	Boneka kayu berbentuk Sakura Haruno. With its mighty power and Medical Ninjutsu, approaching it runs the risk of having the tables turned. Avoid close combat as much as possible and gain control from a removed position.
+218e0	Boneka kayu berbentuk Sai. Using Ninja Art: Beast Scroll Replicas, it attacks through the use of ink. Predict its movements and gain the first strike. 
+21980	Boneka kayu berbentuk Kakashi Hatake. It not only uses many Ninjutsu, but also Summoning Jutsu. Beware its Lightning Blade, one of Kakashi's original Jutsu.
+21a30	Boneka kayu berbentuk Neji Hyuga. It is a tough enemy that uses Gentle Fist and 8 Trigrams Sky Palm. It excels at rapid attacks, so beware if it approaches. Distract it with projectile weapons. 
+21b00	Boneka kayu berbentuk Rock Lee. It uses various Taijutsu with a powerful strike. Don't underestimate its quick movements.
+21b90	Boneka kayu berbentuk Tenten. A formidable opponent that manipulates ever-changing Concealed Jutsu to land consecutive attacks. Get in close and finish things quickly. 
+21c50	Boneka kayu berbentuk Might Guy. It carries out sweltering attacks like the Night Phoenix. Take care that it doesn't lock in on you. If it uses the Eight Gates you'll be in trouble, so avoid this at all cost. 
+21d30	Boneka kayu berbentuk Shikamaru Nara. It can corner you with its precise tactics. See through the tricks it uses and dive straight at it.
+21dd0	Boneka kayu berbentuk Choji Akimichi. Its attacks using the Partial Expansion Jutsu are powerful. If it uses its Expansion Jutsu you'll be put at a disadvantage.
+21e90	Boneka kayu berbentuk Ino Yamanaka. It excels at elegant attacks using flowers. Since it also uses a Mind Transfer Jutsu, it is important to fight it while maintaining some distance. 
+21f60	Boneka kayu berbentuk Asuma Sarutobi. Its raging consecutive attacks using Chakra Enhanced Trench Knives on both hands are intense. Be cautious with its agile movements. 
+22020	Boneka kayu berbentuk Kiba Inuzuka. Along with a giant Akamaru, it uses linked attacks with increased power.
+220b0	Boneka kayu berbentuk Shino Aburame. A member of the Aburame family who has further refined the use of insects. It is a tough enemy that stages long-ranged attacks with its insects. 
+22170	Boneka kayu berbentuk Hinata Hyuga. Uses a developed Gentle Fist to inflict powerful attacks out of proportion with its small build. Be careful of the 8 Trigrams 64 Palms Guard. 
+22230	Boneka kayu berbentuk Kurenai Yuhi. Using various Genjutsu it will gradually corner you. Sometimes approaching it will result in a Genjutsu. You should watch carefully over the flow of battle.
+22300	Boneka kayu berbentuk Gaara, the Kazekage of Hidden Sand. Displays overwhelming attack strength using masive amounts of sand. It also has the power to levitate. 
+223b0	Boneka kayu berbentuk Kankuro. Freely manipulates three puppets, toying with its opponents. Its Salamander flame attack is dangerous due to its wide range. 
+22460	Boneka kayu berbentuk Temari. It attacks by stirring up winds. Its long-ranged attacks are particularly severe, so strike back by reading the gaps in its attacks. 
+22510	Boneka kayu berbentuk Granny Chiyo. A lady ninja with considerably agile movements. It also excels at Taijutsu and can get in close quickly, so you must respond instantly. 
+225d0	Boneka kayu berbentuk Granny Chiyo. Uses the Father and Mother puppets to attack from afar. Slip past the puppets and just aim for Granny Chiyo.  
+22670	Boneka kayu berbentuk Itachi Uchiha. It uses Fire Style Ninjutsu and Visual Jutsu to dominate the battle. It is in quite a powerful class, so don't neglect to prepare for the battle. 
+22730	Boneka kayu berbentuk Kisame Hoshigaki. Its attacks with Samehada are devastating. Use Ultimate Jutsu and Ninjutsu to take away its health before it cuts into yours. 
+227e0	Boneka kayu berbentuk Deidara. Its Detonating Clay poses an extremely powerful attack. It is a strong foe that takes over the battle by riding on a Detonating Clay Bird. 
+228a0	Boneka kayu berbentuk Sasori's Hiruko puppet form. Boasts extremely high defensive capabilities, and slowly erodes your health with Mechanical Poison. 
+22940	Boneka kayu berbentuk Sasori in the Thrid Kazekage puppet form. It is a fearsomely powerful enemy with diverse attacks. Pay careful attention to its ranged attacks using Iron Sand. 
+22a00	Boneka kayu berbentuk Jiraiya. Uses attacks utilizing toads as well as an extremely powerful Rasengan. Attack it without hesitation. 
+22a90	Boneka kayu berbentuk Tsunade. Defend yourself from the strength of its knock-back attacks. You have a chance of winning if you slow it with projectile weapons. 
+22b40	Boneka kayu berbentuk Shizune. It uses Medical Ninjutsu and Ninja Art: Poison Fog, inflicting condition changes. Overcome it before it can drench you in poison.  
+22bf0	Boneka kayu berbentuk Yamato. Uses wide-ranging attacks using Wood Style Ninjutsu. Get in close and make an effort to defeat it. 
+22c80	Boneka kayu berbentuk Orochimaru. Despite being a wooden doll, its strength is ultra S-class. Battle without being deceived by its bizarre, serpentine movements. 
+22d40	Boneka kayu berbentuk Kabuto Yakushi. Uses Ninjutsu related to medicine, such as the Chakra Dissection Blade and Dead Soul Jutsu. The Chakra Dissection Blade will slow your movements, so exercise caution. 
+22e20	Boneka kayu berbentuk Sasuke Uchiha. An extremely powerful ninja that attacks using the Sword of Kusanagi and its superior speed. Devote all your energy to fighting it off. 
+22ee0	Boneka kayu berbentuk Naruto Uzumaki from 3 years ago. Uses Rasengan and Shadow Clone Jutsu despite its small size, toying with those who get close. 
+22f80	Boneka kayu berbentuk Sasuke Uchiha from 3 years ago. Uses its previous Chidori and Fire Style Ninjutsu to deal damage. 
+23010	Boneka kayu berbentuk Sakura Haruno from 3 years ago. Another personality, the Inner Sakura, makes its appearance. 
+23090	Boneka kayu berbentuk Neji Hyuga from 3 years ago. Excels at Taijutsu, and uses Gentle Fist methods like the 8 Trigrams 64 Palms. 
+23120	Boneka kayu berbentuk Rock Lee from 3 years ago. Sometimes goes into Loopy Fist Mode and dishes out tricky attacks. 
+231a0	Boneka kayu berbentuk Tenten from 3 years ago. Uses Concealed Jutsu to attack freely.
+23200	Boneka kayu berbentuk Shikamaru Nara from 3 years ago. Excelling in intelligent strategy, it conducts attacks that interweave Shadow Possession Jutsu. 
+232a0	Boneka kayu berbentuk Choji Akimichi from 3 years ago. While its movements appear slow to the eye, its fighting ability improves dramatically when it goes into Super Choji Mode. 
+23360	Boneka kayu berbentuk Ino Yamanaka from 3 years ago. It will slowly corner you with elegant and beautiful movements. 
+233e0	Boneka kayu berbentuk Kiba Inuzuka from 3 years ago. Though small, watch out for its linked attacks with Akamaru.
+23460	Boneka kayu berbentuk Shino Aburame from 3 years ago. It uses Parasitic Insects to attack from afar. 
+234d0	Boneka kayu berbentuk Hinata Hyuga from 3 years ago. The Gentle Fist dished out from those slender hands is stronger than it looks. 
+23560	Boneka kayu berbentuk Hanabi Hyuga from 3 years ago. Wages attacks more powerful than one would imagine from its childlike stature. Underestimating it could prove fatal. 
+236d0	Boneka kayu berbentuk Anko Mitarashi from 3 years ago. Uses frequent snake techniques to attack relentlessly. 
+23750	Boneka kayu berbentuk the First Hokage. Its attacks interweaving Wood Style Ninjutsu with Adamantine Power are formidable. Lose your focus and you will find yourself in dire straits, so don't open yourself up for one second. 
+23840	Boneka kayu berbentuk the Second Hokage. Excelling at Water Style Ninjutsu, it shows its strength as a Hokage. It wields both high speed and defense. Those who are unsure of their skill should beware. 
+23920	Boneka kayu berbentuk the Third Hokage. Manipulates many Ninjutsu, and will box you in with the power that gained it the nickname @The Professor.@ 
+239c0	Boneka kayu berbentuk the Yellow Flash. Uses time-space Ninjutsu which negate opportunities for counterattacks. Don't be daunted by its power.  
+23a60	Boneka kayu berbentuk Gaara from 3 years ago. Excels at long-ranged attacks using sand, and its Ultimate Defense is also a threat.
+23af0	Boneka kayu berbentuk Kankuro from 3 years ago. Attacks via Puppet Jutsu using Crow and Black Ant. 
+23b60	Boneka kayu berbentuk Temari from 3 years ago. Attacks by stirring up winds with its Giant Fan. Bring the fight into close range. 
+23bf0	Boneka kayu berbentuk Kimimaro. Its odd attack style that uses bones poses a great difficulty. Be careful not to let it turn the tables with Curse Mark Mode Stage 2.
+23ca0	Boneka kayu berbentuk Sakon. Its linked attack with Ukon, Summoning: Rashomon, poses a threat. Be careful not to let it turn the tables with Curse Mark Mode Stage 2.
+23d50	Boneka kayu berbentuk Tayuya. It has a wide flute range, so attacking from long-range is a good option. Be careful not to let it turn the tables with Curse Mark Mode Stage 2. 
+23e10	Boneka kayu berbentuk Kidomaru. Battle it without being tricked by its spider attacks. Be careful not to let it turn the tables with Curse Mark Mode Stage 2.
+23ec0	Boneka kayu berbentuk Jirobo. Excels at attacks stemming from its bulk and Earth Style Ninjutsu. Be careful not to let it turn the tables with Curse Mark Mode Stage 2.
+23f70	Boneka kayu berbentuk Zabuza Momochi. Known as one of the Seven Ninja Swordsmen of the Mist, it has monstrous attack strength. It has a wide sword range, so keeping a decent distance is essential.
+24040	Boneka kayu berbentuk Haku. Excels in Ninjutsu that use ice, unleashing quick attacks. Don't be manipulated by its movements. 
+240d0	<BLACK>Setelah 2,5 tahun latihan, Naruto kembali ke Konoha! Bertemu Sakura, Naruto menuju <color0808C0>Hokage's Room<BLACK> di <color0808C0>Hokage Street<BLACK> tuk menemui Tsunade.
+241d0	Latihan Rebut Lonceng
+241f0	<BLACK>Naruto dan Sakura kembali ikut Latihan Rebut Lonceng bersama Kakashi. Dulu gagal, kali ini..?! Segera temui Kakashi di <color0808C0>Training Field<BLACK>!
+242d0	Lulus Latihan
+242f0	<BLACK>Naruto dan Sakura akhirnya merebut lonceng dari Kakashi. Kini anggota Tim Kakashi, Naruto pergi ke <color0808C0>Ichiraku<BLACK> <color0808C0>Ramen Shop<BLACK> dekat <color0808C0>Hidden Leaf Gate<BLACK> tuk makan ramen.
+24410	Mencari Sesuatu
+24430	<BLACK>Pelancong bingung karena kehilangan <colorFF6633>catatan kertas<BLACK>. Apa isinya? Cari di <color0808C0>Training Road<BLACK> dan kembalikan <colorFF6633>catatan kertas<BLACK> itu padanya.
+24510	Ramen Pertama
+24530	<BLACK>Naruto bertugas mencari diari, tapi perutnya lapar berat... Pergi ke <color0808C0>Ichiraku Ramen Shop<BLACK> dekat <color0808C0>Hidden Leaf Gate<BLACK>.
+24620	Mengejar Gaara
+24640	<BLACK>Cepat kejar Gaara yang diculik Akatsuki! Keluar lewat <color0808C0>Hidden Sand Gate<BLACK> dan kejar Akatsuki secepat mungkin!
+24700	Meminta Misi
+24720	<BLACK>Naruto bosan menganggur dan ingin misi. Pergi ke <color0808C0>Hokage's Mansion<BLACK> di <color0808C0>Hokage Street<BLACK> dan minta misi pada Tsunade.
+247f0	Awan Gelap Mendekat
+24810	<BLACK>Situasi darurat terjadi. Cepat ke <color0808C0>Hokage Mansion<BLACK> di <color0808C0>Hokage Street<BLACK> dan dengar laporan dari Tsunade!
+248e0	Ke Sunagakure
+24900	<BLACK>Kazekage Gaara diculik Akatsuki! Pergi ke <color0808C0>Sand Avenue<BLACK> di pusat desa dan bantu menyelamatkan Kazekage dari keadaan darurat ini!
+249e0	Penjahat Muncul
+24a00	<BLACK>Para penjahat kabur memanfaatkan kekacauan Sunagakure! Menuju <color0808C0>Sand Avenue<BLACK> sambil melumpuhkan mereka!
+24ab8	Bantu Sakura
+24ad0	<BLACK>Bantu Sakura mendapatkan <colorFF6633>Poison Antidote Herb<BLACK>. <color0808C0>Item Shop<BLACK> di <color0808C0>Sand Avenue<BLACK> menjual<colorFF6633> Poison Antidote Herb<BLACK>.
+24bb0	Mencari Pemilik Toko
+24bd0	<BLACK>Pemilik toko yang mencari <colorFF6633>Poison Antidote Herb<BLACK> belum kembali. Pergi ke <color0808C0>Desert of Wind<BLACK> tuk temukan dia dan dapatkan <colorFF6633>Poison Antidote Herb<BLACK>.
+24cf0	Dapat Poison Antidote Herb
+24d20	<BLACK>Bawa <colorFF6633>Poison Antidote Herb<BLACK> yang didapat dan cepat temui Sakura di depan <color0808C0>Kazekage's Mansion<BLACK> di <color0808C0>Sand Avenue<BLACK>.
+24df0	Tujuan Berikutnya
+24e10	<BLACK>Waktunya Tim Kakashi bergerak merebut Gaara dari Akatsuki. Pergi ke <color0808C0>Hidden Sand Gate<BLACK> setelah siap mengejar Akatsuki!
+24ef0	Mengejar Akatsuki
+24f10	<BLACK>Misi penyelamatan Gaara dimulai. Tim Kakashi dan Nenek Chiyo menuju <color0808C0>Akatsuki Hideout<BLACK> di Negeri Sungai.
+24fb0	Penjaga Hilang
+24fc0	Penjaga Sunagakure menghilang. Menuju arah suara dan temukan penjaga itu!
+25028	Satu Penjaga
+25040	<BLACK>Kata penjaga itu, ada satu penjaga lagi di <color0808C0>Sandstorm Desert<BLACK>. Temukan cepat dan beri perawatan medis!
+25100	Kejar Akatsuki
+25120	<BLACK>Naruto dan kawan-kawan kembali mengejar Akatsuki. Mereka berempat harus cepat ke <color0808C0>Akatsuki Hideout<BLACK>!
+251c8	Ke Markas
+251e0	<BLACK>Tim Kakashi berhasil mengalahkan Itachi. Bergegas menuju <color0808C0>Akatsuki Hideout<BLACK>!
+25260	Laga Penentu Mendekat
+25280	<BLACK><color0808C0>Akatsuki Hideout<BLACK> kini di depan mata. Waktu pertarungan penentu makin dekat!
+25300	4 Segel
+25310	<BLACK>Tuk membuka segel di depan <color0808C0>Akatsuki Hideout<BLACK>, cabut kertas segel @Forbidden@ di <color0808C0>Five-Colored Plains<BLACK>. Pakai Byakugan Neji tuk menemukannya!
+25410	Laga Penentu
+25430	<BLACK>Berkat Tim Guy, segel penghalang terbuka. Pertarungan penentu lawan Akatsuki dimulai. Masuk ke <color0808C0>Akatsuki Hideout<BLACK>!
+254f0	Kejar Deidara
+25500	<BLACK>Deidara terus menjauh dari Naruto, dari <color0808C0>Barrier Cliff<BLACK> lewat <color0808C0>Barren Valley<BLACK> ke<color0808C0> Light Forest<BLACK>.<color0808C0> <BLACK>Jangan sampai lolos!
+255e0	Istirahat Sesaat
+25600	<BLACK>Naruto dan kawan-kawan pulang dari Sunagakure dan punya waktu luang. Kelilingi <color0808C0>Leaf Street<BLACK> tuk bersantai.
+256c8	Minta Izin
+256e0	<BLACK>Tuk membantu misi Tim Kurenai, pergi ke <color0808C0>Hokage's Mansion<BLACK> di <color0808C0>Hokage Street<BLACK> dan minta izin Tsunade.
+25790	Bantu Tim Kurenai
+257b0	<BLACK>Naruto dapat izin bantu Tim Kurenai. Cepat ke <color0808C0>Hidden Leaf Gate<BLACK> tuk memulai misi.
+25860	Jalan Hati-hati
+25880	<BLACK>Misi bantu Tim Kurenai dimulai. Menuju titik temu di <color0808C0>Desert of Wind<BLACK>, hati-hati hindari musuh!
+25928	Rehat Lagi
+25940	<BLACK>Naruto selesai mengantar vas dengan aman. Pergi ke <color0808C0>Hokage's Mansion<BLACK> di <color0808C0>Hokage Street<BLACK> tuk misi baru dari Tsunade.
+25a10	Rekan Baru
+25a20	<BLACK>Sakura melapor ada anggota baru di Tim Kakashi. Pergi ke <color0808C0>Hokage's Mansion<BLACK> di <color0808C0>Hokage Street<BLACK> tuk tahu detailnya.
+25ae0	Misi Baru
+25af0	<BLACK>Selanjutnya misi penangkapan di <color0808C0>Tenchi Bridge<BLACK>. Bawa Yamato dan Sai ke Hidden Grass. Menuju <color0808C0>Hidden Leaf Gate<BLACK> setelah siap.
+25be0	Ke Tenchi Bridge
+25c00	<BLACK>Naruto, Sakura, Sai, dan Yamato: Tim Kakashi baru menuju <color0808C0>Tenchi Bridge<BLACK>. Mampukah mereka menemukan petunjuk Sasuke?
+25ca8	Cari Izin
+25cc0	<BLACK>Bicara dengan Baki di <color0808C0>Sand Avenue<BLACK> tuk dapat surat izin ke Negeri Sungai.
+25d30	Cara Dapat Surat Izin
+25d50	<BLACK>Mengurus surat izin butuh waktu. Cari cara lain di <color0808C0>Hidden Sand Village<BLACK> tuk mendapatkannya.
+25e00	Tugas Pedagang
+25e20	<BLACK>Tuk meminjam izin pedagang, pergi ke <color0808C0>Sand Grotto<BLACK> dan ambil paket yang tertinggal...
+25ec0	Tanyai Pedagang
+25ee0	<BLACK>Cepat kembali ke <color0808C0>Sand Windy Road<BLACK> tuk menanyai pedagang yang menipu Naruto!
+25f50	Ke Hidden Grass
+25f60	<BLACK>Naruto akhirnya dapat surat izin. Tim Kakashi meninggalkan Sunagakure menuju <color0808C0>Tenchi Bridge<BLACK>.
+26008	Maju...
+26020	<BLACK>Simulasi Yamato selesai, Tim Kakashi kembali menuju <color0808C0>Tenchi Bridge<BLACK>.
+260a0	Selidiki Ulang Markas
+260c0	<BLACK>Selidiki ulang <color0808C0>Akatsuki Hideout<BLACK> tuk dapat info tentang Akatsuki!
+26130	Cari Info
+26140	<BLACK>Selidiki <color0808C0>Akatsuki Hideout<BLACK> tuk dapat info tentang Akatsuki!
+261b0	Lebih jauh...
+261d0	<BLACK>Tim Kakashi selesai menyelidiki <color0808C0>Akatsuki Hideout<BLACK>. Cepat ke <color0808C0>Tenchi Bridge<BLACK> di Hidden Grass tuk info Orochimaru!
+26290	Tegang Meningkat
+262b0	<BLACK>Usai istirahat terakhir, Tim Kakashi menuju <color0808C0>Tenchi Bridge<BLACK> tuk menjalankan misi penangkapan.
+26340	Kejar Sai
+26350	<BLACK>Sai menghilang dari <color0808C0>Tenchi Bridge<BLACK> bersama Orochimaru. Tim Kakashi menuju <color0808C0>Orochimaru's Hideout<BLACK> tuk menjemput Sai dan Sasuke.
+26430	Ke Sarang Kegelapan
+26450	<BLACK>Usai melawan Kabuto di <color0808C0>Strange Stone Field<BLACK>, Tim Kakashi masuk ke <color0808C0>Orochimaru's Hideout<BLACK>! Tujuanmu <color0808C0>Altar of Orochi<BLACK>!
+26550	Menuju Reuni...
+26560	<BLACK>Naruto mengalahkan Sai, saat reuni yang ditunggu makin dekat. Di <color0808C0>Altar of Orochi<BLACK>... dia menunggu!
+26610	Ke Puncak Baru
+26630	Naruto menyelesaikan semua laga, tapi belum puas. Tekadnya tuk menjadi lebih kuat terus berlanjut!
+266b0	Tak ada urusan di Land of Wind. Selesaikan urusan di Konoha dulu.
+26710	Cari Paper Note dulu sebelum pergi ke tempat lain.
+26750	Akatsuki sepertinya tak lewat sini. Coba lacak jejak mereka lagi!
+267b0	Tak ada urusan di sini. Segera pergi ke Sunagakure.
+26800	Tak ada urusan di sini. Selesaikan dulu urusan di Sunagakure.
+26850	...Ada yang aneh di sini... Coba periksa sekitar.
+268a0	Fokus cari Sand Lookout di sekitar Sandstorm Desert.
+268f0	Tak ada urusan di sini. Kamu harus masuk ke Akatsuki Hideout.
+26940	Fokus buka segel Five-Seal Barrier dulu!
+26980	Deidara tak pergi ke arah sini. Cari hutan di tengah lembah!
+269e0	Serahkan Sasori pada Sakura. Kamu harus mengejar Deidara!
+26a30	Tak ada urusan di Hidden Grass. Urus tugasmu sekarang dulu.
+26a80	Belum punya surat izin. Pergi ke Sunagakure tuk mendapatkannya.
+26ae0	Pergi selidiki ulang Akatsuki Hideout dulu!
+26b20	Fokus selidiki ulang Akatsuki Hideout dulu!
+26b60	Pintunya tak mau terbuka...
+26b80	Tak perlu ke tempat lain. Pergi ke bagian terdalam Chambers of Darkness!
+26c10	Rasengan bisa menghancurkan dinding dan batu tertentu.
+26c50	Demon Wind Shuriken bisa mengaktifkan sakelar tertentu.
+26c90	Shadow Clone berguna untuk menemukan item tersembunyi seperti peti harta atau jebakan di sekitarmu.
+26d00	Chidori bisa menghancurkan dinding dan batu tertentu.
+26d50	Shuriken bisa diarahkan untuk menekan sakelar.
+26d90	Herculean Power Punch bisa menghancurkan dinding dan batu tertentu.
+26e00	Medical Ninjutsu bisa memulihkan efek status seluruh anggota tim.
+26e70	Pakkun bisa dipanggil untuk menekan sakelar.
+26ed0	Ninja Hound berguna untuk menemukan item tersembunyi seperti peti harta atau jebakan di sekitarmu.
+26f40	Byakugan berguna menemukan item tersembunyi seperti peti harta atau jebakan di sekitar.
+26fc0	Burung bisa dipakai untuk menekan sakelar.
+27010	Tikus berguna untuk menemukan item tersembunyi seperti peti harta atau jebakan di sekitarmu.
+27070	<WHITE>Di <color00FFFF>Seri Laga Utama<WHITE>, kalahkan serangkaian lawan untuk meraih hadiah.
+270e0	<WHITE>Di <color00FFFF>Survival Epik<WHITE>, lihat seberapa jauh kamu bertahan melawan musuh acak.
+27160	<WHITE>Di <color00FFFF>Laga Kustom<WHITE>, atur syarat laga sesukamu lalu bertarung.
+271c0	<WHITE>Keluar dari <color00FFFF>Laga Panas<WHITE>?
+27200	<WHITE>Main <color00FFFF>Survival Epik<WHITE>?
+27248	Kalah
+27260	Waktu: %1
+272b0	Laga Spesial
+272c0	Pilih level.
+272d0	Pilih rank.
+272e0	Sudah yakin?
+272f0	Hadiah Lulus
+27300	Hadiah Lulus Lvl
+27320	<color0808C0>%1<BLACK> selesai!<br><br>Kini buka laga rank <color0808C0>%2<BLACK>!
+27380	<color0808C0>%1<BLACK> selesai!<br><br>Kini buka laga level <color0808C0>%2<BLACK>!
+273e0	<color080860>Hadiah Seri Laga Utama<BLACK>!<br><br>Kamu dapat <color0808C0>Stealth Gear<BLACK>!<br><br>Tingkat kesulitan tertinggi, Ultimate, kini terbuka di Free Battle dan pengaturan Difficulty Level. Ayo coba!
+274e0	<color080860>Hadiah rank!<br><BLACK><br>Kamu dapat <color0808C0>%2<BLACK> untuk <color0808C0>rank %1<BLACK>!
+27550	Total Hitung:
+27560	Laga Panas
+27580	Seri Laga Utama
+27598	Survival Epik
+275b0	Laga Kustom
+27678	Saudara Pasir
+27690	Pembunuh Kabut
+276b0	Tim Kurenai Baru
+276c8	Tim Asuma Baru
+276d8	Tim Guy Baru
+276f0	Tim Kakashi Baru
+27708	Jonin Rank A
+27718	Jonin Rank B
+27730	Juara Desa Pasir
+27748	Lima Suara
+27758	Para Penjahat
+27770	Tiga Sannin Hebat
+27798	Tim Hokage
+277a8	VS Spesial
+277b8	Lima Pirang
+277d0	Pasukan Boneka
+277f0	Guru Konoha
+27820	Yang Terhebat
+284d0	<WHITE>Kini bisa pakai<br><color00FFFF>%1<WHITE><br>di <color00FFFF>Lawan Bebas<WHITE>.
+28530	<WHITE>Kini kamu bisa pakai<br>Karakter Link <color00FFFF>%1<WHITE><br>di <color00FFFF>Lawan Bebas<WHITE>.
+285b8	Waktu Reuni
+285d0	Wajah Lama
+285e0	Pasangan Akatsu
+285f0	Serang Kazekage
+28608	Saudara
+28618	Selamatkan Kazekage
+28630	Negeri Sungai
+28650	Misi Bantuan Tim Kakashi
+286a0	Iblis Kabut, lagi
+286c0	Mata Merah
+286d0	Semangat Pudar
+286e0	Naruto dan Gaara
+28700	Segel Lima Lapis
+28718	Wafatnya Gaara
+28728	Amarah Membara
+28740	Kekuatan Sakura
+28760	Sakura dan Nenek Chiyo
+28780	Harapan yang Dititip
+28798	Era Baru
+287b0	Kredit Penyelamatan
+287d0	Manusia Kegelapan Abadi
+287f0	Kembali ke Konoha
+28808	Tiga Anggota Lama
+28820	Ninja Misterius
+28840	Tim Kakashi yang Baru
+28860	Tekad Naruto
+28880	Ikatan dan Perasaan
+288a0	Kegilaan Menggema I
+288c0	Kegilaan Menggema II
+288e0	Laga Ninja Medis
+28900	Laga Ninja Medis II
+28920	Ikatan Berdua
+28930	Waktu Reuni I
+28940	Mode Bangkit Ekor 4
+28960	Waktu Reuni II
+28990	Naruto... dan Sakura...
+289a8	Suara itu...
+289c0	Akhirnya... kutemu kau!
+289e8	Sa-Sasuke...
+28a00	Untuk apa kau datang jauh-jauh kemari?
+28a28	Membawa...
+28a40	Membawamu pulang!
+28a60	Kau masih kekanak-kanakan, Naruto.
+28a90	Kukira kau ingin menjadi Hokage.
+28ad8	(Cepat sekali!)
+28ae8	Waktu itu...
+28b00	Hanya isengku saja yang menyelamatkanmu.
+28b30	Kali ini sifat iseng itulah yang akan membuatmu tewas.
+28b70	Bagaimana jadi Hokage... jika satu teman saja tak bisa kuselamatkan?
+28bb8	Bukan begitu?
+28be0	Tebus Kazekage
+28bf0	Kau telat...
+28c00	Cepat bersiaplah.
+28c20	Jinchuriki ini ternyata cukup kuat. Hmm...
+28c50	Berkumpullah di depanku...
+28c70	Sekarang dimulai...
+28cc0	Sudah selesai...?
+28cd8	Mengesankan...
+28cf0	Latihan segini saja memang belum cukup, ya?
+28d30	Dia bertarung cukup baik...
+28d50	Reuni dengan Sasuke
+28d68	Siapa dia?!
+28d80	Kita harus menangkapnya dan menyerahkannya ke Divisi Interogasi!
+28dd0	Aku di belakangmu, Naruto. Majulah!
+28e28	Chakra ini...
+28e50	Ini baru terasa seperti Jinchuriki.
+28e80	Dirimu yang sekarang vs Sasukeku... Ingin kulihat siapa yang lebih kuat di antara kalian...
+28ee0	Sasuke bukan milikmu!
+28f00	Jangan bicara seolah kau memilikinya!
+28f30	Kurang ajar!
+28f40	Heh heh... Anak yang nakal sekali...
+28f70	Ini bakal menyenangkan!
+28fa0	Sasuke, tunggu!
+28fb0	Itu...
+28fc0	Pertahanan yang hebat...
+28fe0	Simpan data?
+28ff0	Kembali ke layar judul?
+29010	Tidak ada data yang bisa dimuat.
+29038	Waktu Main
+29060	Tidak ada memory card (PS2) di <br>slot 1 MEMORY CARD.<br>Harap pasang memory card (PS2) di<br>slot 1 MEMORY CARD.
+290e0	Ruang kosong memory card (PS2) di<br>slot 1 kurang. Butuh minimal 102 KB <br>ruang kosong untuk menyimpan data<br>Naruto Shippuden: Ultimate Ninja 5.
+291d0	Memory card (PS2) di <br>slot 1 belum diformat.<br>Format memory card (PS2)?
+29230	Pilih slot MEMORY CARD untuk menyimpan.
+29260	Pilih data yang ingin dimuat.
+29280	Muat data ini?
+29290	Memuat dari memory card (PS2).<br>Jangan lepas memory card (PS2), stik, atau mematikan/mereset konsol.
+29310	Selesai dimuat.
+29320	Gagal memuat!
+29330	Pilih tempat penyimpanan.
+29350	Menyimpan ke memory card (PS2) di <br>slot 1.<br>Jangan lepas memory card (PS2), <br>stik, atau mematikan/mereset konsol.
+293f0	Tersimpan.
+29400	Gagal simpan!
+29410	Buat data baru?
+29430	Data lama akan hilang jika ditimpa.<br>Timpa data?
+29470	Memformat memory card (PS2) di <br>slot 1.<br>Jangan lepas memory card (PS2), <br>stik, atau mematikan/mereset konsol.
+29510	Format selesai.
+29528	Format gagal!
+29540	Membuat data Naruto Shippuden: Ultimate Ninja 5<br>di memory card (PS2) slot 1.<br>Jangan lepas memory card (PS2),<br>stik, atau mematikan/mereset konsol.
+29600	Data Naruto Shippuden: Ultimate Ninja 5 <br>telah dibuat di memory card (PS2) pada <br>slot 1 MEMORY CARD.
+29670	Gagal membuat data simpanan.
+296a0	Data Naruto Shippuden: Ultimate Ninja 5 tidak <br>ditemukan di memory card (PS2) slot 1. <br>Buat data baru Naruto Shippuden: Ultimate Ninja 5?
+29740	Data Naruto Shippuden: Ultimate Ninja 5 <br>tidak ditemukan di memory card (PS2) <br>slot 1. Harap pasang memory card (PS2) <br>dengan data game tersebut.
+29800	Data Naruto Shippuden: Ultimate Ninja 5 di <br>memory card (PS2) slot 1 rusak!<br>Harap hapus data melalui browser internal <br>konsol.
+298b0	Gagal memuat!
+298c0	Data Naruto Shippuden: Ultimate Ninja 5<br>di memory card (PS2) slot 1 rusak!<br>Pulihkan data tersebut?
+29940	Memulihkan data di memory card (PS2) slot 1.<br>Jangan lepas memory card (PS2), stik, atau mematikan/mereset konsol.
+299e0	Gagal pulihkan!
+299f0	Pemulihan selesai.
+29a10	Tidak ada memory card (PS2).<br>Pasang memory card (PS2) di slot 1 MEMORY CARD.<br>Butuh minimal 102 KB ruang kosong untuk menyimpan data Naruto Shippuden: Ultimate Ninja 5. Tetap mulai game?
+29af0	Ruang kosong memory card (PS2) di slot 1 kurang. Butuh minimal 102 KB untuk menyimpan data Naruto Shippuden: Ultimate Ninja 5. Tetap mulai game?
