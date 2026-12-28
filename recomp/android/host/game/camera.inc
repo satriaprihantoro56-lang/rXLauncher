@@ -3,6 +3,9 @@
         // Once a fight is seen, stay wide until the fight overlay or round ends. Pauses, hit stops and
         // Jutsu stop the fighter tick for a while, and the picture must not jump to 4:3 and back.
         static bool s_inFight = false;
+        // Penuh/4:3: no wider camera, so the renderer must not apply its 21:9 per-draw rules.
+        if (hl_game::g_cameraXScale.load(std::memory_order_relaxed) >= 0.999f)
+            return false;
         const int mode = hl_game::overlay();
         if (mode != 1 || read32(kRoundEndPanel) != 0u)
         {

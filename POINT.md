@@ -1,3 +1,29 @@
+## v2.14 - belum di-build / dites
+- Menu: hanya FPS (30/60) + Frame Generation. "Unlock 60 FPS" dihapus, pacer lama selalu mati.
+
+## v2.13 - EKSPERIMEN 60 Hz, belum di-build / dites
+- recomp/patches/fps60.py (3 kata ELF) + vblank 60 Hz di build.yml. Unlock 60 di menu harus Mati.
+- Belum: skala overlay/cutscene; mode divider 2 jalan 1,2x; HP lambat = slow motion.
+
+## v2.12 - build PEREKAM PGO (lebih lambat, sementara)
+- Frame berat: EE ~36 ms (kode game hasil recomp), build belum pernah pakai PGO.
+- Alur: main 1 fight, salin files/pgo/*.profraw terbaru, gzip ke recomp/android/pgo/, hapus RECORD, push.
+- 60 fps belum: logika PAL 50 Hz.
+
+## v2.11 - belum di-build / dites HP
+- HP user: menu 50 fps, fight 20-35 tidak stabil, audio kresek.
+- Fight dikunci 25 setelah 2x gagal 50. AAudio melambat saat antrean tipis (anti kresek).
+- Belum: kurangi beban VU1/GS (perlu profil HL_PERF saat fight), IOP native.
+
+## v2.10 - tes governor PC, belum di-build / dites HP
+- 60 FPS: pacer lama mengukur vsync (selalu 20 ms) sehingga HP lambat jadi slow motion. Sekarang `Governor` mengukur frame logika; 50 fps bila sanggup, selain itu 25 fps asli.
+- Belum: IOP native (pemutar bank/sequencer), delta time penuh.
+
+## v2.09 - belum di-compile / dites HP
+- Rasio dipaksa "Penuh" sekali (`fill_v209`) supaya aturan 21:9 per-draw tidak jalan. Gambar jadi melar.
+- Menu Online: daftar satu kolom, lebih kecil, tema oranye menu utama.
+- Belum: stuck NPC, 60 FPS, story Indonesia, full native.
+
 ## v2.08 - cek tipe Kotlin (stub) lulus, belum di-build APK / dites HP
 - Menu pengaturan dibuat ulang mengikuti mockup 1344x756 (`MenuSkin.kt`, `assets/menu/`). Layar lebih lebar: kiri rata kiri, kanan rata kanan.
 - Musik jadi ikon sendiri di kanan atas, tidak ada lagi di MANAGER. TAMPILAN: rasio, FPS, bahasa; opsi grafis pindah ke GRAFIS. L1/R1 kini ganti tab.

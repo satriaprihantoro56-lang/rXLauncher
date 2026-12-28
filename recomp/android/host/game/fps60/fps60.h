@@ -118,6 +118,44 @@ namespace hl_fps60
         }
     };
 
+// v2.10: decides 50 fps (step 1) or the original 25 fps (step 2) from the time between real
+// logic frames. Vsync timing cannot see a slow phone: it stays 20 ms however slow the game is.
+    struct Governor
+    {
+        double last = -1.0, avg = 20.0, retryAt = 0.0, backoff = 3000.0, since = 0.0;
+        int frames = 0, fails = 0;
+        bool full = true;
+
+        void frame(double now)
+        {
+            const double dt = last < 0.0 ? -1.0 : now - last;
+            last = now;
+            if (!full)
+            {
+                if (fails < 2 && now >= retryAt) // two failures: stay at 25 until the fight ends
+                {
+                    full = true;
+                    avg = 20.0;
+                    frames = 0;
+                    since = now;
+                }
+                return;
+            }
+            if (dt < 0.0 || dt > 150.0) // pause or loading
+                return;
+            avg += (dt - avg) * 0.15;
+            if (++frames >= 8 && avg > 23.0) // under ~43 fps would be slow motion at step 1
+            {
+                full = false;
+                ++fails;
+                if (now - since > 10000.0)
+                    backoff = 3000.0;
+                retryAt = now + backoff;
+                backoff = backoff * 2.0 > 30000.0 ? 30000.0 : backoff * 2.0;
+            }
+        }
+    };
+
 #ifndef HL_FPS60_PURE_HEADER
     bool enabled();
     void installHooks(::PS2Runtime *runtime);

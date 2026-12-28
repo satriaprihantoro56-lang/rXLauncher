@@ -121,6 +121,7 @@ class GameActivity : Activity() {
         runCatching { File(paths.root, "nsun5_boot.txt").writeText("=== NSUN5 boot ===\n") }
         bootLog("onCreate start")
         es = EngineSettings(paths.settings)
+        es.set(EngineSettings.FPS60, 0) // v2.14: one FPS setting only; the old pacer stays off
         // Undo what v2.03 forced, only for phones that ran it.
         if (es.get("mig_203", 0) == 1) {
             es.set(EngineSettings.ASPECT, 2333)
@@ -137,6 +138,11 @@ class GameActivity : Activity() {
             if (!ui.getBoolean("full_v1", false)) {
                 ui.edit().putBoolean("full_v1", true).apply()
                 es.set(EngineSettings.ASPECT, 2333)
+            }
+            // v2.09: fill the screen once. "Penuh" has no per-draw 21:9 rules (the source of the boxes).
+            if (!ui.getBoolean("fill_v209", false)) {
+                ui.edit().putBoolean("fill_v209", true).apply()
+                es.set(EngineSettings.ASPECT, 0)
             }
             // start from the screen's own resolution (100%) once
             if (!ui.getBoolean("res_native", false)) {

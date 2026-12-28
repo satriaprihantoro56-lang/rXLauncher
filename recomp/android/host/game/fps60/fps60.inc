@@ -12,6 +12,8 @@ namespace hl_fps60
         uint8_t g_saved = 0u;    // original divider before we changed it
         uint32_t g_fighter = 0u;
         Pacer g_pacer{};
+        Governor g_gov{};
+        uint32_t g_meter = 0u;
         std::chrono::steady_clock::time_point g_t0{};
 
         double nowMs()
@@ -84,6 +86,8 @@ namespace hl_fps60
         const bool inFight = (overlay == 1);
         if (!inFight)
         {
+            g_gov = Governor{};
+            g_meter = 0u;
             if (g_on)
             {
                 divider = g_saved ? g_saved : 2u;
@@ -95,7 +99,13 @@ namespace hl_fps60
         const PaceResult pr = g_pacer.tick(enabled(), /*isEvent=*/false, nowMs(), /*periodMs=*/40.0);
         if (!g_on)
             g_saved = divider;
-        if (enabled() || pr.waitDiv != 2u)
+        if (enabled())
+        {
+            g_on = true;
+            g_step = g_gov.full ? 1u : 2u;
+            divider = g_step; // step and wait always match, so game speed stays 1x
+        }
+        else if (pr.waitDiv != 2u)
         {
             g_on = true;
             g_step = pr.step;
@@ -115,6 +125,11 @@ namespace hl_fps60
     {
         if (!enabled() || rdram == nullptr || fighterAddr == 0u || fighterAddr > 0x2000000u - 0x4c8u)
             return;
+        const double now = nowMs();
+        if (g_meter == 0u || (fighterAddr != g_meter && now - g_gov.last > 500.0))
+            g_meter = fighterAddr;
+        if (fighterAddr == g_meter)
+            g_gov.frame(now);
         if (g_fighter == 0u)
             g_fighter = fighterAddr;
         static uint64_t s_next = 0u;
