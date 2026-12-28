@@ -130,7 +130,7 @@ namespace hl_fps60
         if (g_speedOrig != nullptr)
             runtime->registerFunction(0x311680u, speedHook);
         resetGovernors();
-        std::fprintf(stderr, "[fps60] v2.46 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
+        std::fprintf(stderr, "[fps60] v2.47 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
                      g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
     }
 
@@ -176,10 +176,10 @@ namespace hl_fps60
         {
             resetGovernors();
             g_meter = 0u;
-            // v2.46: menus, films, talks and Master Mode on the 60 Hz field, the game keeps its own divider:
-            // PAL's 25 becomes 30 and 50 becomes 60. HL_HZ50=1 = PAL again. Online stays PAL.
-            static const bool s_pal = [] { const char *e = std::getenv("HL_HZ50"); return e && e[0] == '1'; }();
-            const bool ntsc = !s_pal && !hl_online::active();
+            // v2.47: v2.46 put these screens on 60 Hz and the boot stopped on a black screen after the opening film
+            // (as v2.15 did). PAL again; HL_HZ60=1 only for testing.
+            static const bool s_ntsc = [] { const char *e = std::getenv("HL_HZ60"); return e && e[0] == '1'; }();
+            const bool ntsc = s_ntsc && !hl_online::active();
             setHz(runtime, ntsc ? 60 : 0);
             if (ntsc && runtime != nullptr)
                 runtime->eeScheduler().setVideoMode(2u); // the game's own video reset may have put PAL back

@@ -1,3 +1,6 @@
+## v2.47 - belum di-build / dites HP
+- v2.46 (60 Hz di luar fight) = layar hitam setelah film pembuka di HP (log: 60 fps, 0 MB/f). Dikembalikan ke PAL. Jangan dipaksa lagi tanpa memperbaiki jalur film/loading.
+
 ## v2.46 - belum di-build / dites HP
 - Permintaan user: di luar fight 25->30 dan 50->60 (vblank 60 Hz, divider game dibiarkan). HL_HZ50=1 = PAL. Online tetap PAL.
 - Akibat: kecepatan logika di layar itu 1,2x. Risiko: sinkron suara film. Cek intro, film, percakapan, Master Mode.
