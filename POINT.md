@@ -1,3 +1,7 @@
+## v2.31 - belum di-build / dites HP
+- CI v2.30 gagal: 'SHELL:-include' tidak berlaku di properti per-file (dan membuat unity build mati, 22737 langkah). Blok itu dibuang.
+- Helper patch pindah ke un5k.h (salinan per file akan bentrok di unity build).
+
 ## v2.30 - belum di-build / dites HP\n- CI sebelumnya GAGAL: sub_005E4E70.cpp 'g_un5FpsShift' tidak dideklarasikan. Include dipindah ke atas file + force include di CMake.\n- Story: repack blok dinyalakan lagi (baris pendek meminjamkan ruang). Log CI mencetak jumlah baris yang tampil Indonesia. Kalau NPC macet, matikan lagi.\n\n## v2.29 - belum di-build / dites HP
 - Menu: "FPS Jutsu & Jeda" dan "Rekam Bug" dibuang (user: menu jangan diisi opsi tidak berguna). Jutsu ikut FPS. Export Log tetap ada.
 

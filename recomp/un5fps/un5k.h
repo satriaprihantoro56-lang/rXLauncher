@@ -71,3 +71,8 @@ bool un5FpsOnce(uint32_t site, uint32_t obj);
 inline int un5FpsMapSw(int) { return 1; }
 inline constexpr int g_un5FpsActorDt = 1;
 inline constexpr int g_un5FpsAnimFull = 0;
+// used by patch points
+static inline int un5ItemAge(int c) { return !g_un5FpsShift || g_un5FpsActorDt == 0 ? c : un5FpsFrameStep() ? c >> g_un5FpsShift : -1; }
+static inline int un5TrackLife(int n) { return n < 2 ? n : n << g_un5FpsShift; }
+static inline int un5TrackPoints(int n) { return n < 2 ? n : ((n - 1) << g_un5FpsShift) + 1; }
+static inline int un5TrackSub(int n) { const int s = ((n + 1) >> g_un5FpsShift) - 1; return s < 0 ? 0 : s; }

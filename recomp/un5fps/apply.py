@@ -5,11 +5,9 @@ import os, re, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 src_dir, unit = sys.argv[1], sys.argv[2].upper()
-helpers, entries = [], []
+entries = []
 for line in open(os.path.join(here, "un5k.cpppatch"), encoding="utf-8").read().split("\n"):
-    if line.startswith("%helper "):
-        helpers.append(line[8:])
-    elif line.startswith("@"):
+    if line.startswith("@"):
         m = re.match(r"@(\w+) (?:(\w+):)?0x([0-9a-f]+)$", line)
         entries.append((m[1], m[2] or "ELF", int(m[3], 16), []))
     elif line.startswith("    ") and entries:
@@ -74,6 +72,6 @@ for name, list_ in by_file.items():
         changed = True
     if changed:
         # at the very top: a later #include in the file must not put the declarations below their first use
-        lines[0:0] = ['#include "un5k.h"', "#include <algorithm>"] + helpers
+        lines[0:0] = ['#include "un5k.h"', "#include <algorithm>"]
         open(path, "w", encoding="utf-8").write("\n".join(lines))
 print("un5k %s: %d applied, %d skipped, of %d" % (unit, done, missed, len(todo)))
