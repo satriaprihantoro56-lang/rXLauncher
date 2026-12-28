@@ -13,6 +13,7 @@ int main()
     const HlStoryId table[] = {{h("Do you have a moment now?"), 25, "Ada waktu?"},
                                {h("What is it?"), 11, "Ada apa memangnya?"}};
     hl_story::State s;
+    s.repack = true;
     hl_story::apply(ram, s, table, 2);
     const std::string got(reinterpret_cast<char *>(ram + base));
     assert(got.size() == n);

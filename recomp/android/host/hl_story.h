@@ -18,6 +18,7 @@ namespace hl_story
 
     struct State
     {
+        bool repack = false; // off: suspected NPC dialog freeze in v2.00
         std::unordered_map<uint32_t, const HlStoryId *> map;
         uint32_t at = 0x100000u;
         uint32_t logged = 0u;
@@ -121,7 +122,7 @@ namespace hl_story
             count += (ram[d] - '0') * mul;
         if (count == 0u || count > 2000u)
             return;
-        if (sep == '#' && repackBlock(ram, at, s))
+        if (s.repack && sep == '#' && repackBlock(ram, at, s))
             return;
         uint32_t p = at, done = 0u, tooLong = 0u, firstLine = 0u, emptyRun = 0u;
         for (uint32_t k = 0; k < count * 2u + 4u && p < kRam && emptyRun < 3u; ++k)

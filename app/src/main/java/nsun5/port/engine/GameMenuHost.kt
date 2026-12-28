@@ -81,7 +81,7 @@ class GameMenuHost(
     private var activeTab = 0
     private var promptedThisOpen = false
 
-    private val tabs = listOf("Tampilan", "Grafis", "Driver", "Kontrol", "Online", "Mod", "Musik", "Sistem")
+    private val tabs = listOf("TAMPILAN", "GRAFIS", "DRIVER", "KONTROL", "ONLINE", "MANAGER")
 
     init {
         isClickable = true
@@ -483,9 +483,11 @@ class GameMenuHost(
             2 -> buildDriverTab()
             3 -> buildControlsTab()
             4 -> buildOnlineTab()
-            5 -> buildModsTab()
-            6 -> MusicTab.build(context, content, { actions.openMusic() }, ::rerender)
-            else -> buildSystemTab()
+            else -> {
+                MusicTab.build(context, content, { actions.openMusic() }, ::rerender)
+                buildModsTab()
+                buildSystemTab()
+            }
         }
 
         if (animate) {
@@ -813,7 +815,6 @@ class GameMenuHost(
     private fun buildAppSection() {
         sectionLabel("SISTEM")
         val sg = glassGroup()
-        addRow(sg, "playfill", "Musik", "Buka pemutar musik") { actions.openMusic() }
         addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5.log (timpa yang lama)") { exportLog() }
         addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
         addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {
@@ -865,30 +866,11 @@ class GameMenuHost(
         addDivider(g)
         val r = hLine()
         r.setPadding(dp(14), dp(7), dp(14), dp(7))
-        if (iconName != null) {
-            val badge = FrameLayout(context).apply {
-                background = makeGlassSurfaceDrawable(dp(9).toFloat(), alphaFill = 0x22, alphaStroke = 0x2E)
-                addView(
-                    android.widget.ImageView(context).apply {
-                        setImageDrawable(Ic(iconName))
-                        setColorFilter(COLOR_TEXT)
-                    },
-                    LayoutParams(dp(15), dp(15), Gravity.CENTER),
-                )
-            }
-            r.addView(badge, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(11) })
-        }
-        val col = vCol()
-        col.addView(
-            makeText(title, 13.5f, COLOR_TEXT, 600).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }
-        )
-        if (!sub.isNullOrEmpty()) {
-            col.addView(makeText(sub, 11f, COLOR_DIM, 400).apply { maxLines = 2 })
-        }
-        r.addView(col, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        r.setPadding(dp(16), dp(13), dp(10), dp(13))
+        r.addView(makeText(title.uppercase(), 13.5f, COLOR_TEXT, 700).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         for (t in trailing) {
             val lp = (t.layoutParams as? LinearLayout.LayoutParams)
                 ?: LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
@@ -896,6 +878,13 @@ class GameMenuHost(
             r.addView(t, lp)
         }
         if (onClick != null) {
+            if (trailing.isEmpty()) r.addView(makeText("›", 20f, COLOR_ORANGE, 700))
+            r.background = android.graphics.drawable.StateListDrawable().apply {
+                val hi = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xCCFF8A1E.toInt(), 0x00FF8A1E))
+                addState(intArrayOf(android.R.attr.state_pressed), hi)
+                addState(intArrayOf(android.R.attr.state_focused), hi)
+            }
+            r.isFocusable = true
             r.isClickable = true
             r.setOnClickListener {
                 Sfx.click()

@@ -269,8 +269,7 @@
                     s_lastCur = msCur;
                     s_lastId = msId;
                     s_lastRaw = rawId;
-                    std::fprintf(stderr, "[mm-diag] v%llu menu=%x state=%u count=%u cursor=%u modeId=%u ovl=%d rawId=%u\n",
-                                 static_cast<unsigned long long>(tick), msMenu, msState, msCnt, msCur, msId, curOvl, rawId);
+                    (void)msMenu; // log dibuang: membanjiri logcat tiap 2 frame
                 }
                 static uint64_t s_state6Start = 0u;
                 static bool s_state6Dumped = false;

@@ -53,6 +53,14 @@ namespace hlgs::layout
         const bool box = std::fabs(lo - left) <= 14.0f && std::fabs(hi - right) <= 14.0f;
         // 2. a one-colour flash that also zooms or shakes: wider than the box, over the middle
         const bool flash = !textured && flat && hi - lo >= hs * 512.0f - 14.0f && lo <= 160.0f && hi >= 352.0f;
+        // zoom or shake copies of the frame (jutsu cut-ins): wider than the box, over the middle
+        const bool zoom = textured && fromRenderTarget && hi - lo >= hs * 512.0f - 14.0f && lo <= 160.0f && hi >= 352.0f;
+        if (zoom)
+        {
+            for (auto &p : v)
+                p.x = std::clamp(256.0f + (p.x - 256.0f) / hs, 0.0f, 512.0f);
+            return true;
+        }
         if (box || flash)
         {
             const float k = 512.0f / (hi - lo);
@@ -107,7 +115,9 @@ namespace hlgs::layout
             if (want != requested)
             {
                 *this = FrameGenGovernor{};
-                requested = current = want;
+                requested = want;
+                current = 1;
+                wait = 100;
                 cooldown = 75;
             }
             if (sinceRaise < 100000)
@@ -162,7 +172,7 @@ namespace hlgs::layout
         const float h = maxY - minY;
         const bool isDarkBar = !textured && r <= 12.0f && g <= 12.0f && b <= 12.0f;
         const bool touchesEdge = (minX <= 8.0f || maxX >= 504.0f);
-        if (isDarkBar && touchesEdge && w >= 64.0f && h >= 1.0f && h <= 448.0f)
+        if (isDarkBar && touchesEdge && w >= 16.0f && h >= 1.0f && h <= 448.0f)
             return true;
         if (textured && w >= 240.0f && minY <= 12.0f && maxY >= 436.0f)
             return true;

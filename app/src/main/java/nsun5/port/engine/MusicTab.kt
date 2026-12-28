@@ -47,7 +47,7 @@ object MusicTab {
             row("Berikutnya  ›") { send("next") }
             row("Acak") { send("shuffle") }
         }
-        row("Cari / tambah lagu") { openPlayer() }
+        row("Tambah lagu") { openPlayer() }
         MusicService.queue.forEachIndexed { i, t ->
             row("${i + 1}.  ${t.title}", i == MusicService.currentIndex) { send("play", i) }
         }

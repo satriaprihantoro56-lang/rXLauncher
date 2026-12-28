@@ -1,3 +1,20 @@
+## v2.05 - belum di-compile
+- Quad putih polos setinggi layar saat fight dibuang (bukan dilebarkan). Kalau kotak putih masih ada, sumbernya draw bertekstur.
+
+## v2.04 - tes layout PC lulus, belum di-compile Android / dites HP
+- Paksaan v2.03 (Penuh, frame gen mati) dibatalkan.
+- 21:9: salinan frame yang di-zoom/goyang dan scissor kotak 4:3 dilebarkan; garis gelap loading >=16 px tidak disempitkan.
+- Frame gen mulai 1x, naik hanya kalau HP sanggup.
+- Belum terbukti: tanpa data gambar momen itu, aturan 21:9 berdasarkan ukuran di screenshot.
+
+## v2.03 - belum di-compile
+- Default Penuh + frame gen mati + render 1x, diterapkan sekali lewat `mig_203` (GameActivity). Menghindari kotak 4:3 dan garis loading dari penyempitan 21:9.
+- Belum: 21:9 tanpa kotak, FPS 60 stabil (VU1/GS).
+
+## v2.02 - belum di-compile
+- Log [mm-diag] dibuang. Story repack dimatikan (dugaan stuck NPC). Island tanpa izin overlay. Setting 6 tab ringkas.
+- Belum: tengah layar putih/4:3 (ultimate, winner, start battle, jutsu), garis loading Master Mode, FPS stabil, frame gen.
+
 ## v2.01 - belum di-compile
 - Menu game: layar penuh, tab dan nilai pakai ‹ ›, petunjuk tombol PS2, tab Musik (`engine/MusicTab.kt`). Tema tetap oranye.
 - Belum: tulis ulang Dynamic Island + pemutar penuh, hapus sisa liquid glass.

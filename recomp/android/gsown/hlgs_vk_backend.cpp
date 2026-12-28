@@ -3986,6 +3986,26 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
+        // The big white box in a fight is dropped, not widened (owner: it must not be there).
+        if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && m_impl->wideCam.load(std::memory_order_relaxed) &&
+            m_impl->pendingDraws.size() >= 8u)
+        {
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            bool white = true;
+            for (const auto &vv : m_verts)
+            {
+                x0 = std::min<float>(x0, vv.x);
+                x1 = std::max<float>(x1, vv.x);
+                y0 = std::min<float>(y0, vv.y);
+                y1 = std::max<float>(y1, vv.y);
+                white = white && vv.r >= 245.0f && vv.g >= 245.0f && vv.b >= 245.0f;
+            }
+            if (white && x0 <= 160.0f && x1 >= 352.0f && y0 <= 8.0f && y1 >= 392.0f && y1 - y0 >= 432.0f)
+            {
+                ++m_impl->statEarlyDrop;
+                return;
+            }
+        }
         // Full-screen flashes and post effects the game narrowed in a wide fight fill the screen again.
         // Before the white-flash rule below, so a widened flash is treated like any other.
         if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
@@ -3994,6 +4014,16 @@ namespace hlgs
         {
             d.scissorX0 = 0;
             d.scissorX1 = 511;
+        }
+        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed))
+        {
+            const float k = m_impl->hudScale.load(std::memory_order_relaxed);
+            if (k < 0.995f && std::fabs(d.scissorX0 - 256.0f * (1.0f - k)) <= 14.0f &&
+                std::fabs(d.scissorX1 - 256.0f * (1.0f + k)) <= 14.0f)
+            {
+                d.scissorX0 = 0;
+                d.scissorX1 = 511;
+            }
         }
         // v1.88 (Bug #2 WINNER): expand any game-side 4:3 scissor when result stretch is active
         // so background demon/summon portraits are never sliced vertically at the 4:3 edges.
