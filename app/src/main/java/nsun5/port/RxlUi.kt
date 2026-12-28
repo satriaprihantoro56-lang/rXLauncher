@@ -43,7 +43,7 @@ internal object Rxl {
             else -> "fonts/kanit_regular.ttf"
         }
         return fonts.getOrPut(path) {
-            runCatching { Typeface.createFromAsset(c.assets, path) }.getOrDefault(Typeface.DEFAULT)
+            runCatching { AppRes.font(c, path) }.getOrDefault(Typeface.DEFAULT)
         }
     }
 

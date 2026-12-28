@@ -20,7 +20,7 @@ object MenuSkin {
 
     private var face: Typeface? = null
     fun font(c: Context): Typeface = face ?: runCatching {
-        Typeface.createFromAsset(c.assets, "fonts/opensans_cond_bold.ttf")
+        nsun5.port.AppRes.font(c, "opensans_cond_bold")
     }.getOrDefault(Typeface.DEFAULT_BOLD).also { face = it }
 
     private abstract class Flat : Drawable() {

@@ -2817,9 +2817,10 @@ namespace hlgs
             const float sh = static_cast<float>(targetExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
             float effAspect = aspectRatio;
-            // v2.33: with 16:9 / 21:9 chosen, only the wide 3D camera fills the screen. 2D screens (intro, menus,
-            // loading) are shown as one 4:3 picture instead of being stretched. "Penuh" (hudScale 1) is unchanged.
-            if (!wideCam.load(std::memory_order_relaxed) && !stretch.load(std::memory_order_relaxed) &&
+            // v2.35: every screen follows "Rasio Layar" (2D screens are stretched to it). HL_2D_BOX=1 = v2.33's
+            // 4:3 picture for intro, menus and loading.
+            static const bool s_box2d = [] { const char *e = std::getenv("HL_2D_BOX"); return e && e[0] == '1'; }();
+            if (s_box2d && !wideCam.load(std::memory_order_relaxed) && !stretch.load(std::memory_order_relaxed) &&
                 hudScale.load(std::memory_order_relaxed) < 0.995f)
                 effAspect = 4.0f / 3.0f;
             if (effAspect > 0.1f && sh > 1.0f)

@@ -92,7 +92,7 @@ class TrainingQueueOverlay(private val activity: Activity, private val paths: Ga
     private val who = ByteArray(12).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, activity.resources.displayMetrics)
-    private fun font(assetPath: String, fallback: Typeface) = runCatching { Typeface.createFromAsset(activity.assets, assetPath) }.getOrNull() ?: fallback
+    private fun font(assetPath: String, fallback: Typeface) = runCatching { nsun5.port.AppRes.font(activity, assetPath) }.getOrNull() ?: fallback
 
     fun attach(layout: ViewGroup) {
         root = layout

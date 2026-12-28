@@ -9,7 +9,7 @@
         const uint32_t id = read32(kTextOverlay + 4u);
         return id >= 4u && id <= 8u ? static_cast<int>(id - 4u) : 0;
     }
-    // Indonesian strings of the program (hl_indo_elf.h); menu and story text come from indo.pak on the disc reads.
+    // Indonesian strings of the program (hl_indo_elf.h); menu and story text come from TEXTIND.BIN on the disc reads.
     // Only a place that still holds exactly the other language's bytes is written.
     void applyTextId(uint8_t *rdram, bool on)
     {

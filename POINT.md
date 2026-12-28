@@ -1,3 +1,16 @@
+## v2.37 - belum di-build / dites HP
+- assets/ hanya TEXTIND.BIN (dulu indo.pak). Font -> res/font, gambar menu -> res/drawable-nodpi, dibaca lewat AppRes.
+- res/ di APK release dipendekkan (enableResourceOptimizations=true); baseline.prof dimatikan.
+- BELUM: transisi Start Battle rusak (745256.jpg), butuh rekaman + log.
+
+## v2.36 - belum di-build / dites HP
+- Ultrawide beda dengan Penuh (permintaan user): menu dll. di luar fight ikut kamera lebar dan aturan 2D 21:9. HL_WIDE_MENU=0 = v2.35.
+- Risiko belum dicek: latar/elemen 2D menu bisa menyisakan tepi kosong atau garis.
+
+## v2.35 - belum di-build / dites HP
+- Menu, intro, loading kembali mengikuti Rasio Layar (21:9 penuh, gambar 2D melar). Kotak 4:3 v2.33 hanya dengan HL_2D_BOX=1.
+- Belum dicek: meter "1 FPS" di Mode Select (screenshot user), butuh Export Log.
+
 ## v2.34 - belum di-build / dites HP
 - Teks Indonesia lama dibuang (tools/textid, hl_text*, hl_story*). Teks baru dari disc sub Indo: app/src/main/assets/indo.pak (menu + story, ditimpa saat baca disc, patch 0117) dan hl_indo_elf.h (teks di program). Butuh disc PAL SLES-55605. Ganti "Bahasa Game" berlaku setelah game dibuka ulang.
 - Menu, film, percakapan kembali ke kecepatan asli (menu berat di v2.24-v2.33). Fight ikut setting FPS. HL_FPS_ALL=1 = semua layar ikut setting.

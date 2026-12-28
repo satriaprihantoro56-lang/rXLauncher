@@ -152,14 +152,14 @@ class GameMenuHost(
         })
     }
 
-    private fun picture(path: String, type: android.widget.ImageView.ScaleType): View =
+    private fun picture(res: Int, type: android.widget.ImageView.ScaleType): View =
         android.widget.ImageView(context).apply {
             scaleType = type
-            runCatching { context.assets.open(path).use { setImageBitmap(android.graphics.BitmapFactory.decodeStream(it)) } }
+            setImageResource(res)
         }
 
-    private val background by lazy { picture("menu/bg.jpg", android.widget.ImageView.ScaleType.FIT_XY) }
-    private val logo by lazy { picture("menu/logo.png", android.widget.ImageView.ScaleType.FIT_CENTER) }
+    private val background by lazy { picture(nsun5.port.R.drawable.menu_bg, android.widget.ImageView.ScaleType.FIT_XY) }
+    private val logo by lazy { picture(nsun5.port.R.drawable.menu_logo, android.widget.ImageView.ScaleType.FIT_CENTER) }
 
     private fun iconButton(name: String, label: String, x: Int, onClick: () -> Unit) {
         val v = MenuSkin.Icon(context, name).apply {
@@ -227,7 +227,7 @@ class GameMenuHost(
         val down = stageH - 756
         place(View(context).apply { setBackgroundColor(0x24FFFFFF) }, 67, 652 + down, 1210 + extra, 1)
         subtitle.gravity = Gravity.CENTER_VERTICAL
-        subtitle.typeface = android.graphics.Typeface.createFromAsset(context.assets, "fonts/opensans_regular.ttf")
+        subtitle.typeface = nsun5.port.AppRes.font(context, "opensans_regular")
         place(subtitle, 67, 685 + down, 600, 40)
 
         fun hint(icon: String, text: String, iconX: Int, textX: Int) {

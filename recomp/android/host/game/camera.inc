@@ -10,7 +10,11 @@
         if (mode != 1 || read32(kRoundEndPanel) != 0u)
         {
             s_inFight = false;
-            return mode == 2;
+            // v2.36: menus and the other screens outside a fight get the wider camera too, so 16:9 / 21:9 show
+            // more picture there instead of a stretched one. A fight's result screen stays as before.
+            // HL_WIDE_MENU=0 = the fight and adventure only (v2.35).
+            static const bool s_wideMenu = [] { const char *e = std::getenv("HL_WIDE_MENU"); return !(e && e[0] == '0'); }();
+            return mode == 2 || (mode != 1 && s_wideMenu);
         }
         if ((g_fighterTick != 0u && g_tick - g_fighterTick < 6u) || ougiOnScreen())
             s_inFight = true;
