@@ -1,3 +1,7 @@
+## v2.34 - belum di-build / dites HP
+- Teks Indonesia lama dibuang (tools/textid, hl_text*, hl_story*). Teks baru dari disc sub Indo: app/src/main/assets/indo.pak (menu + story, ditimpa saat baca disc, patch 0117) dan hl_indo_elf.h (teks di program). Butuh disc PAL SLES-55605. Ganti "Bahasa Game" berlaku setelah game dibuka ulang.
+- Menu, film, percakapan kembali ke kecepatan asli (menu berat di v2.24-v2.33). Fight ikut setting FPS. HL_FPS_ALL=1 = semua layar ikut setting.
+
 ## v2.31 - belum di-build / dites HP
 - CI v2.30 gagal: 'SHELL:-include' tidak berlaku di properti per-file (dan membuat unity build mati, 22737 langkah). Blok itu dibuang.
 - Helper patch pindah ke un5k.h (salinan per file akan bentrok di unity build).

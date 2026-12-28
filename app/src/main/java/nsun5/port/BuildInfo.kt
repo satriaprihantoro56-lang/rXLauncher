@@ -2,8 +2,8 @@ package nsun5.port
 
 object BuildInfo {
     const val VERSION_NAME = "1.0"
-    const val ENGINE_VERSION = "2.31"
-    const val VERSION_CODE = 124
+    const val ENGINE_VERSION = "2.34"
+    const val VERSION_CODE = 125
     const val APP_NAME = "NSUN5"
     const val PACKAGE_NAME = "nsun5.port"
 }

@@ -1,7 +1,6 @@
 #include "hl_game.h"
 #include "hl_fpsprobe.h"
-#include "hl_textid.h"
-#include "hl_story.h"
+#include "hl_indo_elf.h"
 #include "online/hl_online.h"
 
 #if defined(HL_NO_SDL3)

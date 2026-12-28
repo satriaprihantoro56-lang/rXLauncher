@@ -1200,6 +1200,9 @@ class GameActivity : Activity() {
             iso = contentResolver.openFileDescriptor(uri, "r")
             "/proc/self/fd/${iso!!.fd}"
         }.getOrDefault("")
+        runCatching {
+            assets.open("indo.pak").use { src -> java.io.File(paths.root, "indo.pak").outputStream().use { src.copyTo(it) } }
+        }.onFailure { android.util.Log.e("nsun5", "indo.pak: $it") }
         return arrayOf(paths.root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "", isoArg)
     }
 

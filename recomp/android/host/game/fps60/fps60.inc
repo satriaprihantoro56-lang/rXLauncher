@@ -146,9 +146,10 @@ namespace hl_fps60
             return;
         }
         const bool inFight = (overlay == 1);
-        // v2.24: every offline screen follows the FPS setting, nothing stays on PAL. HL_FPS_ALL=0 = v2.23.
-        static const bool s_all = [] { const char *e = std::getenv("HL_FPS_ALL"); return !(e && e[0] == '0'); }();
-        if (s_all && !hl_online::active() && !(inFight && live))
+        // v2.34: menus, films and talks stay on the game's own pace (lighter); everything inside a fight still
+        // follows the FPS setting. HL_FPS_ALL=1 = the setting on every offline screen (v2.24-v2.33).
+        static const bool s_all = [] { const char *e = std::getenv("HL_FPS_ALL"); return e && e[0] == '1'; }();
+        if ((s_all || inFight) && !hl_online::active() && !(inFight && live))
         {
             if (!inFight)
             {

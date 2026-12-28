@@ -751,6 +751,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         return 1;
     }
     setenv("HL_CD_IMAGE", iso.c_str(), 1);
+    if (hl_game::g_textId.load(std::memory_order_relaxed)) // "Bahasa Game: Indonesia", applies from the next start
+        setenv("HL_TEXTPAK", (root + "/indo.pak").c_str(), 1);
+    else
+        unsetenv("HL_TEXTPAK");
     static std::string modElf;
     {
         std::string dirs;
