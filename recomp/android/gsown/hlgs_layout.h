@@ -109,17 +109,20 @@ namespace hlgs::layout
         int cooldown = 0, good = 0, wait = 250, sinceRaise = 100000;
         int64_t baselineUs = 0; // vsync length measured with no extra pictures, while slow
 
-        int update(int want, int64_t stepUs, int64_t vsyncUs)
+        int update(int want, int64_t stepUs, int64_t vsyncUs, int minMult = 1)
         {
             want = std::clamp(want, 1, 4);
+            minMult = std::clamp(minMult, 1, want);
             if (want != requested)
             {
                 *this = FrameGenGovernor{};
                 requested = want;
-                current = 1;
+                current = minMult;
                 wait = 100;
                 cooldown = 75;
             }
+            if (current < minMult)
+                current = minMult;
             if (sinceRaise < 100000)
                 ++sinceRaise;
             if (stepUs <= vsyncUs * 104 / 100)
@@ -133,7 +136,7 @@ namespace hlgs::layout
             if (slow)
             {
                 good = 0;
-                if (current > 1)
+                if (current > minMult)
                 {
                     if (sinceRaise < 200)
                         wait = std::min(wait * 2, 4000); // that step up was too much: try later

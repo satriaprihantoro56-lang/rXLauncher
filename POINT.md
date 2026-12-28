@@ -1,3 +1,29 @@
+## v2.43 - terverifikasi test pacer PC, belum di-build APK / dites HP
+- Bug Frame Gen "60 halus" diperbaiki: FrameGenGovernor sekarang menerima minMult (2x saat fps_mode=60), langsung mulai di 2x dan tidak turun ke 1x (25 fps) saat adegan berat.
+- Bug "60 asli (uji)" (fps_mode=90) diperbaiki: effectiveTargetFps() memetakan 90 -> 60 agar limiter/followDisplay/vsync target tidak memakai 90 FPS (11,1 ms).
+- Bug crash SIGSEGV di libvulkan.so saat surface detached (nsun5_log.1.txt) diperbaiki: guard attachedWindow/device/swapchain sebelum vkGetRefreshCycleDurationGOOGLE di followDisplay().
+- Log banner fps60.inc disamakan ke v2.43.
+- BELUM: optimasi VU1 16-19 ms di Master Mode, sisa titik patch Raiden (222/1764), full native GS/VU1/IOP, story Indo penuh.
+
+## v2.42 - belum di-build / dites HP
+- Keluhan: audio/animasi kecepetan tapi game lambat, terasa 25. Log: HP tidak kuat vblank 60 (turun ke 30 logika), Master Mode 25, Frame Gen 1x, koreksi kecepatan Raiden belum lengkap.
+- "FPS 60 halus" (bawaan) = logika PAL asli 25 + Frame Gen minimal 2x (tampil +-50). "60 asli (uji)" = perilaku 60 lama. "120 asli (uji)" tetap.
+- BELUM: VU1 16 ms di Master Mode (vsync 38-50), koreksi 60/120 asli, full native.
+
+## v2.41 - belum di-build / dites HP
+- Membatalkan v2.40 dan bagian Raiden v2.39: opsi 120 dan patch Raiden (recomp/un5fps) aktif lagi (permintaan user: dibenerin, jangan dibuang).
+- 120 MASIH terlalu cepat: 157 titik fight (non-widescreen) belum masuk, butuh fungsi dari un5_fps.cpp. Port bertahap.
+
+## v2.40 - belum di-build / dites HP
+- Batas FPS hanya 30 dan 60 (120 logika asli jalan jauh terlalu cepat). 120 = 60 + Frame Gen 2x, layar 120 Hz.
+- Sisa: koreksi kecepatan belum lengkap (butuh NTSCMode.pnach + port un5_fps), VU1/GS berat, full native.
+
+## v2.39 - belum di-build / dites HP
+- Log HP: fight 41-51 gambar/detik padahal target 60 (slow motion). Dikembalikan ke perilaku v2.19:
+  fight turun ke 30 kalau 60 tidak kuat, frame gen dikurangi saat lambat ("Paksa" tetap), audio buffer 140/300/160 ms mode NONE.
+- Patch Raiden dikeluarkan dari build (folder jadi recomp/un5fps.off). Kembalikan nama folder + HL_RAIDEN=1 untuk memakainya.
+- Ini membatalkan keputusan v2.27 (tanpa penurunan otomatis).
+
 ## v2.38 - belum di-build / dites HP
 - 16:9 / 21:9 tidak lagi sama dengan Penuh di luar fight: 2D disempitkan lagi (latar penuh tetap penuh). HL_2D_43=0 = v2.37.
 - Kamera lebar di menu (v2.36) dimatikan supaya tidak sempit dua kali. HL_WIDE_MENU=1 = v2.36.

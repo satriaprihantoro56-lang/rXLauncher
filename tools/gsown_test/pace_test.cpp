@@ -13,6 +13,7 @@
 struct ANativeWindow;
 struct VkRefreshCycleDurationGOOGLE { uint64_t refreshDuration; };
 #define VK_SUCCESS 0
+#define VK_NULL_HANDLE 0
 struct FakeVk { int vkGetRefreshCycleDurationGOOGLE(int, int, VkRefreshCycleDurationGOOGLE *) { return 1; } };
 static int64_t g_fakeUs = 0;
 static std::chrono::steady_clock::time_point fakeNow() { return std::chrono::steady_clock::time_point(std::chrono::microseconds(g_fakeUs)); }
@@ -41,6 +42,7 @@ namespace hlgs
         int32_t maxDrawnX = 0, maxDrawnY = 0;
         FakeVk vk;
         int device = 0, swapchain = 0;
+        void *attachedWindow = nullptr;
         int shown = 0;
         void flushAndPresent()
         {
@@ -86,7 +88,7 @@ int main()
     struct Case { int limit, mult, game, want; };
     const Case cases[] = {
         {30, 1, 50, 30}, {30, 2, 50, 60}, {30, 2, 25, 50}, {30, 3, 25, 75}, {30, 4, 25, 100},
-        {60, 1, 25, 25}, {60, 2, 25, 50}, {60, 2, 50, 100}, {144, 1, 50, 50}, {144, 4, 25, 100},
+        {60, 1, 25, 50}, {60, 2, 25, 50}, {60, 2, 50, 100}, {144, 1, 50, 50}, {144, 4, 25, 100},
     };
     int fails = 0;
     for (const auto &c : cases)
@@ -100,6 +102,14 @@ int main()
     const int heavy = run(30, 2, 25, 23800);
     std::printf("heavy scene (21 game pictures/s) x2 -> %d shown\n", heavy);
     fails += heavy < 39;
+    // v2.43: "60 halus" (limit=60) with framegen=1 (Mati) stays >= 2x even in heavy scenes (42 vsyncs/s = 21 game fps -> >= 42 shown)
+    const int smoothHeavy = run(60, 1, 25, 23800);
+    std::printf("60 halus heavy (21 game fps, fg=1) -> %d shown (expected >= 40)\n", smoothHeavy);
+    fails += smoothHeavy < 40;
+    // v2.43: "60 asli (uji)" uses fps_mode=90 -> must map to effective 60, not 90
+    const int asli60 = run(90, 1, 50, 16667);
+    std::printf("60 asli (mode=90, fg=1, game 60/s) -> %d shown (expected 60)\n", asli60);
+    fails += std::abs(asli60 - 60) > 2;
     std::printf(fails ? "%d FAILED\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

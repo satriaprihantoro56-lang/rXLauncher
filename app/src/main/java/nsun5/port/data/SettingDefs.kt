@@ -25,7 +25,7 @@ object SettingDefs {
 
     val GRAPHICS = listOf(
         Choice("Resolusi Render", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%")),
-        Choice("FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 120), listOf("30", "60", "120 (uji)")),
+        Choice("FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60, 90, 120), listOf("25 asli", "60 halus", "60 asli (uji)", "120 asli (uji)")),
         Choice("Frame Generation", EngineSettings.FRAMEGEN, 2, listOf(1, 2, 3, 4), listOf("Mati", "2x", "3x", "4x")),
         Choice("Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam")),
     )

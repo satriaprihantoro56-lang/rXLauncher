@@ -375,7 +375,7 @@ namespace
         const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
         hl_game::g_want120.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 120, std::memory_order_relaxed);
-        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 60, std::memory_order_relaxed);
+        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 90, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {
             const float outAspect = isFullStretch ? 0.0f : (x < 1.0f ? shape : game);

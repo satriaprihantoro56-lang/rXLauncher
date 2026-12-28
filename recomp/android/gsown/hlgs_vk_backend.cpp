@@ -2322,20 +2322,35 @@ namespace hlgs
         layout::AutoRes autoRes;
         int autoResCap = 100;
 
+        layout::FrameGenGovernor governor;
+
         // Setting "Frame Generation" (HL_FRAMEGEN=2..4): pictures per game picture. 1 = off.
         // The game keeps its own 50 Hz logic, so speed stays true.
         // 12..14 = forced: the governor does not turn the extra pictures off.
+        // v2.43: "60 asli (uji)" uses fps_mode=90 in SettingDefs, so map it to a real 60 FPS target here.
+        int effectiveTargetFps() const
+        {
+            const int raw = targetFps.load(std::memory_order_relaxed);
+            return raw == 90 ? 60 : raw;
+        }
+
+        int minFrameGen() const
+        {
+            // v2.43: "60 halus" (fps_mode=60) keeps PAL 25 game fps and always enforces at least 2x Frame Gen.
+            return targetFps.load(std::memory_order_relaxed) == 60 ? 2 : 1;
+        }
+
         int frameGen() const
         {
             const int raw = g_liveFrameGen.load(std::memory_order_relaxed);
-            return std::clamp(raw > 10 ? raw - 10 : raw, 1, 4);
+            return std::clamp(raw > 10 ? raw - 10 : raw, minFrameGen(), 4);
         }
 
         // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
         // can change mode while the game runs, so a value read once at start would keep the game at 60.
         void followDisplay(int fps, std::chrono::steady_clock::time_point now)
         {
-            if (fps != hintedFps && surfaceWindow)
+            if (fps != hintedFps && surfaceWindow && attachedWindow)
             {
                 using SetRate = int32_t (*)(ANativeWindow *, float, int8_t);
                 static const SetRate setRate = reinterpret_cast<SetRate>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
@@ -2344,7 +2359,8 @@ namespace hlgs
                 hintedFps = fps;
                 refreshAt = {};
             }
-            if (!pacedByDisplay || now - refreshAt < std::chrono::seconds(1))
+            if (!pacedByDisplay || !attachedWindow || device == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE ||
+                now - refreshAt < std::chrono::seconds(1))
                 return;
             refreshAt = now;
             VkRefreshCycleDurationGOOGLE cycle{};
@@ -2371,11 +2387,13 @@ namespace hlgs
             lastVsyncAt = wall;
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
-            const int multiplier = frameGen(); // v2.27: as set, never turned down by itself
+            // v2.43: keep FrameGenGovernor from dropping below minFrameGen() (e.g. 2x for "60 halus").
+            const int minFg = minFrameGen();
+            const int multiplier = g_liveFrameGen.load(std::memory_order_relaxed) > 10 ? frameGen() : governor.update(frameGen(), stepAvgUs, vsyncUs, minFg);
             static const bool autoOn = [] { const char *e = std::getenv("HL_GS_AUTORES"); return e && e[0] == '1'; }(); // off unless asked for
             autoResCap = autoOn ? autoRes.update(stepAvgUs, vsyncUs) : 100;
 
-            const int fps = targetFps.load(std::memory_order_relaxed);
+            const int fps = effectiveTargetFps();
             // the panel has to show the multiplied rate
             followDisplay(fps > 0 ? std::min(fps * frameGen(), 144) : 0, wall);
             // Limit FPS = the game's own pictures a second (0 = the screen's rate). Frame Generation multiplies

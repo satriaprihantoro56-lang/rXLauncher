@@ -130,7 +130,7 @@ namespace hl_fps60
         if (g_speedOrig != nullptr)
             runtime->registerFunction(0x311680u, speedHook);
         resetGovernors();
-        std::fprintf(stderr, "[fps60] v2.27 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
+        std::fprintf(stderr, "[fps60] v2.43 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
                      g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
     }
 
@@ -146,6 +146,23 @@ namespace hl_fps60
             return;
         }
         const bool inFight = (overlay == 1);
+        // v2.42: unless a "asli (uji)" setting is chosen, the game keeps its own PAL pace everywhere (true speed
+        // for sound and animation). Smoothness then comes from Frame Generation only.
+        if (!enabled() && !hl_online::active())
+        {
+            resetGovernors();
+            g_meter = 0u;
+            setHz(runtime, 0);
+            if (raiden())
+                raiden()(0, 1);
+            if (g_on)
+            {
+                divider = g_saved ? g_saved : 2u;
+                g_on = false;
+                g_step = 2u;
+            }
+            return;
+        }
         // v2.34: menus, films and talks stay on the game's own pace (lighter); everything inside a fight still
         // follows the FPS setting. HL_FPS_ALL=1 = the setting on every offline screen (v2.24-v2.33).
         static const bool s_all = [] { const char *e = std::getenv("HL_FPS_ALL"); return e && e[0] == '1'; }();
@@ -156,9 +173,9 @@ namespace hl_fps60
                 resetGovernors();
                 g_meter = 0u;
             }
-            // v2.28: the setting is kept everywhere, jutsu, opening and pause included
-            const bool full = enabled();
-            const int hz = full && hl_game::g_want120.load(std::memory_order_relaxed) ? 120 : 60;
+            // v2.39: as v2.19, a fight that the phone cannot run at 60 stays at 30 (true speed, not slow motion)
+            const bool full = enabled() && g_gov60.full;
+            const int hz = full && g_gov120.full && hl_game::g_want120.load(std::memory_order_relaxed) ? 120 : 60;
             setHz(runtime, hz);
             if (runtime != nullptr)
                 runtime->eeScheduler().setVideoMode(2u); // the game's own video reset may have put PAL back
@@ -207,10 +224,10 @@ namespace hl_fps60
         // Never PAL's 25 or 50. Game speed is corrected in speedHook and dtUserHook.
         if (live && !hl_online::active())
         {
-            const bool try120 = enabled() && hl_game::g_want120.load(std::memory_order_relaxed);
+            const bool try120 = enabled() && g_gov120.full && hl_game::g_want120.load(std::memory_order_relaxed);
             setHz(runtime, try120 ? 120 : 60);
             g_on = true;
-            g_step = enabled() ? 1u : 2u; // never lowered by itself
+            g_step = (enabled() && g_gov60.full) ? 1u : 2u; // v2.39: 30 when 60 cannot be kept
             divider = g_step;
             if (raiden())
                 raiden()(g_hz / g_step, g_step == 1u || (tick & 1u) == 0u);

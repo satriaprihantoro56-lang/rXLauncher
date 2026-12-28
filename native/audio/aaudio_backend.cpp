@@ -200,7 +200,7 @@ namespace hl::audio
                 AAudioStreamBuilder_setSampleRate(builder, static_cast<int32_t>(kSampleRate));
                 AAudioStreamBuilder_setChannelCount(builder, static_cast<int32_t>(kChannels));
                 AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
-                AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+                AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_NONE);
                 AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
                 AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
                 AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);
