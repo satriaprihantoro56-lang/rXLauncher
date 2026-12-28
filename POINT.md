@@ -1,3 +1,8 @@
+## v2.15 - tes skrip di PC, belum di-build / dites HP
+- story.py: baris yang kepanjangan dipendekkan (kata baku) supaya muat; jumlahnya tercetak di log CI. Repack tetap mati.
+- recomp/android/pgo/RECORD dikembalikan (build ini PEREKAM, lebih lambat). Branch fps60 masuk pemicu CI.
+- BuildInfo.kt disamakan lagi dengan version.properties (sebelumnya 2.08).
+
 ## v2.14 - belum di-build / dites
 - Menu: hanya FPS (30/60) + Frame Generation. "Unlock 60 FPS" dihapus, pacer lama selalu mati.
 
