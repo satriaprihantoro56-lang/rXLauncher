@@ -184,7 +184,7 @@ namespace
         int filter = 0;
         int aspectMilli = 2333;
         int resPct = 100;
-        int fpsMode = 60;
+        int fpsMode = 30;
         int vsync = 0;
         uint32_t fxOff = 0;
         int zeroFg = 0;
@@ -201,12 +201,17 @@ namespace
         mkdir(dir.c_str(), 0770);
         static std::string file;
         file = dir + "/nsun5_" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".profraw";
-        __llvm_profile_set_filename(file.c_str());
+        static const std::string part = file + ".part";
+        __llvm_profile_set_filename(part.c_str());
         std::thread([] {
             for (;;)
             {
                 std::this_thread::sleep_for(std::chrono::seconds(30));
+                // The runtime appends to an existing file, so write a fresh one and swap it in.
+                std::remove(part.c_str());
                 const int r = __llvm_profile_write_file();
+                if (r == 0)
+                    std::rename(part.c_str(), file.c_str());
                 std::fprintf(stderr, "[pgo] profile written: %d\n", r);
             }
         }).detach();
@@ -265,7 +270,7 @@ namespace
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
         bool pinRender = true;
-        int frameGen = 2; // the default of the setting
+        int frameGen = 1; // the default of the setting
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -283,7 +288,7 @@ namespace
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 144 || v == 240) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 120 || v == 144 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "skip_intro"))
@@ -291,7 +296,7 @@ namespace
             else if (!std::strcmp(line, "fx_off"))
                 g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v) & 1u; // shadows only
             else if (!std::strcmp(line, "framegen"))
-                frameGen = (v >= 2 && v <= 4) ? v : 1;
+                frameGen = ((v >= 2 && v <= 4) || (v >= 12 && v <= 14)) ? v : 1;
             else if (!std::strcmp(line, "pin_render"))
                 pinRender = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
@@ -369,6 +374,8 @@ namespace
         const float game = 4.0f / 3.0f;
         const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
+        hl_game::g_want120.store(false, std::memory_order_relaxed); // v2.45: 120 logic is not correct yet
+        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 60, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {
             const float outAspect = isFullStretch ? 0.0f : (x < 1.0f ? shape : game);
@@ -744,6 +751,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         return 1;
     }
     setenv("HL_CD_IMAGE", iso.c_str(), 1);
+    if (hl_game::g_textId.load(std::memory_order_relaxed)) // "Bahasa Game: Indonesia", applies from the next start
+        setenv("HL_TEXTPAK", (root + "/TEXTIND.BIN").c_str(), 1);
+    else
+        unsetenv("HL_TEXTPAK");
     static std::string modElf;
     {
         std::string dirs;

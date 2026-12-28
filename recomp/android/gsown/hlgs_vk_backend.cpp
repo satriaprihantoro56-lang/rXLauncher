@@ -48,7 +48,10 @@
 namespace hlgs
 {
     // Settings the in-game menu changes while the game runs (Nsun5Gsx_SetFrameGen / SetAccurate).
-    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 2; }()};
+    // v2.20: the game's vblank period when the fps code changes it (0 = HL_VBLANK_US or PAL 20000)
+    std::atomic<int> g_liveVblankUs{0};
+    std::atomic<uint32_t> g_gamePictures{0}; // real pictures the game finished (no generated ones)
+    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); const int n = e ? std::atoi(e) : 2; return n >= 12 && n <= 14 ? n : std::clamp(n, 1, 4); }()};
     std::atomic<bool> g_liveAccurate{std::getenv("HL_GS_AFAIL") != nullptr};
 
     VkPushConstants VkBackend::makePushConstants(const DrawParams &p, int32_t targetW, int32_t targetH)
@@ -2316,20 +2319,36 @@ namespace hlgs
         int hintedFps = -1;
         std::chrono::steady_clock::time_point refreshAt{};
         uint32_t logPictures = 0, logGame = 0, logDropped = 0, logMoved = 0;
+        layout::AutoRes autoRes;
+        int autoResCap = 100;
+
         layout::FrameGenGovernor governor;
 
         // Setting "Frame Generation" (HL_FRAMEGEN=2..4): pictures per game picture. 1 = off.
         // The game keeps its own 50 Hz logic, so speed stays true.
+        // 12..14 = forced: the governor does not turn the extra pictures off.
+        // v2.44: FPS and Frame Generation are completely independent settings.
+        int effectiveTargetFps() const
+        {
+            return targetFps.load(std::memory_order_relaxed);
+        }
+
+        int minFrameGen() const
+        {
+            return 1;
+        }
+
         int frameGen() const
         {
-            return std::clamp(g_liveFrameGen.load(std::memory_order_relaxed), 1, 4);
+            const int raw = g_liveFrameGen.load(std::memory_order_relaxed);
+            return std::clamp(raw > 10 ? raw - 10 : raw, minFrameGen(), 4);
         }
 
         // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
         // can change mode while the game runs, so a value read once at start would keep the game at 60.
         void followDisplay(int fps, std::chrono::steady_clock::time_point now)
         {
-            if (fps != hintedFps && surfaceWindow)
+            if (fps != hintedFps && surfaceWindow && attachedWindow)
             {
                 using SetRate = int32_t (*)(ANativeWindow *, float, int8_t);
                 static const SetRate setRate = reinterpret_cast<SetRate>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
@@ -2338,7 +2357,8 @@ namespace hlgs
                 hintedFps = fps;
                 refreshAt = {};
             }
-            if (!pacedByDisplay || now - refreshAt < std::chrono::seconds(1))
+            if (!pacedByDisplay || !attachedWindow || device == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE ||
+                now - refreshAt < std::chrono::seconds(1))
                 return;
             refreshAt = now;
             VkRefreshCycleDurationGOOGLE cycle{};
@@ -2348,7 +2368,9 @@ namespace hlgs
 
         void presentVsync()
         {
-            static const int64_t vsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
+            static const int64_t bootVsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
+            const int liveUs = g_liveVblankUs.load(std::memory_order_relaxed);
+            const int64_t vsyncUs = liveUs > 0 ? liveUs : bootVsyncUs;
 
             // Delta time: how long a vsync of the game really takes now (longer when the game is slow).
             const auto wall = std::chrono::steady_clock::now();
@@ -2363,9 +2385,13 @@ namespace hlgs
             lastVsyncAt = wall;
             const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
 
-            const int multiplier = governor.update(frameGen(), stepAvgUs, vsyncUs);
+            // v2.43: keep FrameGenGovernor from dropping below minFrameGen() (e.g. 2x for "60 halus").
+            const int minFg = minFrameGen();
+            const int multiplier = g_liveFrameGen.load(std::memory_order_relaxed) > 10 ? frameGen() : governor.update(frameGen(), stepAvgUs, vsyncUs, minFg);
+            static const bool autoOn = [] { const char *e = std::getenv("HL_GS_AUTORES"); return e && e[0] == '1'; }(); // off unless asked for
+            autoResCap = autoOn ? autoRes.update(stepAvgUs, vsyncUs) : 100;
 
-            const int fps = targetFps.load(std::memory_order_relaxed);
+            const int fps = effectiveTargetFps();
             // the panel has to show the multiplied rate
             followDisplay(fps > 0 ? std::min(fps * frameGen(), 144) : 0, wall);
             // Limit FPS = the game's own pictures a second (0 = the screen's rate). Frame Generation multiplies
@@ -2415,6 +2441,7 @@ namespace hlgs
                 if (!fresh)
                     return;
                 ++logGame;
+                g_gamePictures.fetch_add(1, std::memory_order_relaxed);
                 if (overLimit())
                 {
                     // texture uploads stay pending: later pictures need them
@@ -2448,6 +2475,7 @@ namespace hlgs
                 pictures = layout::fitToRefresh(multiplier, pictureClock.frameLength, refreshUs);
                 extraNow = pictures > 1;
                 ++logGame;
+                g_gamePictures.fetch_add(1, std::memory_order_relaxed);
                 if (!extraNow)
                     motion.clear();
                 else if (motion.build(prevVerts, prevDraws, curVerts, curDraws))
@@ -2783,7 +2811,7 @@ namespace hlgs
                 }
             }
 
-            const int curResPct = resPct.load(std::memory_order_relaxed);
+            const int curResPct = std::min(resPct.load(std::memory_order_relaxed), autoResCap);
             const bool useScaled = (curResPct != 100) && ensureScaledTarget(curResPct);
             const VkExtent2D targetExtent = useScaled ? scaledExtent : swapExtent;
 
@@ -2805,6 +2833,12 @@ namespace hlgs
             const float sh = static_cast<float>(targetExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
             float effAspect = aspectRatio;
+            // v2.49: every screen fills the chosen "Rasio Layar" (21:9 = edge to edge). HL_2D_BOX=1 = 4:3 box.
+            static const bool s_box2d = [] { const char *e = std::getenv("HL_2D_BOX"); return e && e[0] == '1'; }();
+            const bool boxed2d = s_box2d && !wideCam.load(std::memory_order_relaxed) &&
+                                 hudScale.load(std::memory_order_relaxed) < 0.995f;
+            if (boxed2d)
+                effAspect = 4.0f / 3.0f;
             if (effAspect > 0.1f && sh > 1.0f)
             {
                 const float screenAsp = sw / sh;
@@ -2825,6 +2859,7 @@ namespace hlgs
                 hasLoggedWideCam = true;
                 lastLoggedWideCam = curWide;
                 lastLoggedAspect = effAspect;
+                HLGS_VK_LOGI("viewport(v2.49): boxed2d=%d", boxed2d ? 1 : 0);
                 HLGS_VK_LOGI("viewport: wideCam=%d effAspect=%.3f vp=%.0fx%.0f @ %.0f,%.0f (swap=%ux%u)",
                              curWide ? 1 : 0, static_cast<double>(effAspect),
                              static_cast<double>(vpW), static_cast<double>(vpH),
@@ -4067,7 +4102,14 @@ namespace hlgs
         // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !m_impl->stretch.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        // v2.38: 16:9 / 21:9 must not look like "Penuh". Outside the wide fight camera, 2D pictures keep their
+        // shape (narrowed around the centre); full-screen backgrounds, bars, FMV and wipes still fill the screen.
+        // HL_2D_43=0 = v2.17..v2.37 (everything stretched). The WINNER screen keeps its shape too; its scissor is
+        // still opened above. HL_WINNER_STRETCH=1 = stretched WINNER (v1.88).
+        static const bool s_winnerStretch = [] { const char *e = std::getenv("HL_WINNER_STRETCH"); return e && e[0] == '1'; }();
+        static const bool s_keep2d43 = [] { const char *e = std::getenv("HL_2D_43"); return e && e[0] == '1'; }();
+        // v2.49: per-draw narrowing (v2.38) is off by default: it tore wipes and backgrounds apart.
+        if (s_keep2d43 && p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !(s_winnerStretch && m_impl->stretch.load(std::memory_order_relaxed)) && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;

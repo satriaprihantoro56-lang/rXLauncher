@@ -1,3 +1,176 @@
+## v2.49 - belum di-build / dites HP
+- User: target = 21:9 ultrawide penuh (bukan kotak 4:3 v2.48). Semua layar 2D sekarang ditarik penuh, penyempitan per draw mati.
+- Akibat: gambar 2D (logo, karakter) tampak lebih lebar. HL_2D_43=1 = v2.47. HL_2D_BOX=1 = kotak 4:3.
+- Belum dicek: judul, VS, WINNER, loading di HP.
+
+## v2.48 (dibatalkan v2.49) - belum di-build / dites HP
+- [DONE] Bug layar 2D di 16:9/21:9 (judul bergaris + hitam kanan, VS elips hitam, WINNER terpotong): di luar kamera fight seluruh gambar jadi kotak 4:3 utuh. Penyempitan per draw (v2.38) mati. HL_2D_BOX=0 = v2.47.
+- [BUG / BLOCKER] Fight: lantai/pipa menutupi karakter, teks "OKAGE" nyangkut (745962.jpg). Belum diperbaiki, butuh rekaman video + log.
+- [NEXT TARGET] Cek di HP: judul, menu, VS, loading, WINNER, film, Master Mode, lalu performa fight.
+- [TECHNICAL NOTES] Log "viewport(v2.48): boxed2d=1" menandakan kotak aktif.
+
+## v2.47 - belum di-build / dites HP
+- v2.46 (60 Hz di luar fight) = layar hitam setelah film pembuka di HP (log: 60 fps, 0 MB/f). Dikembalikan ke PAL. Jangan dipaksa lagi tanpa memperbaiki jalur film/loading.
+
+## v2.46 - belum di-build / dites HP
+- Permintaan user: di luar fight 25->30 dan 50->60 (vblank 60 Hz, divider game dibiarkan). HL_HZ50=1 = PAL. Online tetap PAL.
+- Akibat: kecepatan logika di layar itu 1,2x. Risiko: sinkron suara film. Cek intro, film, percakapan, Master Mode.
+
+## v2.45 - kandidat rilis stabil, belum di-build / dites HP
+- Bawaan FPS 30 + Frame Gen mati (direset sekali). Fight dan jutsu 30 di vblank 60 (bukan 25 lagi). 60 = uji. 120 dibuang.
+- Patch Raiden tidak ikut build (recomp/un5fps.off). Menu, film, Master Mode = kecepatan asli PAL (25/50).
+- Alasan: log v2.44 Master Mode 7-23 fps; kecepatan 60/120 belum benar; audio identik v2.19, jadi suara rusak berasal dari pacing.
+
+## v2.44
+- Memisahkan setting **FPS** (`30`, `60`, `120`) dan **Frame Generation** (`Mati`/`1`, `2x`, `3x`, `4x`) secara total. Menghapus label `25 asli`, `60 halus`, dan kode `90`; `minFrameGen()` selalu `1`; `g_want60` kembali aktif pada `fps_mode >= 60`.
+
+## v2.43 - terverifikasi test pacer PC, belum di-build APK / dites HP
+- Bug Frame Gen "60 halus" diperbaiki: FrameGenGovernor sekarang menerima minMult (2x saat fps_mode=60), langsung mulai di 2x dan tidak turun ke 1x (25 fps) saat adegan berat.
+- Bug "60 asli (uji)" (fps_mode=90) diperbaiki: effectiveTargetFps() memetakan 90 -> 60 agar limiter/followDisplay/vsync target tidak memakai 90 FPS (11,1 ms).
+- Bug crash SIGSEGV di libvulkan.so saat surface detached (nsun5_log.1.txt) diperbaiki: guard attachedWindow/device/swapchain sebelum vkGetRefreshCycleDurationGOOGLE di followDisplay().
+- Log banner fps60.inc disamakan ke v2.43.
+- BELUM: optimasi VU1 16-19 ms di Master Mode, sisa titik patch Raiden (222/1764), full native GS/VU1/IOP, story Indo penuh.
+
+## v2.42 - belum di-build / dites HP
+- Keluhan: audio/animasi kecepetan tapi game lambat, terasa 25. Log: HP tidak kuat vblank 60 (turun ke 30 logika), Master Mode 25, Frame Gen 1x, koreksi kecepatan Raiden belum lengkap.
+- "FPS 60 halus" (bawaan) = logika PAL asli 25 + Frame Gen minimal 2x (tampil +-50). "60 asli (uji)" = perilaku 60 lama. "120 asli (uji)" tetap.
+- BELUM: VU1 16 ms di Master Mode (vsync 38-50), koreksi 60/120 asli, full native.
+
+## v2.41 - belum di-build / dites HP
+- Membatalkan v2.40 dan bagian Raiden v2.39: opsi 120 dan patch Raiden (recomp/un5fps) aktif lagi (permintaan user: dibenerin, jangan dibuang).
+- 120 MASIH terlalu cepat: 157 titik fight (non-widescreen) belum masuk, butuh fungsi dari un5_fps.cpp. Port bertahap.
+
+## v2.40 - belum di-build / dites HP
+- Batas FPS hanya 30 dan 60 (120 logika asli jalan jauh terlalu cepat). 120 = 60 + Frame Gen 2x, layar 120 Hz.
+- Sisa: koreksi kecepatan belum lengkap (butuh NTSCMode.pnach + port un5_fps), VU1/GS berat, full native.
+
+## v2.39 - belum di-build / dites HP
+- Log HP: fight 41-51 gambar/detik padahal target 60 (slow motion). Dikembalikan ke perilaku v2.19:
+  fight turun ke 30 kalau 60 tidak kuat, frame gen dikurangi saat lambat ("Paksa" tetap), audio buffer 140/300/160 ms mode NONE.
+- Patch Raiden dikeluarkan dari build (folder jadi recomp/un5fps.off). Kembalikan nama folder + HL_RAIDEN=1 untuk memakainya.
+- Ini membatalkan keputusan v2.27 (tanpa penurunan otomatis).
+
+## v2.38 - belum di-build / dites HP
+- 16:9 / 21:9 tidak lagi sama dengan Penuh di luar fight: 2D disempitkan lagi (latar penuh tetap penuh). HL_2D_43=0 = v2.37.
+- Kamera lebar di menu (v2.36) dimatikan supaya tidak sempit dua kali. HL_WIDE_MENU=1 = v2.36.
+- Layar WINNER ikut ultrawide (scissor tetap dibuka). HL_WINNER_STRETCH=1 = ditarik penuh (v1.88). Cek potongan tajam pada gambar latar.
+- Risiko (alasan v2.17): pilar samping, celah panel geser, lingkaran loading berubah ukuran. Perlu dicek di HP.
+
+## v2.37 - belum di-build / dites HP
+- assets/ hanya TEXTIND.BIN (dulu indo.pak). Font -> res/font, gambar menu -> res/drawable-nodpi, dibaca lewat AppRes.
+- res/ di APK release dipendekkan (enableResourceOptimizations=true); baseline.prof dimatikan.
+- BELUM: transisi Start Battle rusak (745256.jpg), butuh rekaman + log.
+
+## v2.36 - belum di-build / dites HP
+- Ultrawide beda dengan Penuh (permintaan user): menu dll. di luar fight ikut kamera lebar dan aturan 2D 21:9. HL_WIDE_MENU=0 = v2.35.
+- Risiko belum dicek: latar/elemen 2D menu bisa menyisakan tepi kosong atau garis.
+
+## v2.35 - belum di-build / dites HP
+- Menu, intro, loading kembali mengikuti Rasio Layar (21:9 penuh, gambar 2D melar). Kotak 4:3 v2.33 hanya dengan HL_2D_BOX=1.
+- Belum dicek: meter "1 FPS" di Mode Select (screenshot user), butuh Export Log.
+
+## v2.34 - belum di-build / dites HP
+- Teks Indonesia lama dibuang (tools/textid, hl_text*, hl_story*). Teks baru dari disc sub Indo: app/src/main/assets/indo.pak (menu + story, ditimpa saat baca disc, patch 0117) dan hl_indo_elf.h (teks di program). Butuh disc PAL SLES-55605. Ganti "Bahasa Game" berlaku setelah game dibuka ulang.
+- Menu, film, percakapan kembali ke kecepatan asli (menu berat di v2.24-v2.33). Fight ikut setting FPS. HL_FPS_ALL=1 = semua layar ikut setting.
+
+## v2.31 - belum di-build / dites HP
+- CI v2.30 gagal: 'SHELL:-include' tidak berlaku di properti per-file (dan membuat unity build mati, 22737 langkah). Blok itu dibuang.
+- Helper patch pindah ke un5k.h (salinan per file akan bentrok di unity build).
+
+## v2.30 - belum di-build / dites HP\n- CI sebelumnya GAGAL: sub_005E4E70.cpp 'g_un5FpsShift' tidak dideklarasikan. Include dipindah ke atas file + force include di CMake.\n- Story: repack blok dinyalakan lagi (baris pendek meminjamkan ruang). Log CI mencetak jumlah baris yang tampil Indonesia. Kalau NPC macet, matikan lagi.\n\n## v2.29 - belum di-build / dites HP
+- Menu: "FPS Jutsu & Jeda" dan "Rekam Bug" dibuang (user: menu jangan diisi opsi tidak berguna). Jutsu ikut FPS. Export Log tetap ada.
+
+## v2.28 - belum di-build / dites HP
+- Menu GRAFIS: "FPS Jutsu & Jeda" (Ikut FPS / 30), menggantikan HL_JUTSU30 di hl_env.txt. User tidak mau mengatur lewat file.
+
+## v2.27 - belum di-build / dites HP
+- Permintaan user: TIDAK ADA penurunan otomatis. FPS, Frame Gen, resolusi = sesuai setting (membatalkan otomatis v2.25/v2.26). HP tidak kuat = slow motion.
+- Jutsu/pembuka/jeda fight ikut setting juga (HL_JUTSU30=1 = 30 lagi; risiko suara tidak pas).
+- Resolusi otomatis hanya dengan HL_GS_AUTORES=1.
+
+## v2.26 - tes PC, belum di-build / dites HP
+- Vulkan: resolusi otomatis 100 -> 75 -> 50 saat lambat; dikembalikan kalau tidak membantu (CPU). HL_GS_AUTORES=0 = mati.
+- Frame Generation "2x Paksa" (nilai 12): governor tidak mematikan gambar tambahan.
+- Belum: VU1/GS/EE lebih ringan, IOP snd/adxi/cdvd native.
+
+## v2.25 - tes governor + pacer di PC, belum di-build / dites HP
+- Menu, film, Master Mode: turun 120 -> 60 -> 30 kalau gambar asli dari renderer < 85% target selama 3 detik (dulu slow motion). Coba naik lagi setelah 10-80 detik.
+- Fight: tidak berubah. Di bawah 30 fps masih slow motion.
+
+## v2.24 - belum di-build / dites HP
+- Semua layar offline ikut setting FPS (intro, menu, film, Master Mode, fight). Ultimate jutsu/pembuka/jeda fight = 30. Online tetap asli.
+- HL_FPS_ALL=0 = perilaku v2.23. Belum terbukti: film dan audio di 60 Hz (v2.15 pernah layar hitam), kecepatan menu.
+
+## v2.23 - belum di-build / dites HP
+- Master Mode jalan bebas: vblank 60 Hz + divider 2 = 30 (dulu PAL 25). Percakapan, film, menu tetap PAL.
+
+## v2.22 - belum di-build CI / dites HP
+- recomp/un5fps: 842 dari 1764 titik patch UN5-Recomp (GPL-3) + modul sendiri, faktor = gambar per detik / 25. Aktif hanya saat fight. HL_RAIDEN=0 = cara v2.21. Hapus folder itu = build tanpa patch.
+- Log CI `un5k ...: N applied, M skipped` menunjukkan berapa yang benar-benar menempel.
+- Belum: titik yang butuh modul asli (222), widescreen tidak diambil, mode di luar fight.
+
+## v2.21 - belum di-compile Android / dites HP
+- Menu FPS 120 (uji): fight di vblank 120 Hz, divider 1, dt 1/120, faktor 0x311680 x 50/120; turun ke 60 lalu 30.
+- patches/0116: HL_VBLANK_US juga mengubah periode siklus EE.
+- Kecepatan hanya dikoreksi di dua titik: timer/efek per frame bisa kecepetan. Di luar fight tetap PAL. Belum: konversi NTSC + patch per fungsi (cara Bit.Raiden).
+
+## v2.20 - belum di-compile Android / dites HP
+- Frame gen ikut vblank 60 Hz saat fight (dulu selalu dihitung 20000 us). 60 + 2x = 120 gambar/detik di layar 120 Hz; logika tetap 60.
+- 120 fps logika asli belum: butuh konversi PAL->NTSC + patch per fungsi (UN5-Recomp), dan HP masih 20-35 fps di fight.
+
+## v2.19 - cek compile + tes pacer di PC, belum di-build APK / dites HP
+- Fight offline selalu di vblank 60 Hz: menu 60 = divider 1 (turun ke 30 kalau HP tidak kuat), menu 30 = divider 2. Tidak ada 25/50 di fight.
+- Di luar fight tetap PAL. Koreksi kecepatan: dt 1/60 atau 1/30, faktor 0x311680 x 50/60. Belum terbukti lengkap.
+- HP di bawah 30 fps = slow motion (belum ada delta time penuh).
+
+## v2.18 - cek compile hl_game.cpp + tes pacer di PC, belum di-build APK / dites HP
+- 60 FPS saat fight (menu FPS 60): vblank 60 Hz + divider 1 hanya selagi fighter jalan; intro/film/loading/menu tetap 50 Hz.
+- Kecepatan: dt 0x22f1c0 = 1/60, faktor 0x311680 (yang disimpan ke +0x1AC) x 50/60. BELUM terbukti mencakup semua gerak.
+- HP tidak kuat: turun ke 50 (step 1), lalu ke 25 asli. Online selalu asli. Menu FPS 30 = mati.
+- Cek log: `[fps60] v2.18 ... speed terpasang`, `[gs-crt] video mode 2`, `[fps60] t=... hz60=1 step=1`.
+
+## v2.17 - tes layout/story di PC, belum di-build / dites HP
+- Layar 2D (loading, VS, transisi, menu) tidak lagi disempitkan ke 4:3 per draw: sekarang penuh (melebar). Adegan 3D non-wide ikut melebar. HL_2D_43=1 = perilaku lama.
+- Perekam PGO: profraw tidak lagi menumpuk (tulis ke .part lalu ganti).
+- Log `[story]` menambah headRefs/headRefAt (data untuk memindahkan blok dialog). Teks story BELUM bertambah.
+- Belum: Rasengan/objek hilang, bayangan hitam, teks tembus, story Indonesia penuh, 60 FPS.
+
+## v2.16 - belum di-build / dites HP
+- Eksperimen 60 Hz (fps60.py + vblank 60) dicabut: log HP v2.15 layar hitam di intro, bacaan film kedua berhenti di lbn 0x8e5a9. Penyebab belum terbukti.
+- Build lama (log 11.09, vblank 50 Hz) sampai ke fight. Kalau v2.16 masih hitam, periksa perubahan v2.07-v2.14.
+- Masih PEREKAM PGO. profraw dari v2.15 jangan dipakai (hanya intro).
+
+## v2.15 - tes skrip di PC, belum di-build / dites HP
+- story.py: baris yang kepanjangan dipendekkan (kata baku) supaya muat; jumlahnya tercetak di log CI. Repack tetap mati.
+- recomp/android/pgo/RECORD dikembalikan (build ini PEREKAM, lebih lambat). Branch fps60 masuk pemicu CI.
+- BuildInfo.kt disamakan lagi dengan version.properties (sebelumnya 2.08).
+
+## v2.14 - belum di-build / dites
+- Menu: hanya FPS (30/60) + Frame Generation. "Unlock 60 FPS" dihapus, pacer lama selalu mati.
+
+## v2.13 - EKSPERIMEN 60 Hz, belum di-build / dites
+- recomp/patches/fps60.py (3 kata ELF) + vblank 60 Hz di build.yml. Unlock 60 di menu harus Mati.
+- Belum: skala overlay/cutscene; mode divider 2 jalan 1,2x; HP lambat = slow motion.
+
+## v2.12 - build PEREKAM PGO (lebih lambat, sementara)
+- Frame berat: EE ~36 ms (kode game hasil recomp), build belum pernah pakai PGO.
+- Alur: main 1 fight, salin files/pgo/*.profraw terbaru, gzip ke recomp/android/pgo/, hapus RECORD, push.
+- 60 fps belum: logika PAL 50 Hz.
+
+## v2.11 - belum di-build / dites HP
+- HP user: menu 50 fps, fight 20-35 tidak stabil, audio kresek.
+- Fight dikunci 25 setelah 2x gagal 50. AAudio melambat saat antrean tipis (anti kresek).
+- Belum: kurangi beban VU1/GS (perlu profil HL_PERF saat fight), IOP native.
+
+## v2.10 - tes governor PC, belum di-build / dites HP
+- 60 FPS: pacer lama mengukur vsync (selalu 20 ms) sehingga HP lambat jadi slow motion. Sekarang `Governor` mengukur frame logika; 50 fps bila sanggup, selain itu 25 fps asli.
+- Belum: IOP native (pemutar bank/sequencer), delta time penuh.
+
+## v2.09 - belum di-compile / dites HP
+- Rasio dipaksa "Penuh" sekali (`fill_v209`) supaya aturan 21:9 per-draw tidak jalan. Gambar jadi melar.
+- Menu Online: daftar satu kolom, lebih kecil, tema oranye menu utama.
+- Belum: stuck NPC, 60 FPS, story Indonesia, full native.
+
 ## v2.08 - cek tipe Kotlin (stub) lulus, belum di-build APK / dites HP
 - Menu pengaturan dibuat ulang mengikuti mockup 1344x756 (`MenuSkin.kt`, `assets/menu/`). Layar lebih lebar: kiri rata kiri, kanan rata kanan.
 - Musik jadi ikon sendiri di kanan atas, tidak ada lagi di MANAGER. TAMPILAN: rasio, FPS, bahasa; opsi grafis pindah ke GRAFIS. L1/R1 kini ganti tab.

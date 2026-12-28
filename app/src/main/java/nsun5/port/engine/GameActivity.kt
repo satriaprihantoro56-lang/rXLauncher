@@ -121,11 +121,18 @@ class GameActivity : Activity() {
         runCatching { File(paths.root, "nsun5_boot.txt").writeText("=== NSUN5 boot ===\n") }
         bootLog("onCreate start")
         es = EngineSettings(paths.settings)
+        es.set(EngineSettings.FPS60, 0) // v2.14: one FPS setting only; the old pacer stays off
         // Undo what v2.03 forced, only for phones that ran it.
         if (es.get("mig_203", 0) == 1) {
             es.set(EngineSettings.ASPECT, 2333)
             es.set(EngineSettings.FRAMEGEN, 2)
             es.set("mig_203", 2)
+        }
+        // v2.45: once, back to the stable settings (30 FPS, no frame generation)
+        if (es.get("mig_245", 0) == 0) {
+            es.set(EngineSettings.FPS_MODE, 30)
+            es.set(EngineSettings.FRAMEGEN, 1)
+            es.set("mig_245", 1)
         }
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)
@@ -137,6 +144,11 @@ class GameActivity : Activity() {
             if (!ui.getBoolean("full_v1", false)) {
                 ui.edit().putBoolean("full_v1", true).apply()
                 es.set(EngineSettings.ASPECT, 2333)
+            }
+            // v2.09: fill the screen once. "Penuh" has no per-draw 21:9 rules (the source of the boxes).
+            if (!ui.getBoolean("fill_v209", false)) {
+                ui.edit().putBoolean("fill_v209", true).apply()
+                es.set(EngineSettings.ASPECT, 0)
             }
             // start from the screen's own resolution (100%) once
             if (!ui.getBoolean("res_native", false)) {
@@ -211,7 +223,7 @@ class GameActivity : Activity() {
     private fun preferRefresh() {
         runCatching {
             val esNow = EngineSettings(paths.settings)
-            val fpsMode = esNow.get(EngineSettings.FPS_MODE, 60).let {
+            val fpsMode = esNow.get(EngineSettings.FPS_MODE, 30).let {
                 if (it == 30 || it == 60 || it == 90 || it == 120 || it == 144) it else if (it == 0 || it > 144) 144 else 60
             }
             val display = windowManager.defaultDisplay
@@ -219,7 +231,7 @@ class GameActivity : Activity() {
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             // Frame Generation multiplies the limit, the screen has to keep up with the result
-            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 2).coerceIn(1, 4)
+            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 1).let { if (it > 10) it - 10 else it }.coerceIn(1, 4)
             val target = (fpsMode * multiplier).toFloat().coerceAtMost(144f)
             val best = sameRes.filter { Math.round(it.refreshRate).toFloat() >= target }
                 .minByOrNull { Math.abs(Math.round(it.refreshRate) - target) }
@@ -661,7 +673,7 @@ class GameActivity : Activity() {
         TouchBridge.setResPct(pct)
         TouchBridge.setVideo(
             es.get(EngineSettings.SCALE4, 4), autoFilter,
-            es.get(EngineSettings.ASPECT, 2333), es.get(EngineSettings.FPS_MODE, 60),
+            es.get(EngineSettings.ASPECT, 2333), es.get(EngineSettings.FPS_MODE, 30),
         )
         TouchBridge.setVsync(es.get(EngineSettings.VSYNC, 1) != 0)
         TouchBridge.setFxOff(0)
@@ -1194,6 +1206,9 @@ class GameActivity : Activity() {
             iso = contentResolver.openFileDescriptor(uri, "r")
             "/proc/self/fd/${iso!!.fd}"
         }.getOrDefault("")
+        runCatching {
+            assets.open("TEXTIND.BIN").use { src -> java.io.File(paths.root, "TEXTIND.BIN").outputStream().use { src.copyTo(it) } }
+        }.onFailure { android.util.Log.e("nsun5", "TEXTIND.BIN: $it") }
         return arrayOf(paths.root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "", isoArg)
     }
 

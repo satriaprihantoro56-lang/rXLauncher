@@ -109,17 +109,20 @@ namespace hlgs::layout
         int cooldown = 0, good = 0, wait = 250, sinceRaise = 100000;
         int64_t baselineUs = 0; // vsync length measured with no extra pictures, while slow
 
-        int update(int want, int64_t stepUs, int64_t vsyncUs)
+        int update(int want, int64_t stepUs, int64_t vsyncUs, int minMult = 1)
         {
             want = std::clamp(want, 1, 4);
+            minMult = std::clamp(minMult, 1, want);
             if (want != requested)
             {
                 *this = FrameGenGovernor{};
                 requested = want;
-                current = 1;
+                current = minMult;
                 wait = 100;
                 cooldown = 75;
             }
+            if (current < minMult)
+                current = minMult;
             if (sinceRaise < 100000)
                 ++sinceRaise;
             if (stepUs <= vsyncUs * 104 / 100)
@@ -133,7 +136,7 @@ namespace hlgs::layout
             if (slow)
             {
                 good = 0;
-                if (current > 1)
+                if (current > minMult)
                 {
                     if (sinceRaise < 200)
                         wait = std::min(wait * 2, 4000); // that step up was too much: try later
@@ -152,6 +155,46 @@ namespace hlgs::layout
                 cooldown = 75;
             }
             return current;
+        }
+    };
+
+    // v2.26: lower the render resolution while the game is slow (100 = as set, then 75, 50). If a lower
+    // resolution does not make the pictures faster, the phone is CPU bound: give the sharpness back.
+    struct AutoRes
+    {
+        int cap = 100, slow = 0, fine = 0, hold = 0;
+        int64_t before = 0; // vsync length before the last step down
+
+        int update(int64_t stepUs, int64_t vsyncUs)
+        {
+            if (hold > 0)
+                --hold;
+            const bool late = stepUs > vsyncUs * 112 / 100;
+            slow = late ? slow + 1 : 0;
+            fine = stepUs <= vsyncUs * 104 / 100 ? fine + 1 : 0;
+            if (before != 0 && slow >= 90) // judged before the next step (100)
+            {
+                if (stepUs > before * 92 / 100) // no gain
+                {
+                    cap = cap == 50 ? 75 : 100;
+                    hold = 1500;
+                    slow = 0;
+                }
+                before = 0;
+            }
+            if (slow >= 100 && cap > 50 && hold == 0)
+            {
+                before = stepUs;
+                cap -= 25;
+                slow = 0;
+            }
+            else if (fine >= 600 && cap < 100)
+            {
+                cap += 25;
+                fine = 0;
+                before = 0;
+            }
+            return cap;
         }
     };
 

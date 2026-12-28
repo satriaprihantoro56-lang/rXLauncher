@@ -45,7 +45,7 @@ class OnlineGame private constructor(
     private var wifiLock: WifiManager.WifiLock? = null
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, activity.resources.displayMetrics)
-    private fun font(assetPath: String, fallback: Typeface) = runCatching { Typeface.createFromAsset(activity.assets, assetPath) }.getOrNull() ?: fallback
+    private fun font(assetPath: String, fallback: Typeface) = runCatching { nsun5.port.AppRes.font(activity, assetPath) }.getOrNull() ?: fallback
 
     
     private fun showEnd(message: String, backEnabled: Boolean = true) {

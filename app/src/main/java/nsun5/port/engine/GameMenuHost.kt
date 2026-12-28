@@ -152,14 +152,14 @@ class GameMenuHost(
         })
     }
 
-    private fun picture(path: String, type: android.widget.ImageView.ScaleType): View =
+    private fun picture(res: Int, type: android.widget.ImageView.ScaleType): View =
         android.widget.ImageView(context).apply {
             scaleType = type
-            runCatching { context.assets.open(path).use { setImageBitmap(android.graphics.BitmapFactory.decodeStream(it)) } }
+            setImageResource(res)
         }
 
-    private val background by lazy { picture("menu/bg.jpg", android.widget.ImageView.ScaleType.FIT_XY) }
-    private val logo by lazy { picture("menu/logo.png", android.widget.ImageView.ScaleType.FIT_CENTER) }
+    private val background by lazy { picture(nsun5.port.R.drawable.menu_bg, android.widget.ImageView.ScaleType.FIT_XY) }
+    private val logo by lazy { picture(nsun5.port.R.drawable.menu_logo, android.widget.ImageView.ScaleType.FIT_CENTER) }
 
     private fun iconButton(name: String, label: String, x: Int, onClick: () -> Unit) {
         val v = MenuSkin.Icon(context, name).apply {
@@ -227,7 +227,7 @@ class GameMenuHost(
         val down = stageH - 756
         place(View(context).apply { setBackgroundColor(0x24FFFFFF) }, 67, 652 + down, 1210 + extra, 1)
         subtitle.gravity = Gravity.CENTER_VERTICAL
-        subtitle.typeface = android.graphics.Typeface.createFromAsset(context.assets, "fonts/opensans_regular.ttf")
+        subtitle.typeface = nsun5.port.AppRes.font(context, "opensans_regular")
         place(subtitle, 67, 685 + down, 600, 40)
 
         fun hint(icon: String, text: String, iconX: Int, textX: Int) {
@@ -265,7 +265,7 @@ class GameMenuHost(
             SettingDefs.GRAPHICS.map { it.label to 1 } +
             listOf("VSync" to 1, "Bayangan" to 1, "Akurasi Grafis" to 1, "Driver GPU" to 2, "Tombol Sentuh" to 3,
                 "Edit Posisi HUD" to 3, "Gamepad" to 3, "Mode Online" to 4, "Texture Pack" to 5, "Mod ISO" to 5,
-                "Lewati Intro" to 5, "Pasang Save 100%" to 5, "Rekam Bug" to 5, "Export Log" to 5)
+                "Lewati Intro" to 5, "Pasang Save 100%" to 5, "Export Log" to 5)
         val results = vCol()
         fun fill(q: String) {
             results.removeAllViews()
@@ -853,14 +853,8 @@ class GameMenuHost(
     private fun buildAppSection() {
         sectionLabel("SISTEM")
         val sg = glassGroup()
-        val rec = java.io.File(context.getExternalFilesDir(null), "rekam.flag")
-        addRow(
-            sg, null, "Rekam Bug", null,
-            trailing = listOf(makeSwitch(rec.exists()) { on ->
-                runCatching { if (on) rec.createNewFile() else rec.delete() }
-                rerender()
-            }),
-        )
+        // the bug recorder is gone from the menu; a switch left on must not keep recording
+        java.io.File(context.getExternalFilesDir(null), "rekam.flag").delete()
         addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5.log (timpa yang lama)") { exportLog() }
         addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
         addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {

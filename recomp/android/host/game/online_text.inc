@@ -9,18 +9,16 @@
         const uint32_t id = read32(kTextOverlay + 4u);
         return id >= 4u && id <= 8u ? static_cast<int>(id - 4u) : 0;
     }
-    // Indonesian text (hl_textid.h). Called a few times a second; switching it off restores the English text.
+    // Indonesian strings of the program (hl_indo_elf.h); menu and story text come from TEXTIND.BIN on the disc reads.
+    // Only a place that still holds exactly the other language's bytes is written.
     void applyTextId(uint8_t *rdram, bool on)
     {
-        static hl_textid::State s_text;
-        if (on)
-            {
-            hl_textid::apply(rdram, s_text, kHlTextId, sizeof(kHlTextId) / sizeof(kHlTextId[0]));
-            static hl_story::State s_story;
-            hl_story::apply(rdram, s_story, kHlStoryId, sizeof(kHlStoryId) / sizeof(kHlStoryId[0]));
+        for (const HlIndoElf &e : kHlIndoElf)
+        {
+            uint8_t *p = rdram + (e.at & 0x1FFFFFFu);
+            if (std::memcmp(p, on ? e.en : e.id, e.len) == 0)
+                std::memcpy(p, on ? e.id : e.en, e.len);
         }
-        else if (s_text.scanned)
-            hl_textid::restore(rdram, s_text, kHlTextId);
     }
 
     const char *const kOnlineDescription[5] = {
