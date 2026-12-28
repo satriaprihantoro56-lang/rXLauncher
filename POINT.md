@@ -1,3 +1,8 @@
+## v2.16 - belum di-build / dites HP
+- Eksperimen 60 Hz (fps60.py + vblank 60) dicabut: log HP v2.15 layar hitam di intro, bacaan film kedua berhenti di lbn 0x8e5a9. Penyebab belum terbukti.
+- Build lama (log 11.09, vblank 50 Hz) sampai ke fight. Kalau v2.16 masih hitam, periksa perubahan v2.07-v2.14.
+- Masih PEREKAM PGO. profraw dari v2.15 jangan dipakai (hanya intro).
+
 ## v2.15 - tes skrip di PC, belum di-build / dites HP
 - story.py: baris yang kepanjangan dipendekkan (kata baku) supaya muat; jumlahnya tercetak di log CI. Repack tetap mati.
 - recomp/android/pgo/RECORD dikembalikan (build ini PEREKAM, lebih lambat). Branch fps60 masuk pemicu CI.

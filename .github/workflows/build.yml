@@ -177,7 +177,6 @@ jobs:
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
           mkdir -p "$B_GEN"
           python3 "$here/tools/nsun5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/nsun5_split.elf"
-          python3 "$here/recomp/patches/fps60.py" "$B_GEN/nsun5_split.elf"  # after prepelf: it checks the hash of the untouched ELF
           git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
           git -C "$B/PS2Recomp" checkout -q -f e563698
           for p in "$here"/recomp/patches/*.patch; do
@@ -195,8 +194,6 @@ jobs:
           git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
           echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
           git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0112-*.patch
-          sed -i 's/mode == 3u/mode == 99u/' "$B/PS2Recomp/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp"  # 60 Hz vblank
-          grep -q "mode == 99u" "$B/PS2Recomp/ps2xRuntime/src/lib/Kernel/EeScheduler.cpp"
           cmake -S "$B/PS2Recomp" -B "$B/PS2Recomp/build-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
           cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
