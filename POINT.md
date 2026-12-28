@@ -1,3 +1,12 @@
+## v2.46 - belum di-build / dites HP
+- Permintaan user: di luar fight 25->30 dan 50->60 (vblank 60 Hz, divider game dibiarkan). HL_HZ50=1 = PAL. Online tetap PAL.
+- Akibat: kecepatan logika di layar itu 1,2x. Risiko: sinkron suara film. Cek intro, film, percakapan, Master Mode.
+
+## v2.45 - kandidat rilis stabil, belum di-build / dites HP
+- Bawaan FPS 30 + Frame Gen mati (direset sekali). Fight dan jutsu 30 di vblank 60 (bukan 25 lagi). 60 = uji. 120 dibuang.
+- Patch Raiden tidak ikut build (recomp/un5fps.off). Menu, film, Master Mode = kecepatan asli PAL (25/50).
+- Alasan: log v2.44 Master Mode 7-23 fps; kecepatan 60/120 belum benar; audio identik v2.19, jadi suara rusak berasal dari pacing.
+
 ## v2.44
 - Memisahkan setting **FPS** (`30`, `60`, `120`) dan **Frame Generation** (`Mati`/`1`, `2x`, `3x`, `4x`) secara total. Menghapus label `25 asli`, `60 halus`, dan kode `90`; `minFrameGen()` selalu `1`; `g_want60` kembali aktif pada `fps_mode >= 60`.
 

@@ -184,7 +184,7 @@ namespace
         int filter = 0;
         int aspectMilli = 2333;
         int resPct = 100;
-        int fpsMode = 60;
+        int fpsMode = 30;
         int vsync = 0;
         uint32_t fxOff = 0;
         int zeroFg = 0;
@@ -270,7 +270,7 @@ namespace
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
         bool pinRender = true;
-        int frameGen = 2; // the default of the setting
+        int frameGen = 1; // the default of the setting
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -374,7 +374,7 @@ namespace
         const float game = 4.0f / 3.0f;
         const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
-        hl_game::g_want120.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 120, std::memory_order_relaxed);
+        hl_game::g_want120.store(false, std::memory_order_relaxed); // v2.45: 120 logic is not correct yet
         hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 60, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {

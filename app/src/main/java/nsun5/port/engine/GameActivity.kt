@@ -128,6 +128,12 @@ class GameActivity : Activity() {
             es.set(EngineSettings.FRAMEGEN, 2)
             es.set("mig_203", 2)
         }
+        // v2.45: once, back to the stable settings (30 FPS, no frame generation)
+        if (es.get("mig_245", 0) == 0) {
+            es.set(EngineSettings.FPS_MODE, 30)
+            es.set(EngineSettings.FRAMEGEN, 1)
+            es.set("mig_245", 1)
+        }
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)
             val memInfo = android.app.ActivityManager.MemoryInfo()
@@ -217,7 +223,7 @@ class GameActivity : Activity() {
     private fun preferRefresh() {
         runCatching {
             val esNow = EngineSettings(paths.settings)
-            val fpsMode = esNow.get(EngineSettings.FPS_MODE, 60).let {
+            val fpsMode = esNow.get(EngineSettings.FPS_MODE, 30).let {
                 if (it == 30 || it == 60 || it == 90 || it == 120 || it == 144) it else if (it == 0 || it > 144) 144 else 60
             }
             val display = windowManager.defaultDisplay
@@ -225,7 +231,7 @@ class GameActivity : Activity() {
             val sameRes = display.supportedModes
                 .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
             // Frame Generation multiplies the limit, the screen has to keep up with the result
-            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 2).let { if (it > 10) it - 10 else it }.coerceIn(1, 4)
+            val multiplier = esNow.get(EngineSettings.FRAMEGEN, 1).let { if (it > 10) it - 10 else it }.coerceIn(1, 4)
             val target = (fpsMode * multiplier).toFloat().coerceAtMost(144f)
             val best = sameRes.filter { Math.round(it.refreshRate).toFloat() >= target }
                 .minByOrNull { Math.abs(Math.round(it.refreshRate) - target) }
@@ -667,7 +673,7 @@ class GameActivity : Activity() {
         TouchBridge.setResPct(pct)
         TouchBridge.setVideo(
             es.get(EngineSettings.SCALE4, 4), autoFilter,
-            es.get(EngineSettings.ASPECT, 2333), es.get(EngineSettings.FPS_MODE, 60),
+            es.get(EngineSettings.ASPECT, 2333), es.get(EngineSettings.FPS_MODE, 30),
         )
         TouchBridge.setVsync(es.get(EngineSettings.VSYNC, 1) != 0)
         TouchBridge.setFxOff(0)

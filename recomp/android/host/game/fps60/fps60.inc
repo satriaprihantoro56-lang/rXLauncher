@@ -130,7 +130,7 @@ namespace hl_fps60
         if (g_speedOrig != nullptr)
             runtime->registerFunction(0x311680u, speedHook);
         resetGovernors();
-        std::fprintf(stderr, "[fps60] v2.44 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
+        std::fprintf(stderr, "[fps60] v2.46 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
                      g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
     }
 
@@ -146,23 +146,6 @@ namespace hl_fps60
             return;
         }
         const bool inFight = (overlay == 1);
-        // v2.42: unless a "asli (uji)" setting is chosen, the game keeps its own PAL pace everywhere (true speed
-        // for sound and animation). Smoothness then comes from Frame Generation only.
-        if (!enabled() && !hl_online::active())
-        {
-            resetGovernors();
-            g_meter = 0u;
-            setHz(runtime, 0);
-            if (raiden())
-                raiden()(0, 1);
-            if (g_on)
-            {
-                divider = g_saved ? g_saved : 2u;
-                g_on = false;
-                g_step = 2u;
-            }
-            return;
-        }
         // v2.34: menus, films and talks stay on the game's own pace (lighter); everything inside a fight still
         // follows the FPS setting. HL_FPS_ALL=1 = the setting on every offline screen (v2.24-v2.33).
         static const bool s_all = [] { const char *e = std::getenv("HL_FPS_ALL"); return e && e[0] == '1'; }();
@@ -189,24 +172,17 @@ namespace hl_fps60
                 raiden()(overlay == 1 || overlay == 2 ? hz / g_step : 0, g_step == 1u || (tick & 1u) == 0u);
             return;
         }
-        // v2.23: walking around in the adventure mode is 30, not PAL's 25 (talks, films and menus are left alone)
-        if (adventure && !hl_online::active())
-        {
-            setHz(runtime, 60);
-            if (!g_on)
-                g_saved = divider;
-            g_on = true;
-            g_step = 2u;
-            divider = 2u;
-            if (raiden())
-                raiden()(30, (tick & 1u) == 0u);
-            return;
-        }
         if (!inFight)
         {
             resetGovernors();
             g_meter = 0u;
-            setHz(runtime, 0);
+            // v2.46: menus, films, talks and Master Mode on the 60 Hz field, the game keeps its own divider:
+            // PAL's 25 becomes 30 and 50 becomes 60. HL_HZ50=1 = PAL again. Online stays PAL.
+            static const bool s_pal = [] { const char *e = std::getenv("HL_HZ50"); return e && e[0] == '1'; }();
+            const bool ntsc = !s_pal && !hl_online::active();
+            setHz(runtime, ntsc ? 60 : 0);
+            if (ntsc && runtime != nullptr)
+                runtime->eeScheduler().setVideoMode(2u); // the game's own video reset may have put PAL back
             if (raiden())
                 raiden()(0, 1);
             if (g_on)
