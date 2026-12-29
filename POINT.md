@@ -1,3 +1,13 @@
+## v2.82 - belum di-build / dites HP
+[VERIFIED] Build memakai Pad.cpp dari 0111 (skip Hidden Leaf + fast forward), bukan 0096.
+[IN PROGRESS] Lewati Intro = 3 film seperti Hidden Leaf (Kyubi ikut dilewati saat Nyala), bawaan Mati. Perbaikan syarat berhenti pada film terakhir.
+[NEXT TARGET] HP: Nyala -> langsung ke judul, suara normal. Mati -> semua film, suara normal.
+
+## v2.81 - belum di-build / dites HP
+[VERIFIED] Log: skip_intro=0 -> film logo ke-2 rms maks 0.044 (asli 0.045). Laporan user: bising hanya saat Lewati Intro nyala. Sebab di dalam kode belum diketahui.
+[IN PROGRESS] Lewati Intro bawaan Mati. 0118 kembali 6 vsync (v2.80 membuat layar hitam lama).
+[BUG / BLOCKER] Lewati Intro Nyala masih bising.
+
 ## v2.80 - belum di-build / dites HP
 [VERIFIED] 0070 sama persis dengan v1.96; beda jalur data suara film hanya 0118 (v2.70). Output (aaudio/spu2) beda tapi rms sudah rusak sebelum output.
 [IN PROGRESS] 0118: video jalan sendiri hanya sesudah macet 300 vsync (dulu 6), jadi perilaku normal = v1.96.

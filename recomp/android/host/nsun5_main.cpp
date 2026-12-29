@@ -315,7 +315,7 @@ namespace
         if (!fp)
             return;
         char line[128];
-        bool skipIntro = true, nativeRender = false, accurate = false;
+        bool skipIntro = false, nativeRender = false, accurate = false;
         bool pinRender = true;
         int frameGen = 1; // the default of the setting
         int gpuApi = -1;
@@ -372,7 +372,7 @@ namespace
         if (accurate)
             setenv("HL_GS_AFAIL", "1", 0);
         if (skipIntro && std::getenv("HL_PADROUTE") == nullptr)
-            setenv("HL_SKIP_INTRO", "2", 0); // v2.75: only the two logo films; the third (the opening animation) plays
+            setenv("HL_SKIP_INTRO", "1", 0); // v2.82: as Hidden Leaf, all three opening films
         if (!nativeRender)
             setenv("HL_NATIVE", "0", 0);
         if (gpuApi >= 0)

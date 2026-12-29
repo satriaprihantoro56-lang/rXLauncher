@@ -773,7 +773,7 @@ class GameMenuHost(
         val gg = glassGroup()
         addRow(
             gg, null, "Lewati Intro", "Logo dan video pembuka",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.SKIP_INTRO, 1) != 0) { on ->
+            trailing = listOf(makeSwitch(state.get(EngineSettings.SKIP_INTRO, 0) != 0) { on ->
                 setEng(EngineSettings.SKIP_INTRO, if (on) 1 else 0)
             }),
         )

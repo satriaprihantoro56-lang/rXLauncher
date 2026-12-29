@@ -20,7 +20,7 @@ NSUN5 v2.70: the demux keeps feeding the video while a sound packet is held and 
 +                const uint64_t tick = runtime->eeScheduler().currentVSyncTick();
 +                if (!getPlaybackState(getRegU32(ctx, 4)).decodedFrames.empty() || tick < s_emptySince || tick > s_emptySince + 600u)
 +                    s_emptySince = tick;
-+                starved = tick - s_emptySince >= 300u; // v2.80: as v1.96 (wait); only a real 5 s deadlock
++                starved = tick - s_emptySince >= 6u;
 +            }
 +            size_t queued = 0u;
 +            uint32_t held = 0u, lost = 0u, sent = 0u;

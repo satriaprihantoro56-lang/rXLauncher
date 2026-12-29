@@ -30,7 +30,7 @@ object SettingDefs {
         Choice("Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam")),
     )
 
-    val SKIP_INTRO = Choice("Lewati Intro", EngineSettings.SKIP_INTRO, 1, listOf(0, 1), listOf("Mati", "Nyala"))
+    val SKIP_INTRO = Choice("Lewati Intro", EngineSettings.SKIP_INTRO, 0, listOf(0, 1), listOf("Mati", "Nyala"))
 
     // Reset values used by "Kembalikan ke bawaan".
     val DEFAULTS: Map<String, Int> = mapOf(
@@ -46,6 +46,6 @@ object SettingDefs {
         EngineSettings.ACCURATE to 0,
         EngineSettings.VU_NATIVE to 1,
         EngineSettings.TEXT_ID to 1,
-        EngineSettings.SKIP_INTRO to 1,
+        EngineSettings.SKIP_INTRO to 0,
     )
 }
