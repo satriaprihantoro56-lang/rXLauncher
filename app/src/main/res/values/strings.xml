@@ -455,7 +455,6 @@
     <string name="panel_fps_50">50 (game)</string>
     <string name="panel_fps_60">60 (interpolated)</string>
     <string name="panel_fps_120">120 (interpolated)</string>
-    <string name="panel_fps_hint">The game computes 25 pictures a second (PAL). 60 and 120 are drawn in between, in fights and in the campaign; menus keep the game\'s rate. Running the game\'s logic faster changes its speed, so there is no real 60.</string>
     <string name="panel_counter">Counter</string>
     <string name="panel_counter_ms">FPS + ms</string>
     <string name="panel_counter_full">Detailed</string>

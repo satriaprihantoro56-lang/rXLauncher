@@ -2,7 +2,7 @@ name: Build NSUN5 APK
 
 on:
   push:
-    branches: [ main, master, full-native, tes-fix ]
+    branches: [ main, master, full-native, tes-fix, fps60 ]
   workflow_dispatch:
 
 concurrency:
