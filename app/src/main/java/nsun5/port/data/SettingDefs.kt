@@ -25,7 +25,7 @@ object SettingDefs {
 
     val GRAPHICS = listOf(
         Choice("Resolusi Render", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%")),
-        Choice("FPS", EngineSettings.FPS_MODE, 60, listOf(30, 60), listOf("30", "60")),
+        Choice("FPS", EngineSettings.FPS_MODE, 30, listOf(30, 60), listOf("30", "60")),
         Choice("Frame Generation", EngineSettings.FRAMEGEN, 1, listOf(1, 2, 3, 4), listOf("Mati", "2x", "3x", "4x")),
         Choice("Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam")),
     )
@@ -36,7 +36,7 @@ object SettingDefs {
     val DEFAULTS: Map<String, Int> = mapOf(
         EngineSettings.ASPECT to 2333,
         EngineSettings.METER to 0,
-        EngineSettings.FPS_MODE to 60,
+        EngineSettings.FPS_MODE to 30,
         EngineSettings.FPS60 to 0,
         EngineSettings.FRAMEGEN to 1,
         EngineSettings.VSYNC to 1,

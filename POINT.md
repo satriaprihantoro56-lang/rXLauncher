@@ -1,14 +1,11 @@
-## v2.81 - belum di-build / dites HP
-[DONE] Basis v2.73 + audio & VU blocks (v2.74). FPS 60 tidak lagi memaksa divider/kecepatan (seperti v1.96, unlock=0). Ambang Frame Gen kembali asli.
+## v2.82 - belum di-build / dites HP
 
-## v2.75 - belum di-build / dites HP
-[DONE] Lewati Intro dimatikan sekali (mig_275).
-[DONE] FrameGenGovernor dilonggarkan (112%->118%, tunggu 250->60): log HP "framegen 1/2x, 0 interpolated".
+- Basis v2.74 (bukan v2.81). Pacing v1.96: menu pakai irama game sendiri, fight pakai Pacer (33,367 ms NTSC). mig_273 dibuang, Frame Gen tidak disentuh.
 
 ## v2.74 - belum di-build / dites HP
-[DONE] aaudio_backend.cpp kembali ke v1.96 (peregangan nada v2.11 sampai 0,75x dibuang: suara sumbang).
-[DONE] ps2_vu_native_blocks.inc + labels.inc dipulihkan dari v1.96 (hilang di source; CI memakai versi lama dari patch 0114).
-[TODO] Audio awal film di layar hitam (patch 0118) belum disentuh.
+
+- Suara: peregangan v2.11 (putar lebih lambat, nada turun sampai 25% saat antrean < 1536 frame) dicabut. `native/audio/aaudio_backend.cpp` kembali sama persis dengan v1.96.
+- Belum dicek: suara awal tidak terdengar saat layar hitam.
 
 ## v2.73 - belum di-build / dites HP
 [DONE] Ditemukan: mig_245 (GameActivity) mematikan Frame Gen dan memaksa 30; v1.96 pemilik memakai Frame Gen 2x. Log v2.72: mode 60 di fight gagal 8 vsync sesudah dicoba lagi.
