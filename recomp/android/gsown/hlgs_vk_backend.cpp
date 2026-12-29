@@ -16,10 +16,6 @@
 #include <unordered_map>
 #include <vector>
 #include "hlgs_regs.h"
-#include "hlgs_interp.h"
-#include "hlgs_layout.h"
-#include "hlgs_bugrec.h"
-#include <cstdlib>
 #if defined(HLGS_HAS_VULKAN) && __has_include("hlgs_shaders_spv.h")
 #include "hlgs_shaders_spv.h"
 #define HLGS_VK_HAS_EMBEDDED_SPV 1
@@ -47,13 +43,6 @@
 
 namespace hlgs
 {
-    // Settings the in-game menu changes while the game runs (Nsun5Gsx_SetFrameGen / SetAccurate).
-    // v2.20: the game's vblank period when the fps code changes it (0 = HL_VBLANK_US or PAL 20000)
-    std::atomic<int> g_liveVblankUs{0};
-    std::atomic<uint32_t> g_gamePictures{0}; // real pictures the game finished (no generated ones)
-    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); const int n = e ? std::atoi(e) : 2; return n >= 12 && n <= 14 ? n : std::clamp(n, 1, 4); }()};
-    std::atomic<bool> g_liveAccurate{std::getenv("HL_GS_AFAIL") != nullptr};
-
     VkPushConstants VkBackend::makePushConstants(const DrawParams &p, int32_t targetW, int32_t targetH)
     {
         VkPushConstants pc{};
@@ -248,8 +237,6 @@ namespace hlgs
             PFN_vkDestroySurfaceKHR vkDestroySurfaceKHR = nullptr;
             PFN_vkCreateDevice vkCreateDevice = nullptr;
             PFN_vkGetDeviceProcAddr vkGetDeviceProcAddr = nullptr;
-            PFN_vkEnumerateDeviceExtensionProperties vkEnumerateDeviceExtensionProperties = nullptr;
-            PFN_vkGetRefreshCycleDurationGOOGLE vkGetRefreshCycleDurationGOOGLE = nullptr; // optional
             PFN_vkAcquireNextImageKHR vkAcquireNextImageKHR = nullptr;
             PFN_vkAllocateCommandBuffers vkAllocateCommandBuffers = nullptr;
             PFN_vkAllocateDescriptorSets vkAllocateDescriptorSets = nullptr;
@@ -493,7 +480,6 @@ namespace hlgs
 #endif
                 vkDestroySurfaceKHR = reinterpret_cast<PFN_vkDestroySurfaceKHR>(vkGetInstanceProcAddr(inst, "vkDestroySurfaceKHR"));
                 vkCreateDevice = reinterpret_cast<PFN_vkCreateDevice>(vkGetInstanceProcAddr(inst, "vkCreateDevice"));
-                vkEnumerateDeviceExtensionProperties = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(vkGetInstanceProcAddr(inst, "vkEnumerateDeviceExtensionProperties"));
                 vkGetDeviceProcAddr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(vkGetInstanceProcAddr(inst, "vkGetDeviceProcAddr"));
                 const bool ok = vkDestroyInstance && vkEnumeratePhysicalDevices && vkGetPhysicalDeviceProperties && vkGetPhysicalDeviceQueueFamilyProperties && vkGetPhysicalDeviceFormatProperties && vkGetPhysicalDeviceMemoryProperties && vkGetPhysicalDeviceSurfaceSupportKHR && vkGetPhysicalDeviceSurfaceCapabilitiesKHR && vkGetPhysicalDeviceSurfaceFormatsKHR && vkDestroySurfaceKHR && vkCreateDevice && vkGetDeviceProcAddr;
 #if defined(__ANDROID__)
@@ -506,7 +492,6 @@ namespace hlgs
             bool loadDevice(VkDevice dev)
             {
                 if (!vkGetDeviceProcAddr || dev == VK_NULL_HANDLE) return false;
-                vkGetRefreshCycleDurationGOOGLE = reinterpret_cast<PFN_vkGetRefreshCycleDurationGOOGLE>(vkGetDeviceProcAddr(dev, "vkGetRefreshCycleDurationGOOGLE"));
                 vkAcquireNextImageKHR = reinterpret_cast<PFN_vkAcquireNextImageKHR>(vkGetDeviceProcAddr(dev, "vkAcquireNextImageKHR"));
                 vkAllocateCommandBuffers = reinterpret_cast<PFN_vkAllocateCommandBuffers>(vkGetDeviceProcAddr(dev, "vkAllocateCommandBuffers"));
                 vkAllocateDescriptorSets = reinterpret_cast<PFN_vkAllocateDescriptorSets>(vkGetDeviceProcAddr(dev, "vkAllocateDescriptorSets"));
@@ -760,8 +745,6 @@ namespace hlgs
         int32_t maxDrawnY = 0;
         float aspectRatio = 0.0f;
         std::atomic<bool> wideCam{false};
-        std::atomic<bool> stretch{false};
-        std::atomic<uint64_t> wideSince{0}; // gambar saat fight mulai
         std::atomic<float> hudScale{1.0f};
         std::atomic<int> activeFilter{0};
         std::atomic<int> resPct{100};
@@ -1507,30 +1490,12 @@ namespace hlgs
             qci.pQueuePriorities = &prio;
 
             VkPhysicalDeviceFeatures enabledFeatures{};
-            // Display timing lets the compositor space the pictures, so the GS thread never has to sleep.
-            const char *devExts[2] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME, nullptr};
-            uint32_t devExtCount = 1;
-            hasDisplayTiming = false;
-            if (vk.vkEnumerateDeviceExtensionProperties)
-            {
-                uint32_t n = 0;
-                vk.vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, nullptr);
-                std::vector<VkExtensionProperties> found(n);
-                if (n > 0 && vk.vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, found.data()) == VK_SUCCESS)
-                    for (const auto &e : found)
-                        if (std::strcmp(e.extensionName, VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME) == 0)
-                        {
-                            devExts[devExtCount++] = VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME;
-                            hasDisplayTiming = true;
-                            break;
-                        }
-            }
-            HLGS_VK_LOGI("display timing: %s", hasDisplayTiming ? "yes (FIFO, compositor paces)" : "no (sleep limiter)");
+            const char *devExts[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
             VkDeviceCreateInfo dci{};
             dci.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
             dci.queueCreateInfoCount = 1;
             dci.pQueueCreateInfos = &qci;
-            dci.enabledExtensionCount = devExtCount;
+            dci.enabledExtensionCount = 1;
             dci.ppEnabledExtensionNames = devExts;
             dci.pEnabledFeatures = &enabledFeatures;
             const VkResult res = vk.vkCreateDevice(phys, &dci, nullptr, &device);
@@ -1669,8 +1634,6 @@ namespace hlgs
             VkAndroidSurfaceCreateInfoKHR sci{};
             sci.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
             sci.window = static_cast<ANativeWindow *>(nativeWindow);
-            surfaceWindow = sci.window;
-            hintedFps = -1;
             const VkResult res = vk.vkCreateAndroidSurfaceKHR(instance, &sci, nullptr, &surface);
             if (res != VK_SUCCESS)
             {
@@ -1696,9 +1659,6 @@ namespace hlgs
                 surface = VK_NULL_HANDLE;
             }
             attachedWindow = nullptr;
-#if defined(__ANDROID__)
-            surfaceWindow = nullptr;
-#endif
         }
 
         bool createDepthResources()
@@ -2138,10 +2098,6 @@ namespace hlgs
                 }
             }
 
-            const bool timed = hasDisplayTiming && vk.vkGetRefreshCycleDurationGOOGLE;
-            if (timed)
-                presentMode = VK_PRESENT_MODE_FIFO_KHR; // queued pictures are shown one by one, none replaced
-
             VkSwapchainCreateInfoKHR sci{};
             sci.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
             sci.surface = surface;
@@ -2235,16 +2191,6 @@ namespace hlgs
 
             swapchainDirty = false;
             suboptimalLogged = false;
-            pacedByDisplay = timed;
-            refreshUs = 0;
-            lastDesiredNs = 0;
-            if (timed)
-            {
-                VkRefreshCycleDurationGOOGLE cycle{};
-                if (vk.vkGetRefreshCycleDurationGOOGLE(device, swapchain, &cycle) == VK_SUCCESS)
-                    refreshUs = static_cast<int64_t>(cycle.refreshDuration / 1000u);
-                HLGS_VK_LOGI("display refresh: %lld us", static_cast<long long>(refreshUs));
-            }
             HLGS_VK_LOGI("swapchain ready: %ux%u, %u images, fmt=%d, pm=%d, xform=%u (cur=%u)",
                          swapExtent.width, swapExtent.height, scCount, static_cast<int>(swapFormat),
                          static_cast<int>(presentMode), static_cast<unsigned>(preTransform),
@@ -2299,238 +2245,6 @@ namespace hlgs
             pendingUploadByKey.clear();
         }
 
-        // Picture pacing and the optional pictures between the game's own (hlgs_interp.h).
-        std::vector<GpuVertex> prevVerts, curVerts;
-        std::vector<PendingDraw> prevDraws, curDraws;
-        MotionField motion;
-        PictureClock pictureClock;
-        int pictures = 1;
-        std::chrono::steady_clock::time_point lastVsyncAt{}, smoothLogAt{};
-        int64_t stepAvgUs = 0, costUs = 8000;
-        layout::PresentLimiter limiter, shownLimiter; // game pictures; all pictures (limit x multiplier)
-        int32_t curMaxX = 0, curMaxY = 0;
-        bool extraNow = false;
-        // Pacing by the display (VK_GOOGLE_display_timing).
-        bool hasDisplayTiming = false, pacedByDisplay = false;
-        int64_t refreshUs = 0, pictureIntervalUs = 0;
-        uint64_t lastDesiredNs = 0;
-        uint32_t presentId = 0;
-        ANativeWindow *surfaceWindow = nullptr;
-        int hintedFps = -1;
-        std::chrono::steady_clock::time_point refreshAt{};
-        uint32_t logPictures = 0, logGame = 0, logDropped = 0, logMoved = 0;
-        layout::AutoRes autoRes;
-        int autoResCap = 100;
-
-        layout::FrameGenGovernor governor;
-
-        // Setting "Frame Generation" (HL_FRAMEGEN=2..4): pictures per game picture. 1 = off.
-        // The game keeps its own 50 Hz logic, so speed stays true.
-        // 12..14 = forced: the governor does not turn the extra pictures off.
-        // v2.44: FPS and Frame Generation are completely independent settings.
-        int effectiveTargetFps() const
-        {
-            return targetFps.load(std::memory_order_relaxed);
-        }
-
-        int minFrameGen() const
-        {
-            return 1;
-        }
-
-        int frameGen() const
-        {
-            const int raw = g_liveFrameGen.load(std::memory_order_relaxed);
-            return std::clamp(raw > 10 ? raw - 10 : raw, minFrameGen(), 4);
-        }
-
-        // Ask Android for the refresh rate that fits Limit FPS, and read what the panel really does. The panel
-        // can change mode while the game runs, so a value read once at start would keep the game at 60.
-        void followDisplay(int fps, std::chrono::steady_clock::time_point now)
-        {
-            if (fps != hintedFps && surfaceWindow && attachedWindow)
-            {
-                using SetRate = int32_t (*)(ANativeWindow *, float, int8_t);
-                static const SetRate setRate = reinterpret_cast<SetRate>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
-                if (setRate)
-                    setRate(surfaceWindow, fps > 0 ? static_cast<float>(std::min(fps, 144)) : 144.0f, 0);
-                hintedFps = fps;
-                refreshAt = {};
-            }
-            if (!pacedByDisplay || !attachedWindow || device == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE ||
-                now - refreshAt < std::chrono::seconds(1))
-                return;
-            refreshAt = now;
-            VkRefreshCycleDurationGOOGLE cycle{};
-            if (vk.vkGetRefreshCycleDurationGOOGLE(device, swapchain, &cycle) == VK_SUCCESS)
-                refreshUs = static_cast<int64_t>(cycle.refreshDuration / 1000u);
-        }
-
-        void presentVsync()
-        {
-            static const int64_t bootVsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
-            const int liveUs = g_liveVblankUs.load(std::memory_order_relaxed);
-            const int64_t vsyncUs = liveUs > 0 ? liveUs : bootVsyncUs;
-
-            // Delta time: how long a vsync of the game really takes now (longer when the game is slow).
-            const auto wall = std::chrono::steady_clock::now();
-            const int64_t sinceUs = stepAvgUs == 0 ? vsyncUs : std::clamp<int64_t>(
-                std::chrono::duration_cast<std::chrono::microseconds>(wall - lastVsyncAt).count(), 0, vsyncUs * 4);
-            if (stepAvgUs == 0)
-                stepAvgUs = vsyncUs;
-            else
-            {
-                stepAvgUs = (stepAvgUs * 15 + sinceUs) / 16;
-            }
-            lastVsyncAt = wall;
-            const int64_t stepUs = std::max(stepAvgUs, vsyncUs);
-
-            // v2.43: keep FrameGenGovernor from dropping below minFrameGen() (e.g. 2x for "60 halus").
-            const int minFg = minFrameGen();
-            const int multiplier = g_liveFrameGen.load(std::memory_order_relaxed) > 10 ? frameGen() : governor.update(frameGen(), stepAvgUs, vsyncUs, minFg);
-            static const bool autoOn = [] { const char *e = std::getenv("HL_GS_AUTORES"); return e && e[0] == '1'; }(); // off unless asked for
-            autoResCap = autoOn ? autoRes.update(stepAvgUs, vsyncUs) : 100;
-
-            const int fps = effectiveTargetFps();
-            // the panel has to show the multiplied rate
-            followDisplay(fps > 0 ? std::min(fps * frameGen(), 144) : 0, wall);
-            // Limit FPS = the game's own pictures a second (0 = the screen's rate). Frame Generation multiplies
-            // it, like on a PC: 30 with 2x shows up to 60.
-            int64_t targetUs = fps > 0 ? 1000000 / fps : (refreshUs > 0 ? refreshUs : 16666);
-            targetUs = std::max(targetUs, refreshUs);
-
-            if (wall - smoothLogAt >= std::chrono::seconds(5))
-            {
-                if (smoothLogAt.time_since_epoch().count() != 0)
-                    HLGS_VK_LOGI("[pace] 5s: %u pictures, %u game pictures (%u interpolated, %u over limit), framegen %d/%dx, limit %d, vsync %lld us, refresh %lld us, cost %lld us",
-                                 logPictures, logGame, logMoved, logDropped, multiplier, frameGen(), fps,
-                                 static_cast<long long>(stepUs), static_cast<long long>(refreshUs),
-                                 static_cast<long long>(costUs));
-                smoothLogAt = wall;
-                logPictures = logGame = logDropped = logMoved = 0;
-            }
-
-            const bool fresh = !pendingDraws.empty();
-            bool freshAccepted = false;
-            limiter.elapsed(sinceUs, targetUs);
-            const int64_t shownUs = targetUs / multiplier;
-            shownLimiter.elapsed(sinceUs, shownUs);
-            // true: this game picture is over Limit FPS (30 in a 50 Hz menu), do not show it
-            auto overLimit = [this, fps, targetUs] {
-                if (fps > 0 && !limiter.take(targetUs))
-                {
-                    ++logDropped;
-                    return true;
-                }
-                return false;
-            };
-            auto timed = [this](auto &&work) {
-                const auto from = std::chrono::steady_clock::now();
-                work();
-                return static_cast<int64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
-                    std::chrono::steady_clock::now() - from).count());
-            };
-
-            // Zero-copy direct path when extra pictures are off.
-            if (multiplier <= 1)
-            {
-                extraNow = false;
-                pictureIntervalUs = 0;
-                curDraws.clear(); // nothing old to blend with when extra pictures come back
-                curVerts.clear();
-                if (!fresh)
-                    return;
-                ++logGame;
-                g_gamePictures.fetch_add(1, std::memory_order_relaxed);
-                if (overLimit())
-                {
-                    // texture uploads stay pending: later pictures need them
-                    pendingVerts.clear();
-                    pendingDraws.clear();
-                    return;
-                }
-                ++logPictures;
-                flushAndPresent();
-                return;
-            }
-
-            if (fresh && overLimit())
-            {
-                // over the limit: this game picture is skipped, the extra ones of the last one go on
-                pendingVerts.clear();
-                pendingDraws.clear();
-            }
-            else if (fresh)
-            {
-                prevVerts.swap(curVerts);
-                prevDraws.swap(curDraws);
-                curVerts.swap(pendingVerts);
-                curDraws.swap(pendingDraws);
-                curMaxX = maxDrawnX;
-                curMaxY = maxDrawnY;
-                // (texture uploads stay pending until a picture is drawn)
-                pendingVerts.clear();
-                pendingDraws.clear();
-                pictureClock.newGamePicture(stepUs);
-                pictures = layout::fitToRefresh(multiplier, pictureClock.frameLength, refreshUs);
-                extraNow = pictures > 1;
-                ++logGame;
-                g_gamePictures.fetch_add(1, std::memory_order_relaxed);
-                if (!extraNow)
-                    motion.clear();
-                else if (motion.build(prevVerts, prevDraws, curVerts, curDraws))
-                    ++logMoved;
-                freshAccepted = true;
-            }
-
-            if (curDraws.empty())
-            {
-                flushAndPresent();
-                return;
-            }
-
-            auto picture = [this, &timed, fps, shownUs](float alpha) {
-                if (fps > 0 && !shownLimiter.take(shownUs))
-                    return; // the game is catching up after a stall
-                const int64_t took = timed([&] {
-                    motion.apply(curVerts, alpha, pendingVerts);
-                    pendingDraws = curDraws;
-                    maxDrawnX = curMaxX;
-                    maxDrawnY = curMaxY;
-                    flushAndPresent();
-                });
-                costUs = (costUs * 7 + std::min<int64_t>(took, 40000)) / 8;
-                ++logPictures;
-            };
-            if (!extraNow)
-            {
-                pictureIntervalUs = 0;
-                if (freshAccepted)
-                {
-                    const int64_t took = timed([&] {
-                        pendingVerts = curVerts;
-                        pendingDraws = curDraws;
-                        maxDrawnX = curMaxX;
-                        maxDrawnY = curMaxY;
-                        flushAndPresent();
-                    });
-                    costUs = (costUs * 7 + std::min<int64_t>(took, 40000)) / 8;
-                    ++logPictures;
-                }
-                pictureClock.now += stepUs;
-                pictureClock.next = pictureClock.now;
-                return;
-            }
-            pictureIntervalUs = pictureClock.frameLength / pictures;
-            bool first = freshAccepted;
-            pictureClock.tick(stepUs, pictureIntervalUs, [&](float alpha) {
-                // (a cut cannot be interpolated: draw it once, not over and over)
-                if (first || motion.ready())
-                    picture(alpha);
-                first = false;
-            });
-        }
-
         void flushAndPresent()
         {
             if (pendingDraws.empty() && presentedFrames > 0)
@@ -2549,11 +2263,6 @@ namespace hlgs
             vk.vkWaitForFences(device, 1, &inFlight[slot], VK_TRUE, UINT64_MAX);
             const auto t1 = std::chrono::steady_clock::now();
 
-            if (!attachedWindow || surface == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE || swapchainDirty)
-            {
-                clearPendingFrame();
-                return;
-            }
             const VkResult acq = vk.vkAcquireNextImageKHR(
                 device, swapchain, UINT64_MAX, imgAvailable[slot], VK_NULL_HANDLE, &imageIndex);
             statFenceMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
@@ -2698,7 +2407,8 @@ namespace hlgs
                     if (!seen && auxCount < kMaxOffscreenRTs)
                         auxFbps[auxCount++] = d.fbp;
                 }
-                if (auxCount > 0 && ensureOffscreenResources())
+                const bool skipGlowFx = (fxOffMask.load(std::memory_order_relaxed) & 8u) != 0u;
+                if (!skipGlowFx && auxCount > 0 && ensureOffscreenResources())
                 {
                     VkDeviceSize offVbZero = 0;
                     vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &offVbZero);
@@ -2811,7 +2521,7 @@ namespace hlgs
                 }
             }
 
-            const int curResPct = std::min(resPct.load(std::memory_order_relaxed), autoResCap);
+            const int curResPct = resPct.load(std::memory_order_relaxed);
             const bool useScaled = (curResPct != 100) && ensureScaledTarget(curResPct);
             const VkExtent2D targetExtent = useScaled ? scaledExtent : swapExtent;
 
@@ -2833,12 +2543,6 @@ namespace hlgs
             const float sh = static_cast<float>(targetExtent.height);
             float vpX = 0.0f, vpY = 0.0f, vpW = sw, vpH = sh;
             float effAspect = aspectRatio;
-            // v2.35: every screen follows "Rasio Layar" (2D screens are stretched to it). HL_2D_BOX=1 = v2.33's
-            // 4:3 picture for intro, menus and loading.
-            static const bool s_box2d = [] { const char *e = std::getenv("HL_2D_BOX"); return e && e[0] == '1'; }();
-            if (s_box2d && !wideCam.load(std::memory_order_relaxed) && !stretch.load(std::memory_order_relaxed) &&
-                hudScale.load(std::memory_order_relaxed) < 0.995f)
-                effAspect = 4.0f / 3.0f;
             if (effAspect > 0.1f && sh > 1.0f)
             {
                 const float screenAsp = sw / sh;
@@ -3059,7 +2763,7 @@ namespace hlgs
                         runVertexCount = d.vertexCount;
                     };
 
-                    const bool s_afailFull = g_liveAccurate.load(std::memory_order_relaxed);
+                    static const bool s_afailFull = std::getenv("HL_GS_AFAIL") != nullptr;
                     if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && (s_afailFull || pendingDraws.size() <= 300))
                     {
                         ++statAfailTwoPass;
@@ -3234,27 +2938,6 @@ namespace hlgs
             pi.pSwapchains = &swapchain;
             pi.pImageIndices = &imageIndex;
 
-            VkPresentTimeGOOGLE when{};
-            VkPresentTimesInfoGOOGLE times{};
-            if (pacedByDisplay)
-            {
-                const uint64_t nowNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::steady_clock::now().time_since_epoch()).count());
-                const uint64_t want = lastDesiredNs + static_cast<uint64_t>(pictureIntervalUs) * 1000u;
-                lastDesiredNs = std::clamp<uint64_t>(want, nowNs, nowNs + 40000000u);
-                when.presentID = ++presentId;
-                when.desiredPresentTime = lastDesiredNs;
-                times.sType = VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE;
-                times.swapchainCount = 1;
-                times.pTimes = &when;
-                pi.pNext = &times;
-            }
-
-            if (!attachedWindow || surface == VK_NULL_HANDLE || swapchain == VK_NULL_HANDLE)
-            {
-                clearPendingFrame();
-                return;
-            }
             const VkResult pres = vk.vkQueuePresentKHR(queue, &pi);
             if (pres == VK_ERROR_OUT_OF_DATE_KHR)
             {
@@ -3290,37 +2973,37 @@ namespace hlgs
                 }
             }
 
+            const int fpsLimit = targetFps.load(std::memory_order_relaxed);
+            if (fpsLimit > 0)
+            {
+                const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
+                const auto nowP = std::chrono::steady_clock::now();
+                if (lastPresentTime.time_since_epoch().count() > 0)
+                {
+                    const auto nextAt = lastPresentTime + budget;
+                    if (nowP < nextAt)
+                    {
+                        std::this_thread::sleep_until(nextAt);
+                        lastPresentTime = nextAt;
+                    }
+                    else
+                    {
+                        lastPresentTime = nowP;
+                    }
+                }
+                else
+                {
+                    lastPresentTime = nowP;
+                }
+            }
+            else
+            {
+                lastPresentTime = std::chrono::steady_clock::now();
+            }
+
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();
             statUploadBytes += pendingTexBytes.size();
-            // Simple 2D screens (loading, menus): note now and then where their pictures are drawn, in the game's
-            // 512x448 units, to find why a loading screen does not fill a wide display.
-            if (frameCounter % 150u == 0u && pendingDraws.size() >= 3u && pendingDraws.size() <= 120u)
-            {
-                HLGS_VK_LOGI("[2d] frame=%llu wide=%d draws=%zu aspect=%.3f hud=%.3f",
-                             static_cast<unsigned long long>(frameCounter), wideCam.load(std::memory_order_relaxed) ? 1 : 0,
-                             pendingDraws.size(), static_cast<double>(aspectRatio),
-                             static_cast<double>(hudScale.load(std::memory_order_relaxed)));
-                int shown = 0;
-                for (const auto &sd : pendingDraws)
-                {
-                    if (sd.vertexCount == 0u || sd.firstVertex + sd.vertexCount > pendingVerts.size())
-                        continue;
-                    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-                    for (size_t i = sd.firstVertex; i < static_cast<size_t>(sd.firstVertex) + sd.vertexCount; ++i)
-                    {
-                        x0 = std::min<float>(x0, pendingVerts[i].x);
-                        x1 = std::max<float>(x1, pendingVerts[i].x);
-                        y0 = std::min<float>(y0, pendingVerts[i].y);
-                        y1 = std::max<float>(y1, pendingVerts[i].y);
-                    }
-                    HLGS_VK_LOGI("[2d]   fbp=%u tex=%d psm=%u n=%u x=%.0f..%.0f y=%.0f..%.0f", static_cast<unsigned>(sd.fbp),
-                                 sd.key.tme ? 1 : 0, static_cast<unsigned>(sd.texPsm), static_cast<unsigned>(sd.vertexCount), static_cast<double>(x0),
-                                 static_cast<double>(x1), static_cast<double>(y0), static_cast<double>(y1));
-                    if (++shown == 24)
-                        break;
-                }
-            }
             const bool sbCurWide = wideCam.load(std::memory_order_relaxed);
             if (sbCurWide && !sbPrevWide)
                 sbWideOnFrame = frameCounter;
@@ -3866,17 +3549,10 @@ namespace hlgs
         m_impl->aspectRatio = (aspect > 0.1f) ? aspect : 0.0f;
     }
 
-    void VkBackend::setStretch(bool on)
-    {
-        if (m_impl) m_impl->stretch.store(on, std::memory_order_relaxed);
-    }
-
     void VkBackend::setWideCamera(bool wide)
     {
         if (!m_impl) return;
         const bool prev = m_impl->wideCam.exchange(wide, std::memory_order_relaxed);
-        if (prev != wide && wide)
-            m_impl->wideSince.store(m_impl->frameCounter, std::memory_order_relaxed);
         if (prev != wide)
             HLGS_VK_LOGI("wideCam updated: %d (%s)", wide ? 1 : 0, wide ? "3D widescreen" : "2D 4:3");
     }
@@ -3909,7 +3585,7 @@ namespace hlgs
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
-        const int clamped = layout::sanitizeFps(fps);
+        const int clamped = (fps == 0 || fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 60;
         m_impl->targetFps.store(clamped, std::memory_order_relaxed);
         HLGS_VK_LOGI("targetFps updated: %d Hz (0=unlock)", clamped);
     }
@@ -3939,32 +3615,6 @@ namespace hlgs
         return m_impl ? m_impl->measuredFps.load(std::memory_order_relaxed) : 0;
     }
 
-    namespace
-    {
-        // True when the triangles' boxes fill at least 70% of an 8x8 grid over the 512x448 picture.
-        template <class V>
-        bool coversScreen(const std::vector<V> &v)
-        {
-            uint64_t cells = 0;
-            for (std::size_t i = 0; i + 2 < v.size(); i += 3)
-            {
-                const float x0 = std::min({v[i].x, v[i + 1].x, v[i + 2].x}), x1 = std::max({v[i].x, v[i + 1].x, v[i + 2].x});
-                const float y0 = std::min({v[i].y, v[i + 1].y, v[i + 2].y}), y1 = std::max({v[i].y, v[i + 1].y, v[i + 2].y});
-                for (int row = 0; row < 8; ++row)
-                    for (int col = 0; col < 8; ++col)
-                    {
-                        const float cx = col * 64.0f + 32.0f, cy = row * 56.0f + 28.0f;
-                        if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1)
-                            cells |= uint64_t(1) << (row * 8 + col);
-                    }
-            }
-            int n = 0;
-            for (; cells != 0; cells &= cells - 1)
-                ++n;
-            return n >= 36;
-        }
-    }
-
     void VkBackend::draw(const DrawCall &call)
     {
         if (!m_ready) return;
@@ -3991,7 +3641,26 @@ namespace hlgs
                 ++m_impl->statEarlyDrop;
                 return;
             }
-            // (no "particles" filter: it guessed by size and also dropped small blended parts of characters)
+            if ((fxOff & 2u) != 0u && p.key.tme && m_verts.size() <= 6u)
+            {
+                float pMinX = v0.x, pMaxX = v0.x, pMinY = v0.y, pMaxY = v0.y;
+                for (const auto &vv : m_verts)
+                {
+                    if (vv.x < pMinX) pMinX = vv.x;
+                    if (vv.x > pMaxX) pMaxX = vv.x;
+                    if (vv.y < pMinY) pMinY = vv.y;
+                    if (vv.y > pMaxY) pMaxY = vv.y;
+                }
+                const float pw = pMaxX - pMinX;
+                const float ph = pMaxY - pMinY;
+                const bool inHudBand = (pMaxY <= 110.0f) || (pMinY >= 340.0f);
+                const bool isFullQuad = (pw >= 400.0f && ph >= 320.0f);
+                if (!inHudBand && !isFullQuad && pw <= 192.0f && ph <= 192.0f)
+                {
+                    ++m_impl->statEarlyDrop;
+                    return;
+                }
+            }
         }
 
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
@@ -4021,93 +3690,33 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
-        hlgs::bugrec::record(m_verts, {m_impl->frameCounter, p.frame.fbp, d.tbp, p.key.tme ? 1 : 0,
-                                       p.key.tme && m_tex.isRenderTarget(d.tbp) ? 1 : 0, p.key.blendEnable ? 1 : 0,
-                                       static_cast<int>(p.key.blendSrc), static_cast<int>(p.key.blendDst),
-                                       p.key.depthWrite ? 1 : 0, m_impl->wideCam.load(std::memory_order_relaxed) ? 1 : 0,
-                                       m_impl->stretch.load(std::memory_order_relaxed) ? 1 : 0,
-                                       d.scissorX0, d.scissorY0, d.scissorX1, d.scissorY1});
-        // The big white box in a fight is dropped, not widened (owner: it must not be there).
-        if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && m_impl->wideCam.load(std::memory_order_relaxed) &&
-            m_impl->pendingDraws.size() >= 8u)
-        {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            bool white = true;
-            for (const auto &vv : m_verts)
-            {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-                white = white && vv.r >= 245.0f && vv.g >= 245.0f && vv.b >= 245.0f;
-            }
-            if (white && x0 <= 160.0f && x1 >= 352.0f && y0 <= 8.0f && y1 >= 392.0f && y1 - y0 >= 432.0f)
-            {
-                ++m_impl->statEarlyDrop;
-                return;
-            }
-        }
-        // Full-screen flashes and post effects the game narrowed in a wide fight fill the screen again.
-        // Before the white-flash rule below, so a widened flash is treated like any other.
-        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
-            layout::unnarrowFullScreen(m_verts, m_impl->hudScale.load(std::memory_order_relaxed), p.key.tme,
-                                                p.key.tme && m_tex.isRenderTarget(d.tbp)))
-        {
-            d.scissorX0 = 0;
-            d.scissorX1 = 511;
-        }
-        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed))
-        {
-            const float k = m_impl->hudScale.load(std::memory_order_relaxed);
-            if (k < 0.995f && std::fabs(d.scissorX0 - 256.0f * (1.0f - k)) <= 14.0f &&
-                std::fabs(d.scissorX1 - 256.0f * (1.0f + k)) <= 14.0f)
-            {
-                d.scissorX0 = 0;
-                d.scissorX1 = 511;
-            }
-        }
-        // v1.88 (Bug #2 WINNER): expand any game-side 4:3 scissor when result stretch is active
-        // so background demon/summon portraits are never sliced vertically at the 4:3 edges.
-        if (p.frame.fbp == 0u && m_impl->stretch.load(std::memory_order_relaxed))
-            layout::expandResultScissor(true, d.scissorX0, d.scissorX1);
-
-        // v1.88 (Bug #3 Start Battle / Bug #4 Ultimate Jutsu): soften only true mid-battle white
-        // flash overlays, and let Start Battle's opening veil drop check both native and softened blends.
-        const bool inOpeningFight = m_impl->wideCam.load(std::memory_order_relaxed) &&
-                                    m_impl->frameCounter < m_impl->wideSince.load(std::memory_order_relaxed) + 240u;
-        if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && !m_verts.empty() &&
-            m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f &&
-            (m_verts[0].a >= 220.0f || (p.key.blendEnable && static_cast<unsigned>(p.key.blendSrc) == 2u && static_cast<unsigned>(p.key.blendDst) == 3u)) &&
-            m_impl->pendingDraws.size() >= 8u && !inOpeningFight)
+        if (p.frame.fbp == 0u && !p.key.tme && !d.key.depthWrite &&
+            d.key.depthOp == hl::gfx::CompareOp::Always &&
+            d.key.maskR && d.key.maskG && d.key.maskB &&
+            m_verts.size() == 6u &&
+            m_verts[0].r >= 254.0f && m_verts[0].g >= 254.0f &&
+            m_verts[0].b >= 254.0f && m_verts[0].a >= 254.0f &&
+            m_verts[0].z <= 1.0f &&
+            p.scissor.x0 <= 2 && p.scissor.y0 <= 2 && p.scissor.x1 >= 509 && p.scissor.y1 >= 445)
         {
             float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
             float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
+            bool wAllOpaqueZ0 = true;
             for (const auto &vv : m_verts)
             {
                 if (vv.x < wMinX) wMinX = vv.x;
                 if (vv.x > wMaxX) wMaxX = vv.x;
                 if (vv.y < wMinY) wMinY = vv.y;
                 if (vv.y > wMaxY) wMaxY = vv.y;
+                if (vv.r < 254.0f || vv.g < 254.0f || vv.b < 254.0f || vv.a < 254.0f || vv.z > 1.0f)
+                    wAllOpaqueZ0 = false;
             }
-            if ((wMaxX - wMinX) >= 480.0f && (wMaxY - wMinY) >= 120.0f)
-            {
-                d.key.blendEnable = true;
-                d.key.blendSrc = hl::gfx::BlendFactor::SrcAlpha;
-                d.key.blendDst = hl::gfx::BlendFactor::OneMinusSrcAlpha;
-                for (auto &vv : m_verts)
-                    vv.a = std::min(vv.a, 80.0f);
-            }
+            if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
+                d.key.depthWrite = true;
         }
-        // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        // v2.38: 16:9 / 21:9 must not look like "Penuh". Outside the wide fight camera, 2D pictures keep their
-        // shape (narrowed around the centre); full-screen backgrounds, bars, FMV and wipes still fill the screen.
-        // HL_2D_43=0 = v2.17..v2.37 (everything stretched). The WINNER screen keeps its shape too; its scissor is
-        // still opened above. HL_WINNER_STRETCH=1 = stretched WINNER (v1.88).
-        static const bool s_winnerStretch = [] { const char *e = std::getenv("HL_WINNER_STRETCH"); return e && e[0] == '1'; }();
-        static const bool s_keep2d43 = [] { const char *e = std::getenv("HL_2D_43"); return !(e && e[0] == '0'); }();
-        if (s_keep2d43 && p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !(s_winnerStretch && m_impl->stretch.load(std::memory_order_relaxed)) && hs < 0.995f && !m_verts.empty())
+        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
@@ -4119,20 +3728,11 @@ namespace hlgs
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            const bool isFullBg = (bMinX <= 12.0f && bMaxX >= 500.0f && (bMaxY - bMinY) >= 380.0f) &&
-                                  (coversScreen(m_verts) || m_verts.size() <= 6u || (bMaxY - bMinY) >= 432.0f);
-            const bool isFullWidthBar = !p.key.tme && bMinX <= 8.0f && bMaxX >= 504.0f &&
-                                        (!isSolidWhiteBg || (bMinY <= 12.0f && bMaxY >= 436.0f));
-            // v1.88 (Bug #5 Master Mode loading): keep horizontal black edge wipe bars un-squeezed.
-            const bool isLoadingWipe = layout::isLoadingHorizontalWipe(p.key.tme, bMinX, bMaxX, bMinY, bMaxY,
-                                                                       m_verts[0].r, m_verts[0].g, m_verts[0].b);
-            const float stripW = bMaxX - bMinX;
-            const bool onGrid = std::fabs(stripW - 64.0f) <= 2.0f &&
-                                std::fabs(bMinX - 64.0f * std::round(bMinX / 64.0f)) <= 2.0f;
-            const bool isFmvStrip = (p.key.tme && bMinY <= 12.0f && bMaxY >= 436.0f &&
-                                     ((stripW >= 32.0f && stripW <= 72.0f && (d.texPsm == 0u || onGrid)) ||
-                                      stripW >= 240.0f));
-            if (!isFullBg && !isFullWidthBar && !isFmvStrip && !isLoadingWipe)
+            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
+            const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
+            const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
+                                     (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
+            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)
@@ -4144,105 +3744,37 @@ namespace hlgs
                 }
             }
         }
-
-        // Start battle: selubung putih transparan selayar (baik bawaan maupun hasil pelembutan)
-        // dibuang selama 240 gambar pertama fight.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u &&
-            inOpeningFight && m_impl->pendingDraws.size() >= 8u)
+        else if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
+                 (m_verts.size() == 4u || m_verts.size() == 6u))
         {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            bool veilLow = true;
-            bool veilOpaque = true;
+            float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
+            float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
             for (const auto &vv : m_verts)
             {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-                const bool isW = vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f;
-                veilLow = veilLow && isW && vv.a < 128.0f;
-                veilOpaque = veilOpaque && isW && vv.a >= 220.0f;
+                if (vv.x < bMinX) bMinX = vv.x;
+                if (vv.x > bMaxX) bMaxX = vv.x;
+                if (vv.y < bMinY) bMinY = vv.y;
+                if (vv.y > bMaxY) bMaxY = vv.y;
             }
-            if (layout::isStartBattleWhiteVeil(p.key.tme, d.key.blendEnable, d.key.depthWrite,
-                                               x0, x1, y0, y1, veilLow, inOpeningFight, veilOpaque))
+            const float expectedL = 256.0f * (1.0f - hs);
+            const float expectedR = 256.0f * (1.0f + hs);
+            if (bMinY <= 8.0f && bMaxY >= 440.0f &&
+                std::fabs(bMinX - expectedL) <= 14.0f && std::fabs(bMaxX - expectedR) <= 14.0f)
             {
-                ++m_impl->statEarlyDrop;
-                return;
-            }
-        }
-
-        // Full-height pictures narrower than the screen in a wide fight (the white box): textured or not.
-        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && d.key.blendEnable && !m_verts.empty())
-        {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            for (const auto &vv : m_verts)
-            {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-            }
-            static uint32_t s_boxes = 0u;
-            static uint64_t s_boxNext = 0u;
-            if (x0 > 20.0f && x1 < 492.0f && x1 - x0 >= 250.0f && y1 - y0 >= 330.0f && m_verts[0].a > 0 &&
-                s_boxes < 120u && m_impl->frameCounter >= s_boxNext)
-            {
-                ++s_boxes;
-                s_boxNext = m_impl->frameCounter + 3u;
-                std::fprintf(stderr, "[box] f=%llu tme=%d zw=%d n=%zu rgba=%.0f,%.0f,%.0f,%.0f x=%.0f..%.0f y=%.0f..%.0f\n",
-                             static_cast<unsigned long long>(m_impl->frameCounter), p.key.tme ? 1 : 0, d.key.depthWrite ? 1 : 0,
-                             m_verts.size(), static_cast<double>(m_verts[0].r), static_cast<double>(m_verts[0].g),
-                             static_cast<double>(m_verts[0].b), static_cast<double>(m_verts[0].a), static_cast<double>(x0),
-                             static_cast<double>(x1), static_cast<double>(y0), static_cast<double>(y1));
-            }
-        }
-        // Catat quad putih selayar (transisi mode, start battle, ultimate jutsu): maks 80, berjarak 5 gambar.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u &&
-            m_verts[0].r >= 240.0f && m_verts[0].g >= 200.0f) // putih dan kuning muda (loading)
-        {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            for (const auto &vv : m_verts)
-            {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-            }
-            static uint32_t s_logged = 0u;
-            static uint64_t s_next = 0u;
-            const uint64_t frame = m_impl->frameCounter;
-            if (x1 - x0 >= 380.0f && y1 - y0 >= 380.0f && s_logged < 80u && frame >= s_next)
-            {
-                ++s_logged;
-                s_next = frame + 5u;
-                std::fprintf(stderr, "[white] f=%llu wide=%d rgb=%.0f,%.0f,%.0f a=%.0f blend=%d zw=%d n=%zu x=%.0f..%.0f\n",
-                             static_cast<unsigned long long>(frame), m_impl->wideCam.load(std::memory_order_relaxed) ? 1 : 0,
-                             static_cast<double>(m_verts[0].r), static_cast<double>(m_verts[0].g),
-                             static_cast<double>(m_verts[0].b), static_cast<double>(m_verts[0].a), d.key.blendEnable ? 1 : 0, d.key.depthWrite ? 1 : 0,
-                             m_verts.size(), static_cast<double>(x0), static_cast<double>(x1));
-            }
-        }
-
-        // Kilatan putih polos setinggi layar yang cuma menutup bagian tengah: lebarkan ke pinggir.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u)
-        {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            bool white = true;
-            for (const auto &vv : m_verts)
-            {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-                white = white && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f;
-            }
-            if (white && y0 <= 8.0f && y1 >= 440.0f && x0 <= 150.0f && x1 >= 362.0f && (x0 > 2.0f || x1 < 510.0f))
-            {
-                const float k = 512.0f / (x1 - x0);
-                for (auto &vv : m_verts)
-                    vv.x = (vv.x - x0) * k;
-                d.scissorX0 = 0;
-                d.scissorX1 = 511;
+                bool isRect = true;
+                for (const auto &vv : m_verts)
+                {
+                    const bool onX = (std::fabs(vv.x - bMinX) <= 1.5f) || (std::fabs(vv.x - bMaxX) <= 1.5f);
+                    const bool onY = (std::fabs(vv.y - bMinY) <= 1.5f) || (std::fabs(vv.y - bMaxY) <= 1.5f);
+                    if (!onX || !onY) { isRect = false; break; }
+                }
+                if (isRect)
+                {
+                    for (auto &vv : m_verts)
+                        vv.x = (std::fabs(vv.x - bMinX) <= 1.5f) ? 0.0f : 512.0f;
+                    d.scissorX0 = 0;
+                    d.scissorX1 = 511;
+                }
             }
         }
 
@@ -4426,7 +3958,7 @@ namespace hlgs
         std::lock_guard<std::mutex> lk(m_impl->stateMtx);
         if (priv.en1()) m_impl->recordDisplayFbp(static_cast<uint32_t>(priv.dispfb1 & 0x1FFu));
         if (priv.en2()) m_impl->recordDisplayFbp(static_cast<uint32_t>(priv.dispfb2 & 0x1FFu));
-        m_impl->presentVsync();
+        m_impl->flushAndPresent();
     }
 
     void VkBackend::flush()

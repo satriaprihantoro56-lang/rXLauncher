@@ -1,3 +1,14 @@
+## v2.51 - tes renderer, belum di-build / dites HP
+[IN PROGRESS] recomp/android/gsown = persis v1.20 (hlgs_vk_backend, export, ring). VU1 native nyala. Verifikasi VU1 dibuang.
+[BUG / BLOCKER] Texture hilang/hitam/putih. Frame gen, Akurat, Stretch tidak ada di renderer v1.20. Tes VU1 mati belum pernah jalan (log masih v2.48).
+[NEXT TARGET] Normal: pindahkan perbaikan ultrawide dari v2.x sedikit-sedikit. Masih rusak: penyebab di luar renderer.
+[TECHNICAL NOTES] tools/gsown_test ditulis untuk renderer baru, jangan dipakai untuk build ini.
+
+## v2.50 - build diagnosis, belum di-build / dites HP
+[IN PROGRESS] Texture nembus. VU1 native TETAP nyala (permintaan user); HL_VUVERIFY=1 membandingkan dengan interpreter.
+[NEXT TARGET] Ada "[vufast] VU1 MISMATCH": perbaiki blok itu. "0 mismatches": bukan VU1, uji renderer v1.20.
+[TECHNICAL NOTES] Sangat lambat saat verifikasi. Buang setenv ini sebelum rilis.
+
 ## v2.49 - build tes, belum di-build / dites HP
 [IN PROGRESS] Texture nembus saat fight. v2.48 (intro) tidak memperbaiki. Tes 1: VU1 native mati (HL_VUNATIVE=0).
 [NEXT TARGET] Kalau masih nembus: tes 2 pasang renderer gsown v1.20 (beda hanya hlgs_vk_backend, export, ring).
