@@ -51,6 +51,7 @@ namespace hlgs
         void setAspect(float aspect);
         void setWideCamera(bool wide);
         void setHudScale(float hudScale);
+        void setStretch(bool on);
         void setFilter(int filter);
         void setResPct(int pct);
         void setTargetFps(int fps);

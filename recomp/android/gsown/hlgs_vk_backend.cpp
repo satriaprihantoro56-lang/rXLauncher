@@ -746,6 +746,10 @@ namespace hlgs
         float aspectRatio = 0.0f;
         std::atomic<bool> wideCam{false};
         std::atomic<float> hudScale{1.0f};
+        // Result screen: the game asks for no 2D narrowing. Blocked once character select shows.
+        std::atomic<bool> stretch{false};
+        std::atomic<bool> stretchBlocked{false};
+        uint64_t selectFrame = 0u;
         std::atomic<int> activeFilter{0};
         std::atomic<int> resPct{100};
         std::atomic<int> targetFps{60};
@@ -3557,6 +3561,15 @@ namespace hlgs
             HLGS_VK_LOGI("wideCam updated: %d (%s)", wide ? 1 : 0, wide ? "3D widescreen" : "2D 4:3");
     }
 
+    void VkBackend::setStretch(bool on)
+    {
+        if (!m_impl) return;
+        if (!on)
+            m_impl->stretchBlocked.store(false, std::memory_order_relaxed);
+        if (m_impl->stretch.exchange(on, std::memory_order_relaxed) != on)
+            HLGS_VK_LOGI("stretch: %d", on ? 1 : 0);
+    }
+
     void VkBackend::setHudScale(float hudScale)
     {
         if (!m_impl) return;
@@ -3716,6 +3729,17 @@ namespace hlgs
         }
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
+        // Character select is the only screen with these two half scissors. It is a 2D menu even if the
+        // fight flag is still up (left a fight through pause), and must not inherit the result stretch.
+        if (p.frame.fbp == 0u && ((d.scissorX0 == 0 && d.scissorX1 == 235) || (d.scissorX0 == 276 && d.scissorX1 == 511)))
+        {
+            m_impl->selectFrame = m_impl->frameCounter;
+            m_impl->stretchBlocked.store(true, std::memory_order_relaxed);
+        }
+        const bool inSelect = m_impl->selectFrame != 0u && m_impl->frameCounter - m_impl->selectFrame <= 2u;
+        const bool wideNow = !inSelect && m_impl->wideCam.load(std::memory_order_relaxed);
+        const bool stretchNow = m_impl->stretch.load(std::memory_order_relaxed) &&
+                                !m_impl->stretchBlocked.load(std::memory_order_relaxed);
         // v2.58 diagnosis: every large quad of one frame in 120, on every screen (3D geometry is not listed).
         if (p.frame.fbp == 0u && m_impl->frameCounter % 120u == 0u && (m_verts.size() == 4u || m_verts.size() == 6u))
         {
@@ -3738,7 +3762,7 @@ namespace hlgs
                              m_verts[0].b, m_verts[0].a, d.scissorX0, d.scissorX1);
             }
         }
-        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        if (p.frame.fbp == 0u && !wideNow && !stretchNow && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
@@ -3766,7 +3790,7 @@ namespace hlgs
                 }
             }
         }
-        else if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f &&
+        else if (p.frame.fbp == 0u && wideNow && hs < 0.995f &&
                  (m_verts.size() == 4u || m_verts.size() == 6u))
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
@@ -4001,6 +4025,7 @@ namespace hlgs
     void VkBackend::setAspect(float) {}
     void VkBackend::setWideCamera(bool) {}
     void VkBackend::setHudScale(float) {}
+    void VkBackend::setStretch(bool) {}
     void VkBackend::setFilter(int) {}
     void VkBackend::setResPct(int) {}
     void VkBackend::setTargetFps(int) {}

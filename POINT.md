@@ -1,3 +1,8 @@
+## v2.59 - belum di-build / dites HP
+[IN PROGRESS] WINNER kepotong: renderer v1.20 tidak punya Nsun5Gsx_Stretch, sinyal "tarik penuh" terbuang. Sekarang ada. Pilih karakter dikenali dari scissor 0..235 / 276..511: selalu bentuk 4:3, tanpa tarik.
+[BUG / BLOCKER] Menu sesudah WINNER kemungkinan ikut melar sampai pilih karakter / fight baru. Master Mode belum dicek. Log "quad" masih ada.
+[NEXT TARGET] Tes WINNER, pilih karakter sesudah fight, Master Mode.
+
 ## v2.58 - belum di-build / dites HP
 [IN PROGRESS] Grafik asli (v2.57). Log "quad ..." (1 frame tiap 120, quad besar, maks 6000); log v2.56 gagal karena penuh geometri 3D.
 [NEXT TARGET] Aturan sisi putih/hitam dari log quad.

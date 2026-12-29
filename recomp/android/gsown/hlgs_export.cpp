@@ -447,6 +447,12 @@ extern "C"
         if (g_vk)
             g_vk->setWideCamera(wide);
     }
+    __attribute__((visibility("default"))) void Nsun5Gsx_Stretch(bool on)
+    {
+        std::lock_guard<std::mutex> lock(g_vkLock);
+        if (g_vk)
+            g_vk->setStretch(on);
+    }
     __attribute__((visibility("default"))) void Nsun5Gsx_LiveFight(bool live) { g_liveFight.store(live, std::memory_order_relaxed); }
     __attribute__((visibility("default"))) int Nsun5Gsx_PresentRate()
     {
