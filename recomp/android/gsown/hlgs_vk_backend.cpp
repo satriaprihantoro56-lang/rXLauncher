@@ -2256,6 +2256,23 @@ namespace hlgs
                 clearPendingFrame();
                 return;
             }
+            // v2.64: over the FPS limit this picture is not shown, but the game is never made to wait, so boot and
+            // loading run as fast as the phone can. Texture uploads stay pending for the next picture.
+            const int fpsLimit = targetFps.load(std::memory_order_relaxed);
+            if (fpsLimit > 0 && presentedFrames > 0)
+            {
+                const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
+                const auto now = std::chrono::steady_clock::now();
+                if (now + std::chrono::milliseconds(2) < lastPresentTime)
+                {
+                    pendingVerts.clear();
+                    pendingDraws.clear();
+                    return;
+                }
+                // lastPresentTime = when the next picture is due (at most one picture of credit)
+                lastPresentTime = std::max(lastPresentTime, now - budget) + budget;
+            }
+
             if (!ensureSwapchain())
             {
                 clearPendingFrame();
@@ -2977,33 +2994,6 @@ namespace hlgs
                 }
             }
 
-            const int fpsLimit = targetFps.load(std::memory_order_relaxed);
-            if (fpsLimit > 0)
-            {
-                const auto budget = std::chrono::nanoseconds(1000000000LL / fpsLimit);
-                const auto nowP = std::chrono::steady_clock::now();
-                if (lastPresentTime.time_since_epoch().count() > 0)
-                {
-                    const auto nextAt = lastPresentTime + budget;
-                    if (nowP < nextAt)
-                    {
-                        std::this_thread::sleep_until(nextAt);
-                        lastPresentTime = nextAt;
-                    }
-                    else
-                    {
-                        lastPresentTime = nowP;
-                    }
-                }
-                else
-                {
-                    lastPresentTime = nowP;
-                }
-            }
-            else
-            {
-                lastPresentTime = std::chrono::steady_clock::now();
-            }
 
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();

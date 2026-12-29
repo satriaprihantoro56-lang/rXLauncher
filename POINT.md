@@ -1,3 +1,6 @@
+## v2.64 - belum di-build / dites HP
+[IN PROGRESS] Batas FPS tidak lagi menidurkan game (cara v1.96: gambar kelebihan dibuang). [NEXT TARGET] Cek waktu boot, loading, film, menu, satu fight.
+
 ## v2.63 - belum di-build / dites HP
 [BUG] v2.62 (ELF NTSC): layar hitam setelah film pembuka, log HP 60 lalu 30 fps, 0.00 MB/f, EE ~1.3 ms (sama seperti v2.15/v2.46). Penyebab belum diketahui.
 [IN PROGRESS] ntsc.py dihapus: boot/menu/film PAL lagi. Fight tetap vblank 60 (30 atau 60) dengan dt/faktor saat pacer aktif saja.
