@@ -1,3 +1,12 @@
+## v2.77 - belum di-build / dites HP
+[IN PROGRESS] Suara film: paket ditahan dibandingkan seluruh byte (dulu 64 byte pertama); reset film membuang antrean film lama walau callback sedang jalan. Belum terbukti ini sebab suara hujan. Semua isi v2.76.
+[NEXT TARGET] HP: Lewati Intro Mati, dengar film logo ke-2. Kalau masih bising: kirim film2.pss (skip=582921 count=1657) dan log.
+
+## v2.76 - belum di-build / dites HP
+[IN PROGRESS] Mode 60 hanya memaksa divider di fight (petarung bergerak) dan adventure; menu memakai divider asli game. Dugaan: setengah langkah 0.02 di menu yang aslinya sudah 1 vblank membuat menu lambat (60x0.02 vs v1.96 50x0.04).
+[NEXT TARGET] HP: geser menu di FPS 60 bandingkan v1.96; satu fight. Film logo ke-2 (sektor 582921, 1657 sektor) suara bising: ambil file aslinya untuk dibandingkan.
+[BUG / BLOCKER] Log v2.75: film ke-2 rms 0.5 peak 0.98, "kosong 0" (bukan antrean habis). Sebab belum terbukti.
+
 ## v2.75 - belum di-build / dites HP
 [IN PROGRESS] Lewati Intro hanya melewati 2 film logo (HL_SKIP_INTRO=2); film ke-3 (lbn 0x8eb82) diputar. Anggapan: animasi Naruto jadi Kyubi ada di film ke-3, belum diverifikasi.
 [NEXT TARGET] HP: Lewati Intro Nyala, film Kyubi harus tampil utuh dengan suara.

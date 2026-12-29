@@ -113,10 +113,17 @@ namespace hl_fps60
                 divider = static_cast<uint8_t>(envDivider);
             return;
         }
-        if (!enabled()) // FPS 30 and online: the game's own dividers, as NSUN5 PLUS
+        // v2.76: only a running fight (battle overlay with fighters moving) and adventure (overlay 2) are forced.
+        // Menus keep the game's own divider: many already run one vblank per picture, and halving their
+        // time step there made them crawl next to v1.96.
+        const bool fighting = overlay == 1 && g_fighterSeen != 0u && tick <= g_fighterSeen + 120u;
+        const bool force = fighting || overlay == 2;
+        if (!enabled() || !force) // FPS 30, online and menus: the game's own dividers
         {
             if (raiden())
                 raiden()(0, 1);
+            if (!force)
+                resetGovernors();
             if (g_on)
             {
                 divider = g_saved ? g_saved : 2u;
@@ -125,12 +132,8 @@ namespace hl_fps60
             }
             return;
         }
-        // FPS 60: every screen, one vblank per picture. A fight the phone cannot hold at 60 runs at 30
+        // FPS 60: one vblank per picture. A fight the phone cannot hold at 60 runs at 30
         // (true speed, never slow motion).
-        // v2.71: the 30 of a heavy fight stayed on the battle overlay's later screens (menus) too.
-        // No fighter moving for 2 s: back to 60.
-        if (overlay != 1 || tick > g_fighterSeen + 120u)
-            resetGovernors();
         const bool full = overlay != 1 || g_gov60.full;
         if (!g_on)
             g_saved = divider;

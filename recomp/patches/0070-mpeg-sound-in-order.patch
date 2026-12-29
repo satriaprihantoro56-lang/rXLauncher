@@ -154,7 +154,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
 +                    g_hlAudioBlocked = false;
 +                    continue;
 +                }
-+                if (hlAudioHash(rdram, front.event.dataAddr, front.event.len) != front.hash)
++                if (hlAudioCopy(rdram, front.event.dataAddr, front.event.len) != front.bytes) // v2.77: every byte
 +                {
 +                    // the ring has new data there: the saved copy goes to a scratch area below the ring's end (the game's
 +                    // callback takes an address at or past the end as wrapped)
@@ -200,8 +200,8 @@ HL_MPEG_AUDIO_DROP=1: the old way.
 +        {
 +            std::lock_guard<std::mutex> lock(g_hlAudioMutex);
 +            std::fprintf(stderr, "[mpeg] sound packets at %s: %u taken, %u held a while, %u lost, %zu pending\n", why, g_hlAudioSent, g_hlAudioHeld, g_hlAudioLost, g_hlAudioFifo.size());
-+            if (!g_hlAudioInFlight)
-+                g_hlAudioFifo.clear();
++            // v2.77: nothing of the old film stays queued, only the packet a callback is reading now
++            g_hlAudioFifo.erase(g_hlAudioFifo.begin() + (g_hlAudioInFlight && !g_hlAudioFifo.empty() ? 1 : 0), g_hlAudioFifo.end());
 +            g_hlAudioBlocked = false;
 +        }
 +
