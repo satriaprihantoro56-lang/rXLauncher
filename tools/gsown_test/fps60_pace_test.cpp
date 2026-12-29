@@ -10,14 +10,6 @@ int main()
 {
     using namespace hl_fps60;
 
-    // v2.79: native 60 remains selected on every offline overlay; no hidden 30 FPS fallback.
-    for (int overlay = -1; overlay <= 4; ++overlay)
-        CHECK(useNative60Step(true, overlay, true));
-    CHECK(!useNative60Step(false, 0, true));
-    CHECK(useNative60Step(true, 1, false));
-    CHECK(useNative60Step(true, 0, false));
-    CHECK(useNative60Step(true, 2, false));
-
     // 1. Unlock mode on a fast phone (exact 40 ms PAL period): stays at step=1 (full 50 Hz native)
     {
         Pacer p;

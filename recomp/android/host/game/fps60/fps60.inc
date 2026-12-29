@@ -1,7 +1,6 @@
-// Native game-rate FPS control (included by hl_game.cpp so build.yml cache stays untouched).
+// Implementation of game/fps60/ (included by hl_game.cpp so build.yml cache stays untouched).
 #include "game/fps60/fps60.h"
 #include <chrono>
-#include <cmath>
 #include <cstdlib>
 #include <dlfcn.h>
 
@@ -70,7 +69,7 @@ namespace hl_fps60
         void dtUserHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
         {
             // Only on entry: the runtime can re-enter this function to resume it.
-            if (ctx->pc == 0x22F1C0u && g_on && g_step == 1u && std::fabs(ctx->f[13] - 0.04f) < 0.00001f)
+            if (ctx->pc == 0x22F1C0u && g_on && g_step == 1u && ctx->f[13] == 0.04f)
                 ctx->f[13] = 0.02f;
             g_dtUserOrig(rdram, ctx, runtime);
         }
@@ -114,16 +113,17 @@ namespace hl_fps60
                 divider = static_cast<uint8_t>(envDivider);
             return;
         }
-        // v2.78: FPS 60 is a native game-rate mode across every offline screen, not only
-        // battle/adventure. This is important for menus, login and FMV transitions too.
-        // The NTSC conversion is already applied to the game image; step=1 plus the speed/dt
-        // hooks below keeps the simulation at real time. Online is excluded by enabled().
-        const bool want60 = enabled();
-        if (!want60)
+        // v2.76: only a running fight (battle overlay with fighters moving) and adventure (overlay 2) are forced.
+        // Menus keep the game's own divider: many already run one vblank per picture, and halving their
+        // time step there made them crawl next to v1.96.
+        const bool fighting = overlay == 1 && g_fighterSeen != 0u && tick <= g_fighterSeen + 120u;
+        const bool force = fighting || overlay == 2;
+        if (!enabled() || !force) // FPS 30, online and menus: the game's own dividers
         {
             if (raiden())
                 raiden()(0, 1);
-            resetGovernors();
+            if (!force)
+                resetGovernors();
             if (g_on)
             {
                 divider = g_saved ? g_saved : 2u;
@@ -132,19 +132,9 @@ namespace hl_fps60
             }
             return;
         }
-        // Reset the fight governor after leaving the battle overlay. A slow previous fight
-        // must not leave the next menu/login/intro or the next fight permanently at 30.
-        static int s_lastOverlay = -1;
-        if (overlay != s_lastOverlay)
-        {
-            if (overlay != 1)
-                resetGovernors();
-            s_lastOverlay = overlay;
-        }
-        // FPS 60: one game picture per NTSC vblank on all offline overlays.
-        // Keep native 60 selected in every offline overlay. A slow renderer can miss a
-        // presentation deadline; it must not change the game's simulation step to 30.
-        const bool full = useNative60Step(want60, overlay, true);
+        // FPS 60: one vblank per picture. A fight the phone cannot hold at 60 runs at 30
+        // (true speed, never slow motion).
+        const bool full = overlay != 1 || g_gov60.full;
         if (!g_on)
             g_saved = divider;
         g_on = true;
@@ -157,10 +147,8 @@ namespace hl_fps60
             {
                 s_last = g_step;
                 ++s_lines;
-                std::fprintf(stderr, "[fps60] v%llu native=%d gambar/dtk overlay=%d petarung=%s mode=%s\n",
-                             static_cast<unsigned long long>(tick), g_step == 1u ? 60 : 30, overlay,
-                             tick > g_fighterSeen + 120u ? "diam" : "gerak",
-                             "native-60");
+                std::fprintf(stderr, "[fps60] v%llu gambar %d/dtk, overlay %d, petarung %s\n", static_cast<unsigned long long>(tick),
+                             g_step == 1u ? 60 : 30, overlay, tick > g_fighterSeen + 120u ? "diam" : "gerak");
             }
         }
         if (raiden())

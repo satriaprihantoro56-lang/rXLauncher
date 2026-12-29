@@ -1,7 +1,7 @@
-## v2.78 - source update, belum di-build / dites HP
-[IN PROGRESS] Mode 60 native offline dibuat global di semua overlay (menu, login, intro, battle, adventure); battle saja boleh fallback ke 30 lewat governor jika simulasi tidak kuat. Frame Generation dimatikan sekali untuk instalasi upgrade tanpa mengubah FPS_MODE pilihan pengguna; fallback renderer juga Mati. Perbaiki batas reset antrean MPEG: seluruh byte paket dibandingkan dan callback tertolak dari generasi film lama dibuang setelah callback selesai, bukan dicoba ulang pada film berikutnya.
-[NEXT TARGET] Build source; uji FPS 60 dengan Frame Generation Mati di menu/login/dua intro/battle. Pastikan animasi dan audio tidak lebih cepat. Untuk verifikasi film logo kedua, source saja belum cukup: perlu film2.pss asli dan log setelah uji.
-[CAUTION] Perbaikan noise film kedua belum dapat dinyatakan selesai. Patch antrean sekarang juga mencegah callback film lama tertolak lalu tertahan melewati reset. Namun tanpa film2.pss tidak bisa dipastikan apakah noise berasal dari stream ISO, pemetaan paket, decoder, atau isi audio asli.
+## v2.78 - belum di-build / dites HP
+[VERIFIED] film2.pss asli bersih (rms maks 0.045, PCM16 44.1k stereo, 216 paket); geser 1 byte = rms 0.58, mirip log (0.5). Log: 243 paket diantre > 216.
+[IN PROGRESS] Paket suara yang ditawarkan dua kali dilewati (0070). Dugaan penyebab: demux mengulang paket.
+[NEXT TARGET] HP: film logo ke-2; cek baris "repeated and skipped" di log.
 
 ## v2.77 - belum di-build / dites HP
 [IN PROGRESS] Suara film: paket ditahan dibandingkan seluruh byte (dulu 64 byte pertama); reset film membuang antrean film lama walau callback sedang jalan. Belum terbukti ini sebab suara hujan. Semua isi v2.76.
@@ -750,10 +750,3 @@ git push origin full-native
 - **`game/iop_native/snd_base.inc` (I6 `sdrdrv` + I4 `SNDBASE`):** handler state untuk semua `fno` aktif `0x80000701` (`0x8000..0x8131`, baca master volume) dan `0x12346` (`0x00a0..0x9400`, baca path `cdrom0:\DATA\` di `0x1340` & `snddata.bin` di `0x1350`).
 - **`game/iop_native/cri_adxi.inc` (I5 `CRI_ADXI`):** decoder ADPCM CRI ADX C++ murni (`computeCoefs` Q12 + `decodeFrame` 18 byte -> 32 sampel PCM 16-bit) + state machine semua 7 `fno` aktif (`0x2, 0x400, 0x403, 0x408, 0x40a, 0x40c` 48 kHz, `0x422`).
 - **Belum selesai (tahan versi di `1.77`, belum naik ke `1.78`):** pematian IRX asli + koneksi buffer PCM ADX ke `hl_spu2` + penghapusan `ps2xIOP/emulator` (I7) dan validasi stopwatch di HP.
-
-
-## v2.79 update (2026-12-29)
-- FPS 60 no longer silently falls back to 30 in battle; renderer presentation can miss frames without changing the selected simulation step.
-- The 0.04 s delta-time compensation hook now uses a float tolerance, avoiding an exact-float comparison miss.
-- The legacy `HL_MPEG_AUDIO_DROP` environment override is cleared at startup so the ordered MPEG FMV audio FIFO cannot be accidentally disabled by stale `hl_env.txt` settings.
-- This source change does not prove the rain-like FMV audio is fixed on-device; verify with the second film sample/log.

@@ -747,10 +747,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     startProfileRecording(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
-    // v2.79: ordered MPEG audio is mandatory. Remove the old diagnostic override,
-    // which selected the packet-dropping path and could leave FMV audio as hiss/noise.
-    unsetenv("HL_MPEG_AUDIO_DROP");
-    std::fprintf(stderr, "[mpeg] ordered FMV audio queue forced on\n");
     // v2.69, black screen after the opening film at 60 Hz: every 5 s of an idle EE, log what each thread waits
     // for (patch 0005). hl_env.txt wins; HL_EE_DUMP is on when set at all, so remove this line to turn it off.
     setenv("HL_EE_DUMP", "1", 0);
@@ -990,7 +986,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     if (auto setFrameGen = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetFrameGen")))
     {
         const char *fg = std::getenv("HL_FRAMEGEN");
-        setFrameGen(fg ? std::atoi(fg) : 1);
+        setFrameGen(fg ? std::atoi(fg) : 2);
     }
     g_windowW = width;
     g_windowH = height;

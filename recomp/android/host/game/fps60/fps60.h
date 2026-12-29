@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <cstdint>
 
-// Native 60 FPS mode for offline NTSC game screens. Frame Generation is independent and defaults off.
+// Fight at the game's full logic rate (50 pictures a second on PAL). Experimental, HL_FPS60=1 in hl_env.txt.
 // v1.89: GodHand-inspired dual-mode pacing (no code copied — adapted design):
 //   - When 60/50 Hz unlock is active: steps at divider 1, drops back to divider 2 if wall-clock falls behind
 //     (> 8 ms accumulated) so heavy scenes never drag into slow motion.
@@ -11,14 +11,6 @@
 //   - Separate gameplay vs cutscene/event state so cutscenes never burst ahead of ADX audio.
 namespace hl_fps60
 {
-    // FPS 60 applies to every offline overlay. Never silently switch the game simulation
-    // back to 30 in battle: the renderer may drop late presentations, but the simulation
-    // step remains deterministic at the selected native rate.
-    constexpr bool useNative60Step(bool want60, int, bool)
-    {
-        return want60;
-    }
-
     struct PaceResult
     {
         uint8_t waitDiv = 2u; // vblanks to wait before the next frame

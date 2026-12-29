@@ -128,20 +128,18 @@ class GameActivity : Activity() {
             es.set(EngineSettings.FRAMEGEN, 2)
             es.set("mig_203", 2)
         }
-        // v2.45/v2.73: record old migrations without overwriting the user's FPS selection.
-        // New installs still receive FPS_MODE=30 from SettingDefs.DEFAULTS.
+        // v2.45: once, back to the stable settings (30 FPS, no frame generation)
         if (es.get("mig_245", 0) == 0) {
+            es.set(EngineSettings.FPS_MODE, 30)
             es.set(EngineSettings.FRAMEGEN, 1)
             es.set("mig_245", 1)
         }
+        // v2.73: once, the v1.96 recipe (the game at its own rate + Frame Generation 2x). mig_245 had turned
+        // frame generation off, and 60 FPS mode drops to 30 in fights on this class of phone.
         if (es.get("mig_273", 0) == 0) {
+            es.set(EngineSettings.FPS_MODE, 30)
+            es.set(EngineSettings.FRAMEGEN, 2)
             es.set("mig_273", 1)
-        }
-        // v2.78: native 60 FPS does not use synthetic frames. Disable Frame Generation once
-        // for upgraded installs, but preserve the user's selected FPS mode (30 or 60).
-        if (es.get("mig_278", 0) == 0) {
-            es.set(EngineSettings.FRAMEGEN, 1)
-            es.set("mig_278", 1)
         }
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)
