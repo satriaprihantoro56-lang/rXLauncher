@@ -1,3 +1,8 @@
+## v2.63 - belum di-build / dites HP
+[BUG] v2.62 (ELF NTSC): layar hitam setelah film pembuka, log HP 60 lalu 30 fps, 0.00 MB/f, EE ~1.3 ms (sama seperti v2.15/v2.46). Penyebab belum diketahui.
+[IN PROGRESS] ntsc.py dihapus: boot/menu/film PAL lagi. Fight tetap vblank 60 (30 atau 60) dengan dt/faktor saat pacer aktif saja.
+[NEXT TARGET] Cek boot normal. Lalu loading awal (dipercepat hanya saat loading). NTSC penuh baru setelah jalur film diselidiki.
+
 ## v2.62 - belum di-build / dites HP
 [IN PROGRESS] FPS 30 = cara PLUS (NTSC 60 Hz, 2 vblank per gambar), tanpa titik un5fps; dt 1/30 dan faktor 25/30. FPS 60 = 1 vblank saat fight + recomp/un5fps (aktif lagi) + dt 1/60. PAL 25/50 dibuang, online juga NTSC.
 [BUG / BLOCKER] Belum terbukti: kecepatan, film/audio di 60 Hz. Master Mode tetap ikut pembagi game (belum 60). Titik un5fps belum lengkap (842/1764).
