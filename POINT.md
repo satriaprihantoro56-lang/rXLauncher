@@ -1,3 +1,9 @@
+## v2.52 - belum di-build / dites HP
+[DONE] v2.51 (renderer v1.20) normal di HP.
+[IN PROGRESS] Menu/loading/hasil = penuh, agak melar (pilihan user). HL_MENU_43=1 = lama. HUD fight tidak diubah.
+[BUG / BLOCKER] Texture nembus (belum ada screenshot di v2.51). Audio menu. Menu 25/50. Frame gen tidak ada di renderer ini.
+[NEXT TARGET] Hasil tes v2.52, lalu satu masalah saja.
+
 ## v2.51 - tes renderer, belum di-build / dites HP
 [IN PROGRESS] recomp/android/gsown = persis v1.20 (hlgs_vk_backend, export, ring). VU1 native nyala. Verifikasi VU1 dibuang.
 [BUG / BLOCKER] Texture hilang/hitam/putih. Frame gen, Akurat, Stretch tidak ada di renderer v1.20. Tes VU1 mati belum pernah jalan (log masih v2.48).

@@ -3716,7 +3716,10 @@ namespace hlgs
         }
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        // v2.52 (the owner's choice): menus, loading and result screens fill the whole screen, a little stretched.
+        // Squeezing only some layers to 4:3 left white, black or cut sides. HL_MENU_43=1 = the old way.
+        static const bool s_squeezeMenus = [] { const char *e = std::getenv("HL_MENU_43"); return e && e[0] == '1'; }();
+        if (s_squeezeMenus && p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
