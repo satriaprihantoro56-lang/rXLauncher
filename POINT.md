@@ -1,3 +1,15 @@
+## v2.62 - belum di-build / dites HP
+[IN PROGRESS] FPS 30 = cara PLUS (NTSC 60 Hz, 2 vblank per gambar), tanpa titik un5fps; dt 1/30 dan faktor 25/30. FPS 60 = 1 vblank saat fight + recomp/un5fps (aktif lagi) + dt 1/60. PAL 25/50 dibuang, online juga NTSC.
+[BUG / BLOCKER] Belum terbukti: kecepatan, film/audio di 60 Hz. Master Mode tetap ikut pembagi game (belum 60). Titik un5fps belum lengkap (842/1764).
+[NEXT TARGET] Boot + film + menu + fight di FPS 30, lalu fight di FPS 60.
+[TECHNICAL NOTES] Cek CI: "[ntsc]" dan "un5k ...: N applied". Log HP: "[gs-crt] video mode 2", "[fps60] dt 0x22f1c0".
+
+## v2.61 - belum di-build / dites HP
+[IN PROGRESS] Mode video NTSC di ELF sebelum recompile (recomp/patches/ntsc.py, 3 word: 0x10674c, 0x106750, 0x1074d0), sama dengan Ninja 5 PLUS. Menu/film jadi 60 Hz, tinggi 448.
+[BUG / BLOCKER] Risiko: kecepatan di luar fight bisa 1,2x, sinkron film, layout 2D yang mengira tinggi 512. Online harus sama-sama v2.61.
+[NEXT TARGET] Tes boot, film pembuka, menu, satu fight. Baru koreksi kecepatan (titik UN5-Recomp + cara God Hand).
+[TECHNICAL NOTES] Cek log "[ntsc]" di CI dan "[gs-crt] video mode 2" di HP. Batal: hapus recomp/patches/ntsc.py. PLUS tidak punya koreksi timing di ELF/BTL/ADV/MOD (DATA belum dicek).
+
 ## v2.60 - belum di-build / dites HP
 [IN PROGRESS] Teks pilih karakter kadang melar: satu batch berisi teks di sudut-sudut lolos sebagai latar penuh (dari baca kode, belum terbukti di HP). Latar penuh sekarang wajib menutup >= 60% layar. Termasuk isi v2.59 (v2.59 belum pernah dipasang; log 12:07 masih v2.58).
 [NEXT TARGET] Pilih karakter, title, WINNER, latar menu (tidak boleh muncul sisi kosong). Master Mode.

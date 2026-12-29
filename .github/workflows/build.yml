@@ -121,6 +121,8 @@ jobs:
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
           mkdir -p "$B_GEN"
           python3 "$here/tools/nsun5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/nsun5_split.elf"
+          # NTSC mode goes in after prepelf, which recognises the disc ELF by its hash
+          [ ! -f "$here/recomp/patches/ntsc.py" ] || python3 "$here/recomp/patches/ntsc.py" "$B_GEN/nsun5_split.elf" "$B_GEN/nsun5_split.elf"
           git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
           git -C "$B/PS2Recomp" checkout -q -f e563698
           for p in "$here"/recomp/patches/*.patch; do

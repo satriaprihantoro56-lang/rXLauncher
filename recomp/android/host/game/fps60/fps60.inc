@@ -70,7 +70,8 @@ namespace hl_fps60
             return f;
         }
 
-        // 0x311680 returns a fighter's speed factor. At 60 pictures a second it has to be 50/60 of the PAL one.
+        // 0x311680 returns a fighter's speed factor, made for PAL's 25 pictures a second. The game now runs NTSC
+        // (recomp/patches/ntsc.py): 25/30 at 30 pictures. At 60+ the un5fps points do it; without them 50/hz as before.
         // Only the call that stores it (returns to 0x254CCC): the other caller compares it with 1.0.
         ::PS2Runtime::RecompiledFunction g_speedOrig = nullptr;
 
@@ -78,8 +79,9 @@ namespace hl_fps60
         {
             const bool ours = ctx->pc == 0x311680u && GPR_U32(ctx, 31) == 0x254CCCu;
             g_speedOrig(rdram, ctx, runtime);
-            if (ours && g_hz != 0 && ctx->pc == 0x254CCCu && raiden() == nullptr)
-                ctx->f[0] *= 50.0f / static_cast<float>(g_hz);
+            const bool points = g_on && g_step == 1u && raiden() != nullptr;
+            if (ours && !points && ctx->pc == 0x254CCCu)
+                ctx->f[0] *= 50.0f / static_cast<float>(g_on && g_hz != 0 ? g_hz : 60);
         }
 
         void dividerGetterHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
@@ -89,21 +91,21 @@ namespace hl_fps60
                 SET_GPR_U32(ctx, 2, static_cast<uint32_t>(g_step));
         }
 
-        // PAL passes 1/25 s per picture to 0x22f1c0 (the JP disc passes 1/30 at the same three places).
-        // With one step per picture at 50 Hz that time step must be halved.
+        // PAL passes 1/25 s per picture to 0x22f1c0 at three places (the JP disc passes 1/30 there). On NTSC it is
+        // 1/30 everywhere, or vblanks-per-picture / Hz while the pacer drives a fight.
         ::PS2Runtime::RecompiledFunction g_dtUserOrig = nullptr;
 
         void dtUserHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
         {
             // Only on entry: the runtime can re-enter this function to resume it.
-            if (ctx->pc == 0x22F1C0u && g_on && (g_hz != 0 || g_step == 1u) && ctx->f[13] == 0.04f)
+            if (ctx->pc == 0x22F1C0u && ctx->f[13] == 0.04f)
             {
-                ctx->f[13] = g_hz == 0 ? 0.02f : static_cast<float>(g_step) / static_cast<float>(g_hz);
-                static bool s_said = false;
-                if (!s_said)
+                ctx->f[13] = g_on ? static_cast<float>(g_step) / static_cast<float>(g_hz != 0 ? g_hz : 60) : 1.0f / 30.0f;
+                static float s_last = 0.0f;
+                if (s_last != ctx->f[13])
                 {
-                    s_said = true;
-                    std::fprintf(stderr, "[fps60] dt 0x22f1c0: 0.04 -> %g\n", static_cast<double>(ctx->f[13]));
+                    s_last = ctx->f[13];
+                    std::fprintf(stderr, "[fps60] dt 0x22f1c0: 0.04 -> %g\n", static_cast<double>(s_last));
                 }
             }
             g_dtUserOrig(rdram, ctx, runtime);
@@ -176,20 +178,15 @@ namespace hl_fps60
             divider = g_step;
             // game code (fight, adventure) gets the patch points; menus and films are left as they are
             if (raiden())
-                raiden()(overlay == 1 || overlay == 2 ? hz / g_step : 0, g_step == 1u || (tick & 1u) == 0u);
+                raiden()((overlay == 1 || overlay == 2) && g_step == 1u ? hz : 0, true);
             return;
         }
         if (!inFight)
         {
             resetGovernors();
             g_meter = 0u;
-            // v2.47: v2.46 put these screens on 60 Hz and the boot stopped on a black screen after the opening film
-            // (as v2.15 did). PAL again; HL_HZ60=1 only for testing.
-            static const bool s_ntsc = [] { const char *e = std::getenv("HL_HZ60"); return e && e[0] == '1'; }();
-            const bool ntsc = s_ntsc && !hl_online::active();
-            setHz(runtime, ntsc ? 60 : 0);
-            if (ntsc && runtime != nullptr)
-                runtime->eeScheduler().setVideoMode(2u); // the game's own video reset may have put PAL back
+            // NTSC since v2.61: these screens follow the game's own video mode (60 Hz). No PAL 25/50 any more.
+            setHz(runtime, 0);
             if (raiden())
                 raiden()(0, 1);
             if (g_on)
@@ -200,7 +197,7 @@ namespace hl_fps60
             }
             return;
         }
-        const PaceResult pr = g_pacer.tick(enabled(), /*isEvent=*/false, nowMs(), /*periodMs=*/40.0);
+        const PaceResult pr = g_pacer.tick(enabled(), /*isEvent=*/false, nowMs(), /*periodMs=*/1000.0 / 30.0);
         if (!g_on)
             g_saved = divider;
         // Offline, a running fight is always on the 60 Hz field: one vblank per picture (60) or two (30).
@@ -213,7 +210,7 @@ namespace hl_fps60
             g_step = (enabled() && g_gov60.full) ? 1u : 2u; // v2.39: 30 when 60 cannot be kept
             divider = g_step;
             if (raiden())
-                raiden()(g_hz / g_step, g_step == 1u || (tick & 1u) == 0u);
+                raiden()(g_step == 1u ? g_hz : 0, true); // 30 = the PLUS way, no points
             return;
         }
         setHz(runtime, 0);
