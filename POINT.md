@@ -1,3 +1,8 @@
+## v2.78 - source update, belum di-build / dites HP
+[IN PROGRESS] Mode 60 native offline dibuat global di semua overlay (menu, login, intro, battle, adventure); battle saja boleh fallback ke 30 lewat governor jika simulasi tidak kuat. Frame Generation dimatikan sekali untuk instalasi upgrade tanpa mengubah FPS_MODE pilihan pengguna; fallback renderer juga Mati. Perbaiki batas reset antrean MPEG: seluruh byte paket dibandingkan dan callback tertolak dari generasi film lama dibuang setelah callback selesai, bukan dicoba ulang pada film berikutnya.
+[NEXT TARGET] Build source; uji FPS 60 dengan Frame Generation Mati di menu/login/dua intro/battle. Pastikan animasi dan audio tidak lebih cepat. Untuk verifikasi film logo kedua, source saja belum cukup: perlu film2.pss asli dan log setelah uji.
+[CAUTION] Perbaikan noise film kedua belum dapat dinyatakan selesai. Patch antrean sekarang juga mencegah callback film lama tertolak lalu tertahan melewati reset. Namun tanpa film2.pss tidak bisa dipastikan apakah noise berasal dari stream ISO, pemetaan paket, decoder, atau isi audio asli.
+
 ## v2.77 - belum di-build / dites HP
 [IN PROGRESS] Suara film: paket ditahan dibandingkan seluruh byte (dulu 64 byte pertama); reset film membuang antrean film lama walau callback sedang jalan. Belum terbukti ini sebab suara hujan. Semua isi v2.76.
 [NEXT TARGET] HP: Lewati Intro Mati, dengar film logo ke-2. Kalau masih bising: kirim film2.pss (skip=582921 count=1657) dan log.

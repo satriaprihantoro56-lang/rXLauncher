@@ -986,7 +986,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     if (auto setFrameGen = reinterpret_cast<void (*)(int)>(dlsym(RTLD_DEFAULT, "Nsun5Gsx_SetFrameGen")))
     {
         const char *fg = std::getenv("HL_FRAMEGEN");
-        setFrameGen(fg ? std::atoi(fg) : 2);
+        setFrameGen(fg ? std::atoi(fg) : 1);
     }
     g_windowW = width;
     g_windowH = height;

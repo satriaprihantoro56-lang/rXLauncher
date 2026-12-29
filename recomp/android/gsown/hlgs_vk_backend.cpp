@@ -47,7 +47,7 @@
 namespace hlgs
 {
     // Settings the in-game menu changes while the game runs (Nsun5Gsx_SetFrameGen / SetAccurate).
-    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 2; }()};
+    std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 1; }()};
     // Set by the FPS pacer when the game changes its vblank (0 = the value at start).
     std::atomic<int> g_liveVblankUs{0};
 
