@@ -121,6 +121,7 @@ class GameActivity : Activity() {
         runCatching { File(paths.root, "nsun5_boot.txt").writeText("=== NSUN5 boot ===\n") }
         bootLog("onCreate start")
         es = EngineSettings(paths.settings)
+        es.set(EngineSettings.FPS60, 0) // v2.14: one FPS setting only; the old pacer stays off
         // Undo what v2.03 forced, only for phones that ran it.
         if (es.get("mig_203", 0) == 1) {
             es.set(EngineSettings.ASPECT, 2333)
@@ -145,14 +146,11 @@ class GameActivity : Activity() {
             es.set(EngineSettings.SKIP_INTRO, 0)
             es.set("mig_275", 1)
         }
-        es.set(EngineSettings.FPS60, 1) // v2.80: selalu nyala seperti v1.96, tanpa baris menu
-        // v2.79: sekali, sama dengan setelan v1.96 yang jalan: 60, Unlock nyala, Frame Gen mati, VSync nyala.
-        if (es.get("mig_279", 0) == 0) {
+        // v2.81: sekali, FPS 60 dan Frame Gen mati seperti v1.96.
+        if (es.get("mig_281", 0) == 0) {
             es.set(EngineSettings.FPS_MODE, 60)
-            es.set(EngineSettings.FPS60, 1)
             es.set(EngineSettings.FRAMEGEN, 1)
-            es.set(EngineSettings.VSYNC, 1)
-            es.set("mig_279", 1)
+            es.set("mig_281", 1)
         }
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)

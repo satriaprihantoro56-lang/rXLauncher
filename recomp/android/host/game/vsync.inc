@@ -110,6 +110,16 @@
         }
         logCounts(tick);
         dumpTick(tick);
+        // v2.69: what the screen is set to, every 300 vsyncs, to tell "draws nothing" from "shows the wrong buffer"
+        if (tick % 300u == 0u)
+        {
+            const GSRegisters &g = runtime->memory().gs();
+            std::fprintf(stderr, "[layar] v%llu overlay %d pmode %llx smode2 %llx dispfb1 %llx display1 %llx dispfb2 %llx display2 %llx\n",
+                         static_cast<unsigned long long>(tick), hl_game::overlay(), static_cast<unsigned long long>(g.pmode),
+                         static_cast<unsigned long long>(g.smode2), static_cast<unsigned long long>(g.dispfb1),
+                         static_cast<unsigned long long>(g.display1), static_cast<unsigned long long>(g.dispfb2),
+                         static_cast<unsigned long long>(g.display2));
+        }
         static const bool s_privLog = std::getenv("HL_PRIV_LOG") != nullptr;
         if (s_privLog)
         {
@@ -242,7 +252,10 @@
         if (gfx != 0u)
         {
             static const uint64_t s_divFrom = std::getenv("HL_GFX_DIV_FROM") ? std::strtoull(std::getenv("HL_GFX_DIV_FROM"), nullptr, 10) : 0u;
-            hl_fps60::onVsync(g_rdram, gfx, hl_game::overlay(), tick, s_divFrom, g_divider);
+            hl_fps60::onVsync(g_rdram, gfx, hl_game::overlay(), tick, s_divFrom, g_divider, runtime,
+                              hl_game::overlay() == 1 && g_fighterTick != 0u && tick - g_fighterTick <= 30u && !ougiOnScreen(),
+                               hl_game::overlay() == 2 && g_advFreeTick != 0u && tick - g_advFreeTick < 10u &&
+                                   (g_advTalkTick == 0u || tick - g_advTalkTick > 60u));
             static int s_lastOvl = -1;
             const int curOvl = hl_game::overlay();
             if (curOvl != s_lastOvl)
@@ -269,8 +282,7 @@
                     s_lastCur = msCur;
                     s_lastId = msId;
                     s_lastRaw = rawId;
-                    std::fprintf(stderr, "[mm-diag] v%llu menu=%x state=%u count=%u cursor=%u modeId=%u ovl=%d rawId=%u\n",
-                                 static_cast<unsigned long long>(tick), msMenu, msState, msCnt, msCur, msId, curOvl, rawId);
+                    (void)msMenu; // log dibuang: membanjiri logcat tiap 2 frame
                 }
                 static uint64_t s_state6Start = 0u;
                 static bool s_state6Dumped = false;

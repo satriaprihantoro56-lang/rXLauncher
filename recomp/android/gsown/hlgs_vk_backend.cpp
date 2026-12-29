@@ -48,7 +48,8 @@ namespace hlgs
 {
     // Settings the in-game menu changes while the game runs (Nsun5Gsx_SetFrameGen / SetAccurate).
     std::atomic<int> g_liveFrameGen{[] { const char *e = std::getenv("HL_FRAMEGEN"); return e ? std::clamp(std::atoi(e), 1, 4) : 2; }()};
-    std::atomic<bool> g_liveAccurate{std::getenv("HL_GS_AFAIL") != nullptr};
+    // Set by the FPS pacer when the game changes its vblank (0 = the value at start).
+    std::atomic<int> g_liveVblankUs{0};
 
     VkPushConstants VkBackend::makePushConstants(const DrawParams &p, int32_t targetW, int32_t targetH)
     {
@@ -756,9 +757,11 @@ namespace hlgs
         int32_t maxDrawnY = 0;
         float aspectRatio = 0.0f;
         std::atomic<bool> wideCam{false};
-        std::atomic<bool> stretch{false};
-        std::atomic<uint64_t> wideSince{0}; // gambar saat fight mulai
         std::atomic<float> hudScale{1.0f};
+        // Result screen: the game asks for no 2D narrowing. Blocked once character select shows.
+        std::atomic<bool> stretch{false};
+        std::atomic<bool> stretchBlocked{false};
+        uint64_t selectFrame = 0u;
         std::atomic<int> activeFilter{0};
         std::atomic<int> resPct{100};
         std::atomic<int> targetFps{60};
@@ -2302,7 +2305,7 @@ namespace hlgs
         PictureClock pictureClock;
         int pictures = 1;
         std::chrono::steady_clock::time_point lastVsyncAt{}, smoothLogAt{};
-        int64_t stepAvgUs = 0, costUs = 8000;
+        int64_t stepAvgUs = 0, costUs = 8000, lastVblankUs = 0;
         layout::PresentLimiter limiter, shownLimiter; // game pictures; all pictures (limit x multiplier)
         int32_t curMaxX = 0, curMaxY = 0;
         bool extraNow = false;
@@ -2347,7 +2350,14 @@ namespace hlgs
 
         void presentVsync()
         {
-            static const int64_t vsyncUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 20000;
+            static const int64_t bootUs = std::getenv("HL_VBLANK_US") ? std::atoi(std::getenv("HL_VBLANK_US")) : 16667;
+            const int liveUs = g_liveVblankUs.load(std::memory_order_relaxed);
+            const int64_t vsyncUs = liveUs > 0 ? liveUs : bootUs;
+            if (vsyncUs != lastVblankUs)
+            {
+                lastVblankUs = vsyncUs;
+                stepAvgUs = 0; // measure again, or a faster vblank looks like a slow game
+            }
 
             // Delta time: how long a vsync of the game really takes now (longer when the game is slow).
             const auto wall = std::chrono::steady_clock::now();
@@ -2669,7 +2679,8 @@ namespace hlgs
                     if (!seen && auxCount < kMaxOffscreenRTs)
                         auxFbps[auxCount++] = d.fbp;
                 }
-                if (auxCount > 0 && ensureOffscreenResources())
+                const bool skipGlowFx = (fxOffMask.load(std::memory_order_relaxed) & 8u) != 0u;
+                if (!skipGlowFx && auxCount > 0 && ensureOffscreenResources())
                 {
                     VkDeviceSize offVbZero = 0;
                     vk.vkCmdBindVertexBuffers(cmd, 0, 1, &vbs[slot].buf, &offVbZero);
@@ -3024,7 +3035,7 @@ namespace hlgs
                         runVertexCount = d.vertexCount;
                     };
 
-                    const bool s_afailFull = g_liveAccurate.load(std::memory_order_relaxed);
+                    static const bool s_afailFull = std::getenv("HL_GS_AFAIL") != nullptr;
                     if (d.key.alphaTestEnable && d.key.alphaFail != hl::gfx::AlphaFail::Keep && (s_afailFull || pendingDraws.size() <= 300))
                     {
                         ++statAfailTwoPass;
@@ -3255,37 +3266,10 @@ namespace hlgs
                 }
             }
 
+
             statDraws += pendingDraws.size();
             statUploads += pendingUploads.size();
             statUploadBytes += pendingTexBytes.size();
-            // Simple 2D screens (loading, menus): note now and then where their pictures are drawn, in the game's
-            // 512x448 units, to find why a loading screen does not fill a wide display.
-            if (frameCounter % 150u == 0u && pendingDraws.size() >= 3u && pendingDraws.size() <= 120u)
-            {
-                HLGS_VK_LOGI("[2d] frame=%llu wide=%d draws=%zu aspect=%.3f hud=%.3f",
-                             static_cast<unsigned long long>(frameCounter), wideCam.load(std::memory_order_relaxed) ? 1 : 0,
-                             pendingDraws.size(), static_cast<double>(aspectRatio),
-                             static_cast<double>(hudScale.load(std::memory_order_relaxed)));
-                int shown = 0;
-                for (const auto &sd : pendingDraws)
-                {
-                    if (sd.vertexCount == 0u || sd.firstVertex + sd.vertexCount > pendingVerts.size())
-                        continue;
-                    float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-                    for (size_t i = sd.firstVertex; i < static_cast<size_t>(sd.firstVertex) + sd.vertexCount; ++i)
-                    {
-                        x0 = std::min<float>(x0, pendingVerts[i].x);
-                        x1 = std::max<float>(x1, pendingVerts[i].x);
-                        y0 = std::min<float>(y0, pendingVerts[i].y);
-                        y1 = std::max<float>(y1, pendingVerts[i].y);
-                    }
-                    HLGS_VK_LOGI("[2d]   fbp=%u tex=%d psm=%u n=%u x=%.0f..%.0f y=%.0f..%.0f", static_cast<unsigned>(sd.fbp),
-                                 sd.key.tme ? 1 : 0, static_cast<unsigned>(sd.texPsm), static_cast<unsigned>(sd.vertexCount), static_cast<double>(x0),
-                                 static_cast<double>(x1), static_cast<double>(y0), static_cast<double>(y1));
-                    if (++shown == 24)
-                        break;
-                }
-            }
             const bool sbCurWide = wideCam.load(std::memory_order_relaxed);
             if (sbCurWide && !sbPrevWide)
                 sbWideOnFrame = frameCounter;
@@ -3831,19 +3815,21 @@ namespace hlgs
         m_impl->aspectRatio = (aspect > 0.1f) ? aspect : 0.0f;
     }
 
-    void VkBackend::setStretch(bool on)
-    {
-        if (m_impl) m_impl->stretch.store(on, std::memory_order_relaxed);
-    }
-
     void VkBackend::setWideCamera(bool wide)
     {
         if (!m_impl) return;
         const bool prev = m_impl->wideCam.exchange(wide, std::memory_order_relaxed);
-        if (prev != wide && wide)
-            m_impl->wideSince.store(m_impl->frameCounter, std::memory_order_relaxed);
         if (prev != wide)
             HLGS_VK_LOGI("wideCam updated: %d (%s)", wide ? 1 : 0, wide ? "3D widescreen" : "2D 4:3");
+    }
+
+    void VkBackend::setStretch(bool on)
+    {
+        if (!m_impl) return;
+        if (!on)
+            m_impl->stretchBlocked.store(false, std::memory_order_relaxed);
+        if (m_impl->stretch.exchange(on, std::memory_order_relaxed) != on)
+            HLGS_VK_LOGI("stretch: %d", on ? 1 : 0);
     }
 
     void VkBackend::setHudScale(float hudScale)
@@ -3874,7 +3860,7 @@ namespace hlgs
     void VkBackend::setTargetFps(int fps)
     {
         if (!m_impl) return;
-        const int clamped = layout::sanitizeFps(fps);
+        const int clamped = (fps == 0 || fps == 30 || fps == 60 || fps == 90 || fps == 120 || fps == 240) ? fps : 60;
         m_impl->targetFps.store(clamped, std::memory_order_relaxed);
         HLGS_VK_LOGI("targetFps updated: %d Hz (0=unlock)", clamped);
     }
@@ -3904,32 +3890,6 @@ namespace hlgs
         return m_impl ? m_impl->measuredFps.load(std::memory_order_relaxed) : 0;
     }
 
-    namespace
-    {
-        // True when the triangles' boxes fill at least 70% of an 8x8 grid over the 512x448 picture.
-        template <class V>
-        bool coversScreen(const std::vector<V> &v)
-        {
-            uint64_t cells = 0;
-            for (std::size_t i = 0; i + 2 < v.size(); i += 3)
-            {
-                const float x0 = std::min({v[i].x, v[i + 1].x, v[i + 2].x}), x1 = std::max({v[i].x, v[i + 1].x, v[i + 2].x});
-                const float y0 = std::min({v[i].y, v[i + 1].y, v[i + 2].y}), y1 = std::max({v[i].y, v[i + 1].y, v[i + 2].y});
-                for (int row = 0; row < 8; ++row)
-                    for (int col = 0; col < 8; ++col)
-                    {
-                        const float cx = col * 64.0f + 32.0f, cy = row * 56.0f + 28.0f;
-                        if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1)
-                            cells |= uint64_t(1) << (row * 8 + col);
-                    }
-            }
-            int n = 0;
-            for (; cells != 0; cells &= cells - 1)
-                ++n;
-            return n >= 36;
-        }
-    }
-
     void VkBackend::draw(const DrawCall &call)
     {
         if (!m_ready) return;
@@ -3956,7 +3916,26 @@ namespace hlgs
                 ++m_impl->statEarlyDrop;
                 return;
             }
-            // (no "particles" filter: it guessed by size and also dropped small blended parts of characters)
+            if ((fxOff & 2u) != 0u && p.key.tme && m_verts.size() <= 6u)
+            {
+                float pMinX = v0.x, pMaxX = v0.x, pMinY = v0.y, pMaxY = v0.y;
+                for (const auto &vv : m_verts)
+                {
+                    if (vv.x < pMinX) pMinX = vv.x;
+                    if (vv.x > pMaxX) pMaxX = vv.x;
+                    if (vv.y < pMinY) pMinY = vv.y;
+                    if (vv.y > pMaxY) pMaxY = vv.y;
+                }
+                const float pw = pMaxX - pMinX;
+                const float ph = pMaxY - pMinY;
+                const bool inHudBand = (pMaxY <= 110.0f) || (pMinY >= 340.0f);
+                const bool isFullQuad = (pw >= 400.0f && ph >= 320.0f);
+                if (!inHudBand && !isFullQuad && pw <= 192.0f && ph <= 192.0f)
+                {
+                    ++m_impl->statEarlyDrop;
+                    return;
+                }
+            }
         }
 
         const float zScale = (p.zbuf.psm == 1u) ? 256.0f : ((p.zbuf.psm == 2u || p.zbuf.psm == 10u) ? 65536.0f : 1.0f);
@@ -3986,50 +3965,66 @@ namespace hlgs
         d.isBlackModulate = p.key.tme && p.tex.tfx == TexFunc::Modulate && p.key.blendEnable &&
                             m_verts[0].r <= 8.0f && m_verts[0].g <= 8.0f && m_verts[0].b <= 8.0f;
         d.textured = p.key.tme;
-        // Full-screen flashes and post effects the game narrowed in a wide fight fill the screen again.
-        // Before the white-flash rule below, so a widened flash is treated like any other.
-        if (p.frame.fbp == 0u && m_impl->wideCam.load(std::memory_order_relaxed) &&
-            layout::unnarrowFullScreen(m_verts, m_impl->hudScale.load(std::memory_order_relaxed), p.key.tme,
-                                                p.key.tme && m_tex.isRenderTarget(d.tbp)))
-        {
-            d.scissorX0 = 0;
-            d.scissorX1 = 511;
-        }
-        // v1.88 (Bug #2 WINNER): expand any game-side 4:3 scissor when result stretch is active
-        // so background demon/summon portraits are never sliced vertically at the 4:3 edges.
-        if (p.frame.fbp == 0u && m_impl->stretch.load(std::memory_order_relaxed))
-            layout::expandResultScissor(true, d.scissorX0, d.scissorX1);
-
-        // v1.88 (Bug #3 Start Battle / Bug #4 Ultimate Jutsu): soften only true mid-battle white
-        // flash overlays, and let Start Battle's opening veil drop check both native and softened blends.
-        const bool inOpeningFight = m_impl->wideCam.load(std::memory_order_relaxed) &&
-                                    m_impl->frameCounter < m_impl->wideSince.load(std::memory_order_relaxed) + 240u;
-        if (p.frame.fbp == 0u && !p.key.tme && !p.key.depthWrite && !m_verts.empty() &&
-            m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f &&
-            m_verts[0].a >= 220.0f && m_impl->pendingDraws.size() >= 8u && !inOpeningFight)
+        if (p.frame.fbp == 0u && !p.key.tme && !d.key.depthWrite &&
+            d.key.depthOp == hl::gfx::CompareOp::Always &&
+            d.key.maskR && d.key.maskG && d.key.maskB &&
+            m_verts.size() == 6u &&
+            m_verts[0].r >= 254.0f && m_verts[0].g >= 254.0f &&
+            m_verts[0].b >= 254.0f && m_verts[0].a >= 254.0f &&
+            m_verts[0].z <= 1.0f &&
+            p.scissor.x0 <= 2 && p.scissor.y0 <= 2 && p.scissor.x1 >= 509 && p.scissor.y1 >= 445)
         {
             float wMinX = m_verts[0].x, wMaxX = m_verts[0].x;
             float wMinY = m_verts[0].y, wMaxY = m_verts[0].y;
+            bool wAllOpaqueZ0 = true;
             for (const auto &vv : m_verts)
             {
                 if (vv.x < wMinX) wMinX = vv.x;
                 if (vv.x > wMaxX) wMaxX = vv.x;
                 if (vv.y < wMinY) wMinY = vv.y;
                 if (vv.y > wMaxY) wMaxY = vv.y;
+                if (vv.r < 254.0f || vv.g < 254.0f || vv.b < 254.0f || vv.a < 254.0f || vv.z > 1.0f)
+                    wAllOpaqueZ0 = false;
             }
-            if ((wMaxX - wMinX) >= 480.0f && (wMaxY - wMinY) >= 120.0f)
-            {
-                d.key.blendEnable = true;
-                d.key.blendSrc = hl::gfx::BlendFactor::SrcAlpha;
-                d.key.blendDst = hl::gfx::BlendFactor::OneMinusSrcAlpha;
-                for (auto &vv : m_verts)
-                    vv.a = std::min(vv.a, 80.0f);
-            }
+            if (wAllOpaqueZ0 && wMinX <= 2.0f && wMinY <= 2.0f && wMaxX >= 508.0f && wMaxY >= 444.0f)
+                d.key.depthWrite = true;
         }
-        // v1.71: Do NOT force depthWrite=true on full-screen opaque white quads at z=0.
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !m_impl->stretch.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        // Character select is the only screen with these two half scissors. It is a 2D menu even if the
+        // fight flag is still up (left a fight through pause), and must not inherit the result stretch.
+        if (p.frame.fbp == 0u && ((d.scissorX0 == 0 && d.scissorX1 == 235) || (d.scissorX0 == 276 && d.scissorX1 == 511)))
+        {
+            m_impl->selectFrame = m_impl->frameCounter;
+            m_impl->stretchBlocked.store(true, std::memory_order_relaxed);
+        }
+        const bool inSelect = m_impl->selectFrame != 0u && m_impl->frameCounter - m_impl->selectFrame <= 8u;
+        const bool wideNow = !inSelect && m_impl->wideCam.load(std::memory_order_relaxed);
+        const bool stretchNow = m_impl->stretch.load(std::memory_order_relaxed) &&
+                                !m_impl->stretchBlocked.load(std::memory_order_relaxed);
+        // v2.58 diagnosis: every large quad of one frame in 120, on every screen (3D geometry is not listed).
+        if (p.frame.fbp == 0u && m_impl->frameCounter % 120u == 0u && (m_verts.size() == 4u || m_verts.size() == 6u))
+        {
+            static unsigned lines = 0u;
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            for (const auto &v : m_verts)
+            {
+                x0 = std::min<float>(x0, v.x);
+                x1 = std::max<float>(x1, v.x);
+                y0 = std::min<float>(y0, v.y);
+                y1 = std::max<float>(y1, v.y);
+            }
+            if (lines < 6000u && x1 - x0 >= 48.0f && y1 - y0 >= 48.0f)
+            {
+                ++lines;
+                HLGS_VK_LOGI("quad f=%u wide=%d tbp=%u psm=%u x=%.0f..%.0f y=%.0f..%.0f rgba=%.0f,%.0f,%.0f,%.0f sc=%d..%d",
+                             static_cast<unsigned>(m_impl->frameCounter),
+                             m_impl->wideCam.load(std::memory_order_relaxed) ? 1 : 0, d.tbp,
+                             static_cast<unsigned>(d.texPsm), x0, x1, y0, y1, m_verts[0].r, m_verts[0].g,
+                             m_verts[0].b, m_verts[0].a, d.scissorX0, d.scissorX1);
+            }
+        }
+        if (p.frame.fbp == 0u && !wideNow && !stretchNow && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
@@ -4041,20 +4036,20 @@ namespace hlgs
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            const bool isFullBg = (bMinX <= 12.0f && bMaxX >= 500.0f && (bMaxY - bMinY) >= 380.0f) &&
-                                  (coversScreen(m_verts) || m_verts.size() <= 6u);
-            const bool isFullWidthBar = !p.key.tme && bMinX <= 8.0f && bMaxX >= 504.0f &&
-                                        (!isSolidWhiteBg || (bMinY <= 12.0f && bMaxY >= 436.0f));
-            // v1.88 (Bug #5 Master Mode loading): keep horizontal black edge wipe bars un-squeezed.
-            const bool isLoadingWipe = layout::isLoadingHorizontalWipe(p.key.tme, bMinX, bMaxX, bMinY, bMaxY,
-                                                                       m_verts[0].r, m_verts[0].g, m_verts[0].b);
-            const float stripW = bMaxX - bMinX;
-            const bool onGrid = std::fabs(stripW - 64.0f) <= 2.0f &&
-                                std::fabs(bMinX - 64.0f * std::round(bMinX / 64.0f)) <= 2.0f;
-            const bool isFmvStrip = (p.key.tme && bMinY <= 12.0f && bMaxY >= 436.0f &&
-                                     ((stripW >= 32.0f && stripW <= 72.0f && (d.texPsm == 0u || onGrid)) ||
-                                      stripW >= 240.0f));
-            if (!isFullBg && !isFullWidthBar && !isFmvStrip && !isLoadingWipe)
+            // A batch holds many sprites: menu text in opposite corners has a full-screen box but covers little of
+            // it. A background (one quad or tiled strips) also has to fill most of the screen.
+            float covered = 0.0f;
+            for (size_t i = 0; i + 3u <= m_verts.size(); i += 3u)
+            {
+                const auto &a = m_verts[i], &b = m_verts[i + 1u], &c = m_verts[i + 2u];
+                covered += 0.5f * std::fabs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+            }
+            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f &&
+                                   covered >= 0.6f * 512.0f * 400.0f);
+            const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
+            const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
+                                     (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);
+            if (!isFullBg && !isFullWidthBar && !isFmvStrip)
             {
                 constexpr float kCx = 256.0f;
                 for (auto &vv : m_verts)
@@ -4066,76 +4061,37 @@ namespace hlgs
                 }
             }
         }
-
-        // Start battle: selubung putih transparan selayar (baik bawaan maupun hasil pelembutan)
-        // dibuang selama 240 gambar pertama fight.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u && inOpeningFight)
+        else if (p.frame.fbp == 0u && wideNow && hs < 0.995f &&
+                 (m_verts.size() == 4u || m_verts.size() == 6u))
         {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            bool veil = true;
+            float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
+            float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;
             for (const auto &vv : m_verts)
             {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-                veil = veil && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f && vv.a < 128.0f;
+                if (vv.x < bMinX) bMinX = vv.x;
+                if (vv.x > bMaxX) bMaxX = vv.x;
+                if (vv.y < bMinY) bMinY = vv.y;
+                if (vv.y > bMaxY) bMaxY = vv.y;
             }
-            if (layout::isStartBattleWhiteVeil(p.key.tme, d.key.blendEnable, d.key.depthWrite,
-                                               x0, x1, y0, y1, veil, inOpeningFight))
+            const float expectedL = 256.0f * (1.0f - hs);
+            const float expectedR = 256.0f * (1.0f + hs);
+            if (bMinY <= 8.0f && bMaxY >= 440.0f &&
+                std::fabs(bMinX - expectedL) <= 14.0f && std::fabs(bMaxX - expectedR) <= 14.0f)
             {
-                ++m_impl->statEarlyDrop;
-                return;
-            }
-        }
-
-        // Catat quad putih selayar (transisi mode, start battle, ultimate jutsu): maks 80, berjarak 5 gambar.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u &&
-            m_verts[0].r >= 240.0f && m_verts[0].g >= 200.0f) // putih dan kuning muda (loading)
-        {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            for (const auto &vv : m_verts)
-            {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-            }
-            static uint32_t s_logged = 0u;
-            static uint64_t s_next = 0u;
-            const uint64_t frame = m_impl->frameCounter;
-            if (x1 - x0 >= 380.0f && y1 - y0 >= 380.0f && s_logged < 80u && frame >= s_next)
-            {
-                ++s_logged;
-                s_next = frame + 5u;
-                std::fprintf(stderr, "[white] f=%llu wide=%d rgb=%.0f,%.0f,%.0f a=%.0f blend=%d zw=%d n=%zu x=%.0f..%.0f\n",
-                             static_cast<unsigned long long>(frame), m_impl->wideCam.load(std::memory_order_relaxed) ? 1 : 0,
-                             static_cast<double>(m_verts[0].r), static_cast<double>(m_verts[0].g),
-                             static_cast<double>(m_verts[0].b), static_cast<double>(m_verts[0].a), d.key.blendEnable ? 1 : 0, d.key.depthWrite ? 1 : 0,
-                             m_verts.size(), static_cast<double>(x0), static_cast<double>(x1));
-            }
-        }
-
-        // Kilatan putih polos setinggi layar yang cuma menutup bagian tengah: lebarkan ke pinggir.
-        if (p.frame.fbp == 0u && !p.key.tme && m_verts.size() >= 3u && m_verts.size() <= 6u)
-        {
-            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
-            bool white = true;
-            for (const auto &vv : m_verts)
-            {
-                x0 = std::min<float>(x0, vv.x);
-                x1 = std::max<float>(x1, vv.x);
-                y0 = std::min<float>(y0, vv.y);
-                y1 = std::max<float>(y1, vv.y);
-                white = white && vv.r >= 240.0f && vv.g >= 240.0f && vv.b >= 240.0f;
-            }
-            if (white && y0 <= 8.0f && y1 >= 440.0f && x0 <= 150.0f && x1 >= 362.0f && (x0 > 2.0f || x1 < 510.0f))
-            {
-                const float k = 512.0f / (x1 - x0);
-                for (auto &vv : m_verts)
-                    vv.x = (vv.x - x0) * k;
-                d.scissorX0 = 0;
-                d.scissorX1 = 511;
+                bool isRect = true;
+                for (const auto &vv : m_verts)
+                {
+                    const bool onX = (std::fabs(vv.x - bMinX) <= 1.5f) || (std::fabs(vv.x - bMaxX) <= 1.5f);
+                    const bool onY = (std::fabs(vv.y - bMinY) <= 1.5f) || (std::fabs(vv.y - bMaxY) <= 1.5f);
+                    if (!onX || !onY) { isRect = false; break; }
+                }
+                if (isRect)
+                {
+                    for (auto &vv : m_verts)
+                        vv.x = (std::fabs(vv.x - bMinX) <= 1.5f) ? 0.0f : 512.0f;
+                    d.scissorX0 = 0;
+                    d.scissorX1 = 511;
+                }
             }
         }
 
@@ -4340,6 +4296,7 @@ namespace hlgs
     void VkBackend::setAspect(float) {}
     void VkBackend::setWideCamera(bool) {}
     void VkBackend::setHudScale(float) {}
+    void VkBackend::setStretch(bool) {}
     void VkBackend::setFilter(int) {}
     void VkBackend::setResPct(int) {}
     void VkBackend::setTargetFps(int) {}

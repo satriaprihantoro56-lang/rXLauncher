@@ -55,61 +55,16 @@ jobs:
           fi
           ls -lh build/disc/
 
-      - name: Restore Indonesian translation progress
-        uses: actions/cache/restore@v4
-        with:
-          path: tools/textid/auto.tsv
-          key: textid-v2-${{ github.run_id }}
-          restore-keys: textid-v2-
-
-      - name: Translate game text to Indonesian
-        continue-on-error: true
-        timeout-minutes: 10
-        env:
-          HL_TEXT_MINUTES: "4" # sisanya dilanjutkan di build berikutnya (cache)
+      - name: Prepare jp_elf.zip (local NTSC reference)
         run: |
-          if [ -f build/disc/PRG/TEXTENG.BIN ]; then
-            python3 tools/textid/auto.py build/disc/PRG/TEXTENG.BIN
+          if [ -f tools/disc/jp_elf.zip ]; then
+            echo "Using local tools/disc/jp_elf.zip"
+            mkdir -p build/disc_jp
+            unzip -q -o tools/disc/jp_elf.zip -d build/disc_jp
+            ls -lh build/disc_jp/
           else
-            echo "::warning::PRG/TEXTENG.BIN tidak ada di un5_code.zip, hanya terjemahan manual yang dipakai"
+            echo "::warning::tools/disc/jp_elf.zip tidak ditemukan"
           fi
-
-      - name: Save Indonesian translation progress
-        if: always() && hashFiles('tools/textid/auto.tsv') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: tools/textid/auto.tsv
-          key: textid-v2-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Restore story translation progress
-        uses: actions/cache/restore@v4
-        with:
-          path: tools/textid/story.tsv
-          key: story-v1-${{ github.run_id }}
-          restore-keys: story-v1-
-
-      - name: Translate story dialog to Indonesian
-        continue-on-error: true
-        timeout-minutes: 45
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HL_TEXT_MINUTES: "0"
-        run: |
-          if [ -f tools/textid/dialog.zip ]; then
-            echo "Using local tools/textid/dialog.zip"
-            python3 tools/textid/story.py tools/textid/dialog.zip
-          elif gh release download iso-private --repo "${{ github.repository }}" -p dialog.zip -D "$RUNNER_TEMP/dialog" --clobber; then
-            python3 tools/textid/story.py "$RUNNER_TEMP/dialog/dialog.zip"
-          else
-            echo "::warning::dialog.zip tidak ditemukan lokal maupun di release iso-private"
-          fi
-
-      - name: Save story translation progress
-        if: always() && hashFiles('tools/textid/story.tsv') != ''
-        uses: actions/cache/save@v4
-        with:
-          path: tools/textid/story.tsv
-          key: story-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Cache static FFmpeg arm64-v8a
         id: cache-ffmpeg
@@ -157,7 +112,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/PS2Recomp
-          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'recomp/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Generate C++ game code with PS2Recomp
         if: steps.gamecode.outputs.cache-hit != 'true'
@@ -166,12 +121,14 @@ jobs:
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
           mkdir -p "$B_GEN"
           python3 "$here/tools/nsun5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/nsun5_split.elf"
+          # NTSC mode goes in after prepelf, which recognises the disc ELF by its hash
+          [ ! -f "$here/recomp/patches/ntsc.py" ] || python3 "$here/recomp/patches/ntsc.py" "$B_GEN/nsun5_split.elf" "$B_GEN/nsun5_split.elf"
           git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
           git -C "$B/PS2Recomp" checkout -q -f e563698
           for p in "$here"/recomp/patches/*.patch; do
             name=$(basename "$p")
             case "$name" in
-              0111-*.patch|0112-*.patch) continue ;;
+              0111-*.patch|0112-*.patch|0116-*.patch) continue ;;
             esac
             echo "patch: $name"
             git -C "$B/PS2Recomp" apply "$p"
@@ -183,6 +140,8 @@ jobs:
           git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
           echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
           git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0112-*.patch
+          echo "patch: 0116 (EeScheduler.cpp, after 0112)"
+          git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0116-*.patch
           cmake -S "$B/PS2Recomp" -B "$B/PS2Recomp/build-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
           cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
@@ -213,6 +172,8 @@ jobs:
             others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$B_GEN/ovl/$n/$n.elf" ] || others+=("$e"); done
             python3 "$here/tools/nsun5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" --from "$B_GEN/nsun5_split.elf" "${others[@]}" >/dev/null
           done
+          # after every ovlelf: PLUS time constants inside the battle overlay (the signature still uses the disc BIN)
+          python3 "$here/recomp/patches/ntsc.py" "$B_GEN/ovl/btl/btl.elf" "$B_GEN/ovl/btl/btl.elf" BTL
           for bin in "$B_DISC"/PRG/*.BIN; do
             n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
             head -c 4 "$bin" | grep -q MWo3 || continue
@@ -228,6 +189,7 @@ jobs:
               rm -rf output
               "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
             )
+            [ ! -f "$here/recomp/un5fps/apply.py" ] || python3 "$here/recomp/un5fps/apply.py" "$d/output" "$n"
             python3 "$here/recomp/overlays.py" "$n" "$bin" "$d/output" "$B_GEN/ovl/modules" >/dev/null
             names+=("$n")
           done
@@ -238,6 +200,11 @@ jobs:
           cp "$B_GEN"/output/*.h "$rt/include/"
           cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
           cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
+          if [ -f "$here/recomp/un5fps/apply.py" ]; then
+            python3 "$here/recomp/un5fps/apply.py" "$rt/src/runner" elf
+            cp "$here/recomp/un5fps/un5k.h" "$rt/include/"
+            cp "$here/recomp/un5fps/un5k.cpp" "$rt/src/runner/"
+          fi
 
       - name: Trim generator tools before caching
         run: rm -rf build/PS2Recomp/build-tools
@@ -247,7 +214,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/PS2Recomp
-          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'recomp/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Stub optional private Nominum-Render
         run: |

@@ -37,7 +37,7 @@ object SettingDefs {
         EngineSettings.ASPECT to 2333,
         EngineSettings.METER to 0,
         EngineSettings.FPS_MODE to 60,
-        EngineSettings.FPS60 to 1,
+        EngineSettings.FPS60 to 0,
         EngineSettings.FRAMEGEN to 1,
         EngineSettings.VSYNC to 1,
         EngineSettings.RES_PCT to 100,

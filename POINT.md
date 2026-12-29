@@ -1,11 +1,5 @@
-## v2.80 - belum di-build / dites HP
-[DONE] Baris menu Unlock 60 FPS dihapus; dr_fps60=1 diset tiap start.
-
-## v2.79 - belum di-build / dites HP
-[DONE] Setelan sesuai screenshot v1.96: FPS 60, Unlock 60 FPS nyala (baris menu dikembalikan), Frame Gen mati, VSync nyala.
-
-## v2.77 - belum di-build / dites HP
-[DONE] app/ dari v2.75; recomp/ native/ tools/ .github/ dari v1.96.
+## v2.81 - belum di-build / dites HP
+[DONE] Basis v2.73 + audio & VU blocks (v2.74). FPS 60 tidak lagi memaksa divider/kecepatan (seperti v1.96, unlock=0). Ambang Frame Gen kembali asli.
 
 ## v2.75 - belum di-build / dites HP
 [DONE] Lewati Intro dimatikan sekali (mig_275).

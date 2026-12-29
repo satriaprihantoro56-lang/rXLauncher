@@ -30,6 +30,7 @@ namespace hlgs
     };
 #include "picture_clock.inc"
     static std::atomic<int> g_liveFrameGen{2};
+    static std::atomic<int> g_liveVblankUs{20000}; // the cases below are written for 20 ms vsyncs
 
     struct Impl
     {
