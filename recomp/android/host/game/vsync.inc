@@ -110,6 +110,16 @@
         }
         logCounts(tick);
         dumpTick(tick);
+        // v2.69: what the screen is set to, every 300 vsyncs, to tell "draws nothing" from "shows the wrong buffer"
+        if (tick % 300u == 0u)
+        {
+            const GSRegisters &g = runtime->memory().gs();
+            std::fprintf(stderr, "[layar] v%llu overlay %d pmode %llx smode2 %llx dispfb1 %llx display1 %llx dispfb2 %llx display2 %llx\n",
+                         static_cast<unsigned long long>(tick), hl_game::overlay(), static_cast<unsigned long long>(g.pmode),
+                         static_cast<unsigned long long>(g.smode2), static_cast<unsigned long long>(g.dispfb1),
+                         static_cast<unsigned long long>(g.display1), static_cast<unsigned long long>(g.dispfb2),
+                         static_cast<unsigned long long>(g.display2));
+        }
         static const bool s_privLog = std::getenv("HL_PRIV_LOG") != nullptr;
         if (s_privLog)
         {

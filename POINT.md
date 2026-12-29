@@ -1,3 +1,9 @@
+## v2.69 - diagnosis layar hitam, belum di-build / dites HP
+[BUG / BLOCKER] v2.68 di HP (TECNO LI7, Mali-G57): masih hitam sesudah film, 60 fps, 0.00 MB/f, "[ntsc-data] 7243 applied". Tabel NTSC bukan obatnya. v2.46 juga hitam hanya dengan vblank 60, jadi pemicunya jalur 60 Hz di runtime.
+[IN PROGRESS] Semua isi v2.68 tetap. Tambahan log saja: "[ee-dump]" (HL_EE_DUMP=1) dan "[layar]".
+[NEXT TARGET] HP: buka, biarkan hitam 30 detik, Export Log. Cari thread mana menunggu apa (pc/ra dipetakan dengan nsun5_map.csv).
+[TECHNICAL NOTES] v1.96 tidak hitam karena masih video mode 3 (PAL 50 Hz).
+
 ## v2.68 - belum di-build / dites HP
 [DONE] Diuji di PC: recomp/runtime/nsun5_ntsc_data.cpp pada SLES asli = 7243 word diterapkan, sama persis dengan NSUN5 PLUS, 0 salah, 0 bentrok teks Indonesia. Teks menu 25/50 PAL (tidak terpakai) dihapus.
 [IN PROGRESS] Koreksi tabel NTSC PLUS di RAM sesudah ELF dimuat (pengali 1,2 -> 1,0, waktu /1,2, jumlah frame). v2.67 hanya mengubah kode, jadi tabel disc masih PAL: klaim "FPS 30 = PLUS" di v2.67 salah.
