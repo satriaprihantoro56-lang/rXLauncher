@@ -130,7 +130,7 @@ namespace hl_fps60
         if (g_speedOrig != nullptr)
             runtime->registerFunction(0x311680u, speedHook);
         resetGovernors();
-        std::fprintf(stderr, "[fps60] v2.47 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
+        std::fprintf(stderr, "[fps60] v2.48 (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
                      g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
     }
 
@@ -149,7 +149,14 @@ namespace hl_fps60
         // v2.34: menus, films and talks stay on the game's own pace (lighter); everything inside a fight still
         // follows the FPS setting. HL_FPS_ALL=1 = the setting on every offline screen (v2.24-v2.33).
         static const bool s_all = [] { const char *e = std::getenv("HL_FPS_ALL"); return e && e[0] == '1'; }();
-        if ((s_all || inFight) && !hl_online::active() && !(inFight && live))
+        // v2.48: a fight that is not running (its opening, ultimate jutsu, pause) is left as the game had it, as in
+        // v1.3x: forcing 60 Hz there broke the camera at the start of a battle.
+        static int s_wasLive = -1;
+        if (inFight && s_wasLive != (live ? 1 : 0))
+            std::fprintf(stderr, "[fps60] fight %s (tick %llu)\n", live ? "running: 60 Hz field" : "intro/pause: original pace",
+                         static_cast<unsigned long long>(tick));
+        s_wasLive = inFight ? (live ? 1 : 0) : -1;
+        if (s_all && !hl_online::active() && !(inFight && live))
         {
             if (!inFight)
             {

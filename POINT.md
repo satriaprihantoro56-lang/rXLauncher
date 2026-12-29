@@ -1,3 +1,10 @@
+## v2.48 - belum di-build / dites HP
+[DONE] Intro/jeda/jutsu dalam fight tidak disentuh pacer (seperti v1.3x). Log: "[fps60] fight ...".
+[IN PROGRESS] Kamera start battle: dugaan dari pacing paksa, belum terbukti di HP.
+[BUG / BLOCKER] Menu 50/25 (60 Hz = layar hitam, v2.46). Audio menu sumbang. Frame gen: artefak bayangan.
+[NEXT TARGET] Audio (satu masalah per sesi, TARGET.md).
+[TECHNICAL NOTES] [iop-native] snd=0: driver suara belum native. Antrean audio di log 100-117 KB (target 61 KB).
+
 ## v2.47 - belum di-build / dites HP
 - v2.46 (60 Hz di luar fight) = layar hitam setelah film pembuka di HP (log: 60 fps, 0 MB/f). Dikembalikan ke PAL. Jangan dipaksa lagi tanpa memperbaiki jalur film/loading.
 
