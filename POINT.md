@@ -1,3 +1,8 @@
+## v2.49 - build tes, belum di-build / dites HP
+[IN PROGRESS] Texture nembus saat fight. v2.48 (intro) tidak memperbaiki. Tes 1: VU1 native mati (HL_VUNATIVE=0).
+[NEXT TARGET] Kalau masih nembus: tes 2 pasang renderer gsown v1.20 (beda hanya hlgs_vk_backend, export, ring).
+[TECHNICAL NOTES] v1.20 tidak punya recomp/vu1_native. VU1 mati = lebih berat.
+
 ## v2.48 - belum di-build / dites HP
 [DONE] Intro/jeda/jutsu dalam fight tidak disentuh pacer (seperti v1.3x). Log: "[fps60] fight ...".
 [IN PROGRESS] Kamera start battle: dugaan dari pacing paksa, belum terbukti di HP.

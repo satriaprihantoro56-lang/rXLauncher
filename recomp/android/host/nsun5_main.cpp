@@ -700,6 +700,9 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     startProfileRecording(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
+    // v2.49, a test of the clipping/texture bug: v1.20 had no native VU1 blocks. HL_VUNATIVE=1 turns them on.
+    setenv("HL_VUNATIVE", "0", 0);
+    std::fprintf(stderr, "nsun5: VU1 native %s\n", std::getenv("HL_VUNATIVE")[0] == '0' ? "OFF (tes v2.49)" : "on");
     {
         // Diagnostik sekali jalan: data fighter ditulis ke log. Mati sendiri
         // setelah satu fight terekam, atau setelah 3 kali buka.
