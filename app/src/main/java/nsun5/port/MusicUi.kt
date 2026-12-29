@@ -2082,7 +2082,7 @@ internal class MusicUi internal constructor(
         Fx.press(refreshBtn)
         card.addView(refreshBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
 
-        if (false) {
+        if (!Settings.canDrawOverlays(act)) {
             val ovBtn = label(t("Izinkan Dynamic Island di Game", "Allow In-Game Dynamic Island"), 12, TXT, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(10), dp(12), dp(10))
@@ -2132,7 +2132,7 @@ internal class MusicUi internal constructor(
 
     /** Sekali per sesi: saat musik diputar tanpa izin overlay, buka halaman izinnya. */
     private fun askIslandPermission() {
-        if (true) return
+        if (islandAsked || Settings.canDrawOverlays(act)) return
         islandAsked = true
         act.toast(
             act.t(

@@ -62,53 +62,6 @@ void hl_spu2_pause(bool paused);
 
 namespace
 {
-    // Indonesian labels of the program file: writes a copy of the base's ELF with these strings changed.
-    // False (and no copy used) unless every original byte matches.
-    bool writeIndoElf(const std::string &base, const std::string &out)
-    {
-        struct Change { size_t at, len; const char *from, *to; };
-        static const Change changes[] = {
-        {0x513e4c, 18, "\116\157\000\000\131\145\163\000\000\000\000\000\103\141\156\143\145\154",
-         "\107\141\153\000\131\141\000\000\000\000\000\000\102\141\164\141\154\000"},
-        {0x5142b0, 37, "\123\164\141\171\000\000\000\000\106\157\154\154\157\167\000\000\122\145\164\165\162\156\000\000\124\151\155\145\000\000\000\000\111\164\145\155\163",
-         "\124\165\156\147\147\165\000\000\111\153\165\164\000\000\000\000\113\145\155\142\141\154\151\000\127\141\153\164\165\000\000\000\111\164\145\155\000"},
-        {0x514328, 13, "\122\145\167\141\162\144\000\000\115\157\156\145\171",
-         "\110\141\144\151\141\150\000\000\125\141\156\147\000"},
-        {0x514348, 30, "\121\165\151\164\077\000\000\000\116\145\170\164\000\000\000\000\102\141\143\153\000\000\000\000\123\141\166\145\000\000",
-         "\113\145\154\165\141\162\077\000\114\141\156\152\165\164\000\000\113\145\155\142\141\154\151\000\123\151\155\160\141\156"},
-        {0x514371, 10, "\165\171\000\000\000\000\000\123\145\154",
-         "\145\154\151\000\000\000\000\112\165\141"},
-        {0x514388, 22, "\103\154\151\145\156\164\000\000\123\164\145\160\163\000\000\000\040\164\151\155\145\163",
-         "\113\154\151\145\156\000\000\000\114\141\156\147\153\141\150\000\040\153\141\154\151\000"},
-        {0x5143b0, 15, "\105\166\141\144\145\000\000\000\101\167\141\153\145\156\000",
-         "\110\151\156\144\141\162\000\000\102\141\156\147\153\151\164"},
-        {0x514434, 2, "\117\113",
-         "\131\141"},
-        {0x514970, 6, "\105\155\160\164\171\000",
-         "\113\157\163\157\156\147"},
-        };
-        FILE *f = std::fopen(base.c_str(), "rb");
-        if (f == nullptr)
-            return false;
-        std::string elf;
-        char buf[1 << 16];
-        size_t n;
-        while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
-            elf.append(buf, n);
-        std::fclose(f);
-        for (const Change &c : changes)
-        {
-            if (c.at + c.len > elf.size() || std::memcmp(elf.data() + c.at, c.from, c.len) != 0)
-                return false;
-            std::memcpy(&elf[c.at], c.to, c.len);
-        }
-        f = std::fopen(out.c_str(), "wb");
-        if (f == nullptr)
-            return false;
-        const bool ok = std::fwrite(elf.data(), 1, elf.size(), f) == elf.size();
-        return std::fclose(f) == 0 && ok;
-    }
-
     bool sameCodeAsBase(const std::string &base, const std::string &mod)
     {
         auto readAll = [](const std::string &path, std::string &out) {
@@ -231,7 +184,7 @@ namespace
         int filter = 0;
         int aspectMilli = 2333;
         int resPct = 100;
-        int fpsMode = 30;
+        int fpsMode = 60;
         int vsync = 0;
         uint32_t fxOff = 0;
         int zeroFg = 0;
@@ -248,17 +201,12 @@ namespace
         mkdir(dir.c_str(), 0770);
         static std::string file;
         file = dir + "/nsun5_" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".profraw";
-        static const std::string part = file + ".part";
-        __llvm_profile_set_filename(part.c_str());
+        __llvm_profile_set_filename(file.c_str());
         std::thread([] {
             for (;;)
             {
                 std::this_thread::sleep_for(std::chrono::seconds(30));
-                // The runtime appends to an existing file, so write a fresh one and swap it in.
-                std::remove(part.c_str());
                 const int r = __llvm_profile_write_file();
-                if (r == 0)
-                    std::rename(part.c_str(), file.c_str());
                 std::fprintf(stderr, "[pgo] profile written: %d\n", r);
             }
         }).detach();
@@ -317,7 +265,7 @@ namespace
         char line[128];
         bool skipIntro = true, nativeRender = false, accurate = false;
         bool pinRender = true;
-        int frameGen = 1; // the default of the setting
+        int frameGen = 2; // the default of the setting
         int gpuApi = -1;
         while (std::fgets(line, sizeof(line), fp))
         {
@@ -335,7 +283,7 @@ namespace
             else if (!std::strcmp(line, "res_pct"))
                 g_settings.resPct = (v < 20) ? 20 : (v > 200 ? 200 : v);
             else if (!std::strcmp(line, "fps_mode"))
-                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 120 || v == 144 || v == 240) ? v : 60;
+                g_settings.fpsMode = (v == 0 || v == 30 || v == 60 || v == 90 || v == 120 || v == 144 || v == 240) ? v : 60;
             else if (!std::strcmp(line, "vsync"))
                 g_settings.vsync = v != 0 ? 1 : 0;
             else if (!std::strcmp(line, "skip_intro"))
@@ -343,7 +291,7 @@ namespace
             else if (!std::strcmp(line, "fx_off"))
                 g_settings.fxOff = static_cast<uint32_t>(v < 0 ? 0 : v) & 1u; // shadows only
             else if (!std::strcmp(line, "framegen"))
-                frameGen = ((v >= 2 && v <= 4) || (v >= 12 && v <= 14)) ? v : 1;
+                frameGen = (v >= 2 && v <= 4) ? v : 1;
             else if (!std::strcmp(line, "pin_render"))
                 pinRender = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
@@ -353,12 +301,7 @@ namespace
             else if (!std::strcmp(line, "dr_unlock_all"))
                 hl_game::g_unlockAll = v != 0;
             else if (!std::strcmp(line, "dr_fps60"))
-            {
-                const bool envHad = (std::getenv("HL_FPS60") != nullptr);
-                setenv("HL_FPS60", v != 0 ? "1" : "0", 1);
-                std::fprintf(stderr, "nsun5: dr_fps60=%d -> HL_FPS60=%s (envHad=%d)\n",
-                             v, v != 0 ? "1" : "0", envHad ? 1 : 0);
-            }
+                setenv("HL_FPS60", v != 0 ? "1" : "0", 0);
             else if (!std::strcmp(line, "special_one"))
                 hl_game::g_specialOn = false;
             else if (!std::strcmp(line, "special_button"))
@@ -421,8 +364,6 @@ namespace
         const float game = 4.0f / 3.0f;
         const float x = (!isFullStretch && shape > game + 0.01f) ? game / shape : 1.0f;
         hl_game::g_cameraXScale.store(x, std::memory_order_relaxed);
-        hl_game::g_want120.store(false, std::memory_order_relaxed); // v2.45: 120 logic is not correct yet
-        hl_game::g_want60.store(g_settings.fpsMode == 0 || g_settings.fpsMode >= 60, std::memory_order_relaxed);
         if (g_gsxSetVideo)
         {
             const float outAspect = isFullStretch ? 0.0f : (x < 1.0f ? shape : game);
@@ -747,12 +688,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     startProfileRecording(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
-    // v2.69, black screen after the opening film at 60 Hz: every 5 s of an idle EE, log what each thread waits
-    // for (patch 0005). hl_env.txt wins; HL_EE_DUMP is on when set at all, so remove this line to turn it off.
-    setenv("HL_EE_DUMP", "1", 0);
-    // v2.71: [snd-on]/[mpeg-pic] lines, to time the films' sound against their pictures
-    setenv("HL_SND_ONSET", "1", 0);
-    std::fprintf(stderr, "nsun5: renderer GS = v1.20, ultrawide seperti v2.51 (v2.58)\n");
     {
         // Diagnostik sekali jalan: data fighter ditulis ke log. Mati sendiri
         // setelah satu fight terekam, atau setelah 3 kali buka.
@@ -804,10 +739,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         return 1;
     }
     setenv("HL_CD_IMAGE", iso.c_str(), 1);
-    if (hl_game::g_textId.load(std::memory_order_relaxed)) // "Bahasa Game: Indonesia", applies from the next start
-        setenv("HL_TEXTPAK", (root + "/TEXTIND.BIN").c_str(), 1);
-    else
-        unsetenv("HL_TEXTPAK");
     static std::string modElf;
     {
         std::string dirs;
@@ -997,16 +928,6 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         return 1;
     }
 
-#ifndef HL_PACK_ID
-    if (modElf.empty() && hl_game::g_textId.load(std::memory_order_relaxed))
-    {
-        const std::string dir = root + "/indo";
-        mkdir(dir.c_str(), 0775);
-        if (writeIndoElf(data + "/SLES_556.05", dir + "/SLES_556.05"))
-            modElf = dir + "/SLES_556.05";
-        std::fprintf(stderr, "nsun5: indo program %s\n", modElf.empty() ? "not made, base runs" : "used");
-    }
-#endif
     static std::string elf = modElf.empty() ? data + "/SLES_556.05" : modElf;
     std::thread([] {
         static char arg0[] = "ps2EntryRunner";

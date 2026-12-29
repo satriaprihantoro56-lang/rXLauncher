@@ -25,8 +25,8 @@
 #define HLGS_LOGE(...) do { std::fprintf(stderr, "E/HLGS: " __VA_ARGS__); std::fputc('\n', stderr); } while (0)
 #endif
 
+#include "hlgs_layout.h"
 #include "hlgs_frontend.h"
-#include <atomic>
 #include "hlgs_null_backend.h"
 #include "hlgs_present.h"
 #include "hlgs_ring.h"
@@ -49,7 +49,7 @@ std::unique_ptr<GSRasterBackend> CreateDiligentGSBackend(const char *api);
 namespace hlgs
 {
     extern std::atomic<int> g_liveFrameGen;
-    extern std::atomic<int> g_liveVblankUs;
+    extern std::atomic<bool> g_liveAccurate;
 }
 
 namespace
@@ -454,16 +454,6 @@ extern "C"
         if (g_vk)
             g_vk->setWideCamera(wide);
     }
-    __attribute__((visibility("default"))) void Nsun5Gsx_SetFrameGen(int n)
-    {
-        hlgs::g_liveFrameGen.store(n >= 2 && n <= 4 ? n : 1, std::memory_order_relaxed);
-    }
-
-    __attribute__((visibility("default"))) void Nsun5Gsx_SetVblankUs(int us)
-    {
-        hlgs::g_liveVblankUs.store(us > 0 ? us : 0, std::memory_order_relaxed);
-    }
-
     __attribute__((visibility("default"))) void Nsun5Gsx_Stretch(bool on)
     {
         std::lock_guard<std::mutex> lock(g_vkLock);
@@ -501,7 +491,7 @@ extern "C"
             g_resScale.store(v->upscale, std::memory_order_release);
         g_videoFilter.store(v->filter, std::memory_order_release);
         g_videoAspect.store(v->aspect, std::memory_order_release);
-        const int fpsMode = (v->fpsMode == 0 || v->fpsMode == 30 || v->fpsMode == 60 || v->fpsMode == 90 || v->fpsMode == 120 || v->fpsMode == 240) ? v->fpsMode : 60;
+        const int fpsMode = hlgs::layout::sanitizeFps(v->fpsMode);
         g_videoFpsMode.store(fpsMode, std::memory_order_release);
         {
             std::lock_guard<std::mutex> lock(g_vkLock);
@@ -539,6 +529,16 @@ extern "C"
         g_videoVsync.store(eff, std::memory_order_release);
         std::lock_guard<std::mutex> lock(g_vkLock);
         if (g_vk) g_vk->setVsync(eff != 0);
+    }
+
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetFrameGen(int n)
+    {
+        hlgs::g_liveFrameGen.store(n >= 2 && n <= 4 ? n : 1, std::memory_order_relaxed);
+    }
+
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetAccurate(int on)
+    {
+        hlgs::g_liveAccurate.store(on != 0, std::memory_order_relaxed);
     }
 
     __attribute__((visibility("default"))) void Nsun5Gsx_SetFxOff(uint32_t mask)

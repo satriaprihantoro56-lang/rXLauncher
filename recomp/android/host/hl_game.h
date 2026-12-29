@@ -7,8 +7,6 @@ namespace hl_game
 {
     extern std::atomic<int> g_paused;
     extern std::atomic<float> g_cameraXScale;
-    extern std::atomic<bool> g_want120; // the menu's FPS setting is 120
-    extern std::atomic<bool> g_want60; // the menu's FPS setting is 60 or higher
     extern std::atomic<uint32_t> g_vsync;
 
     extern bool (*g_nativeOn)();

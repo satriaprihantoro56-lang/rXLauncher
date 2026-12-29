@@ -121,7 +121,11 @@ internal object DynamicIsland {
     fun setGameOverlay(ctx: Context, active: Boolean) {
         gameOverlayActive = active
         TICK.post {
-            removeOverlay(ctx) // island is attached inside the activity; no overlay window
+            if (!active || MusicService.currentTrack() == null || !Settings.canDrawOverlays(ctx)) {
+                removeOverlay(ctx)
+                return@post
+            }
+            if (overlayView == null) showOverlay(ctx.applicationContext)
         }
     }
 

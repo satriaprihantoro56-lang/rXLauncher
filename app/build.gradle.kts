@@ -87,6 +87,3 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
-
-// assets/ holds only TEXTIND.BIN: no dexopt/baseline.prof in the APK
-tasks.configureEach { if (name.contains("ArtProfile")) enabled = false }

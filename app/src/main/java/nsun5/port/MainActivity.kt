@@ -76,12 +76,12 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         typeface = runCatching {
-            AppRes.font(
-                this@MainActivity,
+            Typeface.createFromAsset(
+                assets,
                 when (weight) {
-                    "Bold" -> "fonts/kanit_bold.ttf"
-                    "SemiBold" -> "fonts/kanit_semibold.ttf"
-                    else -> "fonts/kanit_regular.ttf"
+                    "Bold" -> "font/kanit_bold.ttf"
+                    "SemiBold" -> "font/kanit_semibold.ttf"
+                    else -> "font/kanit_regular.ttf"
                 }
             )
         }

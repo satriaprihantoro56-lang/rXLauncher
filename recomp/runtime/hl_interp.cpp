@@ -19,9 +19,6 @@
 
 void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime);
 
-// nsun5_ntsc_data.cpp: NSUN5 PLUS's NTSC timing tables
-void hlNtscData(uint8_t *rdram);
-
 namespace hl_interp_detail
 {
     using std::isnan;
@@ -865,7 +862,6 @@ namespace hl_interp_detail
 
     void afterElfLoad(PS2Runtime *runtime, const std::string &elfPath)
     {
-        hlNtscData(runtime->memory().getRDRAM());
         const char *mode = std::getenv("HL_INTERP");
         if (mode == nullptr || mode[0] == '\0' || mode[0] == '0')
             return;

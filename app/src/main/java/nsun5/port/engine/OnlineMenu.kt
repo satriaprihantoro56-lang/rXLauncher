@@ -80,9 +80,9 @@ class OnlineMenuHost(
 
         panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = pillBg(Color.argb(242, 14, 14, 14), 6).also { it.setStroke(1, Color.argb(46, 255, 255, 255)) }
+            background = Rxl.liquid(context, 26, 0, Lq.T_CARD)
             elevation = dpf(18f)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(18), dp(16), dp(18), dp(14))
         }
 
         val header = LinearLayout(context).apply {
@@ -101,7 +101,7 @@ class OnlineMenuHost(
         titleStack.addView(nameView.apply {
             text = lobby.prefs.state.value.name.ifBlank { "Ninja" }
             setTextColor(textPrimary)
-            textSize = 15f
+            textSize = 19f
             typeface = Rxl.font(context, 700)
         })
         header.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
@@ -128,7 +128,7 @@ class OnlineMenuHost(
         })
         panel.addView(footerBtn, LinearLayout.LayoutParams(-1, -2))
 
-        val panelW = (context.resources.displayMetrics.widthPixels * 0.42f).roundToInt().coerceIn(dp(300), dp(380))
+        val panelW = (context.resources.displayMetrics.widthPixels * 0.72f).roundToInt().coerceIn(dp(440), dp(620))
         addView(panel, LayoutParams(panelW, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
 
         setOnClickListener { back() }
@@ -193,7 +193,7 @@ class OnlineMenuHost(
             gravity = Gravity.CENTER_VERTICAL
             isFocusable = true
             isClickable = true
-            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
             setOnClickListener { onClick() }
         }
         val iconWrap = FrameLayout(context).apply {
@@ -209,7 +209,7 @@ class OnlineMenuHost(
         txt.addView(TextView(context).apply {
             text = title
             setTextColor(textPrimary)
-            textSize = 12.5f
+            textSize = 13.5f
             typeface = Rxl.font(context, 600)
         })
         txt.addView(TextView(context).apply {
@@ -242,14 +242,12 @@ class OnlineMenuHost(
         }
 
     private fun tileRow(left: View, right: View) {
-        for (row in listOf(left, right)) {
-            row.background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), MenuSkin.selection())
-                addState(intArrayOf(android.R.attr.state_focused), MenuSkin.selection())
-                addState(intArrayOf(), pillBg(Color.argb(14, 255, 255, 255), 4))
-            }
-            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
+        val line = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, tile) in listOf(left, right).withIndex()) {
+            tile.background = Rxl.liquid(context, 18, 0, Lq.T_ROW)
+            line.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i == 1) leftMargin = dp(8) })
         }
+        content.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
     }
 
     private fun editName() {

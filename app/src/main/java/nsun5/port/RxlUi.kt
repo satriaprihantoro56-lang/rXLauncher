@@ -38,12 +38,12 @@ internal object Rxl {
 
     fun font(c: Context, w: Int): Typeface {
         val path = when {
-            w >= 700 -> "fonts/kanit_bold.ttf"
-            w >= 600 -> "fonts/kanit_semibold.ttf"
-            else -> "fonts/kanit_regular.ttf"
+            w >= 700 -> "font/kanit_bold.ttf"
+            w >= 600 -> "font/kanit_semibold.ttf"
+            else -> "font/kanit_regular.ttf"
         }
         return fonts.getOrPut(path) {
-            runCatching { AppRes.font(c, path) }.getOrDefault(Typeface.DEFAULT)
+            runCatching { Typeface.createFromAsset(c.assets, path) }.getOrDefault(Typeface.DEFAULT)
         }
     }
 

@@ -1,8 +1,6 @@
 // Implementation of game/fps60/ (included by hl_game.cpp so build.yml cache stays untouched).
 #include "game/fps60/fps60.h"
 #include <chrono>
-#include <cstdlib>
-#include <dlfcn.h>
 
 namespace hl_fps60
 {
@@ -13,10 +11,7 @@ namespace hl_fps60
         uint8_t g_step = 2u;     // step returned to game logic via 0x105EE0
         uint8_t g_saved = 0u;    // original divider before we changed it
         uint32_t g_fighter = 0u;
-        uint64_t g_fighterSeen = 0u; // v2.71: the vsync a fighter last moved
-        Governor g_gov60{}; // v2.19: 60 pictures a second, or 30 when the phone cannot keep up
-        uint32_t g_meter = 0u;
-        double g_meterAt = 0.0;
+        Pacer g_pacer{};
         std::chrono::steady_clock::time_point g_t0{};
 
         double nowMs()
@@ -27,58 +22,18 @@ namespace hl_fps60
             return std::chrono::duration<double, std::milli>(n - g_t0).count();
         }
 
-        void resetGovernors()
-        {
-            g_gov60 = Governor{};
-            g_gov60.limit = 19.0;
-        }
-
-        // v2.22: the Raiden-style patch points (recomp/un5fps), when built in. HL_RAIDEN=0 goes back to v2.21.
-        void (*raiden())(int, int)
-        {
-            static const auto f = [] {
-                const char *e = std::getenv("HL_RAIDEN");
-                return e && e[0] == '0' ? nullptr : reinterpret_cast<void (*)(int, int)>(dlsym(RTLD_DEFAULT, "Nsun5_Un5Fps"));
-            }();
-            return f;
-        }
-
-        // v2.67: the game is NTSC the way NSUN5 PLUS is. FPS 30 = untouched. FPS 60 = two pictures for each of
-        // PLUS's one, so the speed factor and the time step are halved.
-        ::PS2Runtime::RecompiledFunction g_speedOrig = nullptr;
-
-        void speedHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
-        {
-            const bool ours = ctx->pc == 0x311680u && GPR_U32(ctx, 31) == 0x254CCCu;
-            g_speedOrig(rdram, ctx, runtime);
-            const bool points = g_on && g_step == 1u && raiden() != nullptr;
-            if (ours && !points && g_on && g_step == 1u && ctx->pc == 0x254CCCu)
-                ctx->f[0] *= 0.5f;
-        }
-
         void dividerGetterHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
         {
             g_divGetterOrig(rdram, ctx, runtime);
             if (g_on)
                 SET_GPR_U32(ctx, 2, static_cast<uint32_t>(g_step));
         }
-
-        // The game passes 0.04 s per picture to 0x22f1c0, also in PLUS. Halved at 60.
-        ::PS2Runtime::RecompiledFunction g_dtUserOrig = nullptr;
-
-        void dtUserHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
-        {
-            // Only on entry: the runtime can re-enter this function to resume it.
-            if (ctx->pc == 0x22F1C0u && g_on && g_step == 1u && ctx->f[13] == 0.04f)
-                ctx->f[13] = 0.02f;
-            g_dtUserOrig(rdram, ctx, runtime);
-        }
     }
 
     bool enabled()
     {
-        // Menu "FPS 60" (30 = the game as it was). Never online: both sides must run the same steps.
-        return hl_game::g_want60.load(std::memory_order_relaxed) && !hl_online::active();
+        static const bool on = std::getenv("HL_FPS60") != nullptr && std::atoi(std::getenv("HL_FPS60")) != 0;
+        return on;
     }
 
     void installHooks(::PS2Runtime *runtime)
@@ -88,22 +43,12 @@ namespace hl_fps60
         g_divGetterOrig = runtime->lookupFunction(0x105EE0u);
         if (g_divGetterOrig != nullptr)
             runtime->registerFunction(0x105EE0u, dividerGetterHook);
-        g_dtUserOrig = runtime->lookupFunction(0x22F1C0u);
-        if (g_dtUserOrig != nullptr)
-            runtime->registerFunction(0x22F1C0u, dtUserHook);
-        g_speedOrig = runtime->lookupFunction(0x311680u);
-        if (g_speedOrig != nullptr)
-            runtime->registerFunction(0x311680u, speedHook);
-        resetGovernors();
-        std::fprintf(stderr, "[fps60] v2.67 NTSC (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
-                     g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
+        std::fprintf(stderr, "[fps60] pacer v1.91 (unlock=%d), hook 0x105EE0 %s\n",
+                     enabled() ? 1 : 0, g_divGetterOrig ? "terpasang" : "GAGAL");
     }
 
-    void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider, ::PS2Runtime *runtime, bool live, bool adventure)
+    void onVsync(uint8_t *rdram, uint32_t gfxPtr, int overlay, uint64_t tick, uint64_t divFrom, int envDivider)
     {
-        (void)runtime;
-        (void)live;
-        (void)adventure;
         if (rdram == nullptr || gfxPtr == 0u)
             return;
         uint8_t &divider = rdram[(gfxPtr + 1u) & 0x1FFFFFFu];
@@ -113,10 +58,9 @@ namespace hl_fps60
                 divider = static_cast<uint8_t>(envDivider);
             return;
         }
-        if (!enabled()) // FPS 30 and online: the game's own dividers, as NSUN5 PLUS
+        const bool inFight = (overlay == 1);
+        if (!inFight)
         {
-            if (raiden())
-                raiden()(0, 1);
             if (g_on)
             {
                 divider = g_saved ? g_saved : 2u;
@@ -125,31 +69,21 @@ namespace hl_fps60
             }
             return;
         }
-        // FPS 60: every screen, one vblank per picture. A fight the phone cannot hold at 60 runs at 30
-        // (true speed, never slow motion).
-        // v2.71: the 30 of a heavy fight stayed on the battle overlay's later screens (menus) too.
-        // No fighter moving for 2 s: back to 60.
-        if (overlay != 1 || tick > g_fighterSeen + 120u)
-            resetGovernors();
-        const bool full = overlay != 1 || g_gov60.full;
+        const PaceResult pr = g_pacer.tick(enabled(), /*isEvent=*/false, nowMs(), /*periodMs=*/40.0);
         if (!g_on)
             g_saved = divider;
-        g_on = true;
-        g_step = full ? 1u : 2u;
-        divider = g_step;
+        if (enabled() || pr.waitDiv != 2u)
         {
-            static uint8_t s_last = 0u;
-            static uint32_t s_lines = 0u;
-            if (g_step != s_last && s_lines < 80u)
-            {
-                s_last = g_step;
-                ++s_lines;
-                std::fprintf(stderr, "[fps60] v%llu gambar %d/dtk, overlay %d, petarung %s\n", static_cast<unsigned long long>(tick),
-                             g_step == 1u ? 60 : 30, overlay, tick > g_fighterSeen + 120u ? "diam" : "gerak");
-            }
+            g_on = true;
+            g_step = pr.step;
+            divider = pr.waitDiv;
         }
-        if (raiden())
-            raiden()((overlay == 1 || overlay == 2) && g_step == 1u ? 60 : 0, 1);
+        else if (g_on)
+        {
+            divider = g_saved ? g_saved : 2u;
+            g_on = false;
+            g_step = 2u;
+        }
     }
 
     // Once a second: the first fighter's frame counters. Twice the usual rise per second means that
@@ -158,15 +92,6 @@ namespace hl_fps60
     {
         if (!enabled() || rdram == nullptr || fighterAddr == 0u || fighterAddr > 0x2000000u - 0x4c8u)
             return;
-        g_fighterSeen = tick;
-        const double now = nowMs();
-        if (g_meter == 0u || (fighterAddr != g_meter && now - g_meterAt > 500.0))
-            g_meter = fighterAddr;
-        if (fighterAddr == g_meter)
-        {
-            g_meterAt = now;
-            g_gov60.frame(now);
-        }
         if (g_fighter == 0u)
             g_fighter = fighterAddr;
         static uint64_t s_next = 0u;
@@ -185,8 +110,8 @@ namespace hl_fps60
         std::memcpy(&a, f + 0x1c4, 4);
         std::memcpy(&b, f + 0x4c4, 4);
         std::memcpy(&anim, f + 0x1c8, 4);
-        std::fprintf(stderr, "[fps60] t=%llu on=%d step=%u c1c4=%u c4c4=%u anim=%.1f\n",
+        std::fprintf(stderr, "[fps60] t=%llu on=%d step=%u behind=%.1f c1c4=%u c4c4=%u anim=%.1f\n",
                      static_cast<unsigned long long>(tick), g_on ? 1 : 0, static_cast<unsigned>(g_step),
-                     a, b, static_cast<double>(anim));
+                     g_pacer.gp.behind, a, b, static_cast<double>(anim));
     }
 }

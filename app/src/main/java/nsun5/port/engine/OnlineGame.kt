@@ -45,7 +45,7 @@ class OnlineGame private constructor(
     private var wifiLock: WifiManager.WifiLock? = null
 
     private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, activity.resources.displayMetrics)
-    private fun font(assetPath: String, fallback: Typeface) = runCatching { nsun5.port.AppRes.font(activity, assetPath) }.getOrNull() ?: fallback
+    private fun font(assetPath: String, fallback: Typeface) = runCatching { Typeface.createFromAsset(activity.assets, assetPath) }.getOrNull() ?: fallback
 
     
     private fun showEnd(message: String, backEnabled: Boolean = true) {
@@ -69,7 +69,7 @@ class OnlineGame private constructor(
             text = r.getString(R.string.online_game_end_title)
             setTextColor(Color.WHITE)
             textSize = 22f
-            typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(ORANGE_DEEP, ORANGE, ORANGE_DEEP)).apply { cornerRadius = dp(10f) }
             setPadding(dp(22f).toInt(), dp(6f).toInt(), dp(22f).toInt(), dp(8f).toInt())
@@ -79,7 +79,7 @@ class OnlineGame private constructor(
             text = message
             setTextColor(CREAM)
             textSize = 16f
-            typeface = font("fonts/kanit_medium.ttf", Typeface.DEFAULT)
+            typeface = font("font/kanit_medium.ttf", Typeface.DEFAULT)
             gravity = Gravity.CENTER
         }
         card.addView(msgTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16f).toInt() })
@@ -87,7 +87,7 @@ class OnlineGame private constructor(
             text = if (backEnabled) r.getString(R.string.online_game_back) else "Registrando..."
             setTextColor(Color.WHITE)
             textSize = 17f
-            typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
             gravity = Gravity.CENTER
             background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(ORANGE, ORANGE_DEEP)).apply {
                 cornerRadius = dp(26f)
@@ -139,7 +139,7 @@ class OnlineGame private constructor(
                 setStroke(dp(1.5f).toInt(), ORANGE)
             }
             textSize = 12f
-            typeface = font("fonts/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("font/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
             setPadding(dp(10f).toInt(), dp(3f).toInt(), dp(10f).toInt(), dp(3f).toInt())
         }
         layout.addView(t, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
@@ -173,7 +173,7 @@ class OnlineGame private constructor(
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
             text = "Naruto Online"
-            typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
             textSize = 34f
             setTextColor(GOLD)
             setShadowLayer(4f, 3f, 3f, 0xFF000000.toInt())
@@ -181,7 +181,7 @@ class OnlineGame private constructor(
         c.addView(TextView(activity).apply {
             gravity = Gravity.CENTER
             text = r.getString(R.string.ingame_cover_vs, peer)
-            typeface = font("fonts/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("font/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
             textSize = 18f
             setTextColor(CREAM)
             setPadding(0, dp(4f).toInt(), 0, dp(14f).toInt())
@@ -197,7 +197,7 @@ class OnlineGame private constructor(
         val line = TextView(activity).apply {
             gravity = Gravity.CENTER
             text = r.getString(R.string.ingame_cover_linking, peer)
-            typeface = font("fonts/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
+            typeface = font("font/kanit_semibold.ttf", Typeface.DEFAULT_BOLD)
             textSize = 14f
             setTextColor(CREAM)
             setPadding(0, dp(10f).toInt(), 0, 0)
@@ -247,7 +247,7 @@ class OnlineGame private constructor(
                 text = msg
                 setTextColor(Color.WHITE)
                 textSize = 14f
-                typeface = font("fonts/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
+                typeface = font("font/kanit_bold.ttf", Typeface.DEFAULT_BOLD)
                 background = GradientDrawable().apply {
                     setColor(if (win) 0xE61B5E20.toInt() else 0xE67F1D1D.toInt())
                     cornerRadius = dp(12f)

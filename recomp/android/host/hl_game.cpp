@@ -1,7 +1,7 @@
 #include "hl_game.h"
 #include "hl_fpsprobe.h"
-#include "hl_indo_elf.h"
-#include "online/hl_online.h"
+#include "hl_textid.h"
+#include "hl_story.h"
 
 #if defined(HL_NO_SDL3)
 #include "hl_android_native.h"
@@ -47,8 +47,6 @@ namespace hl_game
 {
     std::atomic<int> g_paused{0};
     std::atomic<float> g_cameraXScale{1.0f};
-    std::atomic<bool> g_want60{false};
-    std::atomic<bool> g_want120{false};
     std::atomic<uint32_t> g_vsync{0u};
     std::atomic<bool> g_unlockAll{false};
     std::atomic<bool> g_textId{true};

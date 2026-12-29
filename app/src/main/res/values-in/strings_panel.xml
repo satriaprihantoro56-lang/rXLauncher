@@ -7,6 +7,7 @@
     <string name="gp_filter_hint">Bilinear tajam dan CAS membuat 2D lebih tajam; FXAA menghaluskan tepi 3D.</string>
     <string name="gp_shape">Bentuk layar</string>
     <string name="gp_fps">Frame per detik</string>
+    <string name="gp_fps_hint">50 adalah kecepatan asli game (25 gambar per detik, PAL). 60, 90, dan 120 digambar di antaranya, dalam pertarungan dan kampanye; menu tetap pada kecepatan game. Layar ini menampilkan hingga %1$.0f Hz: di atas itu gambar tambahan tidak terlihat, tetapi perangkat tetap menggambarnya (berguna untuk mengukur).</string>
     <string name="gp_counter">Penghitung (debug)</string>
     <string name="gp_fight">Pertarungan</string>
     <string name="gp_tip_attack">Serang. Ketukan beruntun membuat kombo; dengan arah, jurus lain.</string>

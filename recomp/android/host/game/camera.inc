@@ -3,17 +3,11 @@
         // Once a fight is seen, stay wide until the fight overlay or round ends. Pauses, hit stops and
         // Jutsu stop the fighter tick for a while, and the picture must not jump to 4:3 and back.
         static bool s_inFight = false;
-        // Penuh/4:3: no wider camera, so the renderer must not apply its 21:9 per-draw rules.
-        if (hl_game::g_cameraXScale.load(std::memory_order_relaxed) >= 0.999f)
-            return false;
         const int mode = hl_game::overlay();
         if (mode != 1 || read32(kRoundEndPanel) != 0u)
         {
             s_inFight = false;
-            // v2.38: menus stay on the game's own camera; the renderer keeps their 2D shape in 16:9 / 21:9.
-            // HL_WIDE_MENU=1 = v2.36 (wider camera outside a fight too; the renderer then leaves 2D stretched).
-            static const bool s_wideMenu = [] { const char *e = std::getenv("HL_WIDE_MENU"); return e && e[0] == '1'; }();
-            return mode == 2 || (mode != 1 && s_wideMenu);
+            return mode == 2;
         }
         if ((g_fighterTick != 0u && g_tick - g_fighterTick < 6u) || ougiOnScreen())
             s_inFight = true;

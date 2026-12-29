@@ -7,6 +7,7 @@
     <string name="gp_filter_hint">Sharp bilinear and CAS make the 2D crisper; FXAA smooths the edges of the 3D.</string>
     <string name="gp_shape">Screen shape</string>
     <string name="gp_fps">Frames per second</string>
+    <string name="gp_fps_hint">50 is the game\'s own rate (25 pictures a second, PAL). 60, 90 and 120 are drawn in between, in fights and in the campaign; menus stay at the game\'s rate. This screen shows up to %1$.0f Hz: above that the extra pictures are not seen, but the device still draws them (useful to measure).</string>
     <string name="gp_counter">Counter (debugging)</string>
     <string name="gp_fight">Fight</string>
     <string name="gp_tip_attack">Attack. Taps in a row make the combo; with a direction, other moves.</string>
