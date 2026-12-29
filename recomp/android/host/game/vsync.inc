@@ -305,23 +305,6 @@
                 }
             }
         }
-        // v2.71: never faster than real time. Loading screens and the start of a film draw so little that the
-        // vsyncs ran at 200-300 a second: logos flashed by and the pictures got ahead of the sound.
-        // HL_REALTIME=0: the old way. Online keeps its own pacing.
-        {
-            static const bool s_cap = [] { const char *e = std::getenv("HL_REALTIME"); return e == nullptr || e[0] != '0'; }();
-            static std::chrono::steady_clock::time_point s_due{};
-            if (s_cap && !hl_online::active())
-            {
-                constexpr std::chrono::microseconds kField(16683); // NTSC, 59.94 Hz
-                const auto now = std::chrono::steady_clock::now();
-                s_due += kField;
-                if (s_due < now - kField || s_due > now + 2 * kField) // start, a stall or a pause: no catching up
-                    s_due = now;
-                else if (s_due > now)
-                    std::this_thread::sleep_until(s_due);
-            }
-        }
         while (hl_game::g_paused.load(std::memory_order_acquire) != 0)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }

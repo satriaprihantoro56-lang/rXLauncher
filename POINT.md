@@ -1,3 +1,14 @@
+## v2.74 - belum di-build / dites HP
+[DONE] aaudio_backend.cpp kembali ke v1.96 (peregangan nada v2.11 sampai 0,75x dibuang: suara sumbang).
+[DONE] ps2_vu_native_blocks.inc + labels.inc dipulihkan dari v1.96 (hilang di source; CI memakai versi lama dari patch 0114).
+[TODO] Audio awal film di layar hitam (patch 0118) belum disentuh.
+
+## v2.73 - belum di-build / dites HP
+[DONE] Ditemukan: mig_245 (GameActivity) mematikan Frame Gen dan memaksa 30; v1.96 pemilik memakai Frame Gen 2x. Log v2.72: mode 60 di fight gagal 8 vsync sesudah dicoba lagi.
+[IN PROGRESS] mig_273 sekali: FPS 30 + Frame Gen 2x. Batas waktu nyata v2.71 dicabut (runtime sudah punya pacer; batas itu mematikan percepatan Lewati Intro dan mencegah kejar vsync telat). Log "[snd] ... kosong N".
+[NEXT TARGET] HP: loading intro, menu, fight, ultimate jutsu, suara. Kalau kresek: cek "kosong" naik atau tidak.
+[BUG / BLOCKER] Sebab suara kresek/telat belum terbukti. Frame Gen di renderer sekarang belum pernah dites pemilik.
+
 ## v2.72 - belum di-build / dites HP
 [DONE] Dibandingkan: di log v1.96 fight = 25 gambar asli/dtk (125 per 5 dtk), angka lebih tinggi dari Frame Gen 2x (framegen=2). Config sekarang framegen=1.
 [IN PROGRESS] Semua isi v2.71. Fight tidak lagi terkunci 30 sesudah 2 kali gagal; 60 dicoba lagi (jeda 3 s.d. 30 dtk).

@@ -89,6 +89,7 @@ namespace
             std::fwrite(s_chunk.data(), sizeof(float), s_chunk.size(), s_dump);
             s_dumped += kChunkFrames;
         }
+        static uint32_t s_underruns = 0u; // v2.73: chunks that found the output empty (heard as crackle)
         static const bool s_levels = std::getenv("HL_PERF") != nullptr;
         if (s_levels)
         {
@@ -102,7 +103,7 @@ namespace
             }
             if (++s_chunks == 48000u / kChunkFrames)
             {
-                std::fprintf(stderr, "[snd] rms %.4f peak %.3f queued %d playing %d\n", std::sqrt(s_sum / (s_chunks * s_chunk.size())), s_peak,
+                std::fprintf(stderr, "[snd] rms %.4f peak %.3f kosong %u queued %d playing %d\n", std::sqrt(s_sum / (s_chunks * s_chunk.size())), s_peak, s_underruns,
 #if defined(HL_NO_SDL3)
                              s_aaudio ? static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame : -1, s_playing ? 1 : 0);
 #else
@@ -124,6 +125,7 @@ namespace
             static int s_dryChunks = 0;
             if (s_playing && queued == 0)
             {
+                ++s_underruns;
                 if (++s_dryChunks >= 4)
                 {
                     s_aaudio->setPaused(true);
