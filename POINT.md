@@ -1,11 +1,12 @@
-## v2.82 - belum di-build / dites HP
-
-- Basis v2.74 (bukan v2.81). Pacing v1.96: menu pakai irama game sendiri, fight pakai Pacer (33,367 ms NTSC). mig_273 dibuang, Frame Gen tidak disentuh.
+## v2.75 - belum di-build / dites HP
+[IN PROGRESS] Lewati Intro hanya melewati 2 film logo (HL_SKIP_INTRO=2); film ke-3 (lbn 0x8eb82) diputar. Anggapan: animasi Naruto jadi Kyubi ada di film ke-3, belum diverifikasi.
+[NEXT TARGET] HP: Lewati Intro Nyala, film Kyubi harus tampil utuh dengan suara.
 
 ## v2.74 - belum di-build / dites HP
-
-- Suara: peregangan v2.11 (putar lebih lambat, nada turun sampai 25% saat antrean < 1536 frame) dicabut. `native/audio/aaudio_backend.cpp` kembali sama persis dengan v1.96.
-- Belum dicek: suara awal tidak terdengar saat layar hitam.
+[DONE] Dari log: antrean suara mentok ~115 KB saat vsync 159/dtk (suara dibuang), dan turun ke 0-10 KB saat vsync 43-57/dtk di fight (suara putus).
+[IN PROGRESS] hl_spu2: selagi ada bunyi, produksi menunggu output (maks 40 ms per potongan); loading hening tetap dipercepat. Semua isi v2.73.
+[NEXT TARGET] HP: suara intro dan fight/ultimate jutsu; cek "[snd] ... kosong".
+[BUG / BLOCKER] Kresek saat game lebih lambat dari waktu nyata hanya hilang kalau game sanggup kecepatan penuh (FPS 30 v2.73 belum dites).
 
 ## v2.73 - belum di-build / dites HP
 [DONE] Ditemukan: mig_245 (GameActivity) mematikan Frame Gen dan memaksa 30; v1.96 pemilik memakai Frame Gen 2x. Log v2.72: mode 60 di fight gagal 8 vsync sesudah dicoba lagi.

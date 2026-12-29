@@ -372,7 +372,7 @@ namespace
         if (accurate)
             setenv("HL_GS_AFAIL", "1", 0);
         if (skipIntro && std::getenv("HL_PADROUTE") == nullptr)
-            setenv("HL_SKIP_INTRO", "1", 0);
+            setenv("HL_SKIP_INTRO", "2", 0); // v2.75: only the two logo films; the third (the opening animation) plays
         if (!nativeRender)
             setenv("HL_NATIVE", "0", 0);
         if (gpuApi >= 0)

@@ -31,6 +31,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
+#include <thread>
 #include <ctime>
 
 HlPsxRegs psxRegs;
@@ -117,7 +119,20 @@ namespace
 #if defined(HL_SEAM_AAUDIO)
         if (s_aaudio)
         {
-            const int queued = static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame;
+            int queued = static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame;
+            // v2.74: audible sound produced ahead of real time (skip intro fast-forward during a logo or film)
+            // was dropped above kMaxBytes: fast, out of tune, crackling. Wait for the output instead, which holds
+            // the game to real time only while something is heard; silent loading stays fast.
+            float peak = 0.0f;
+            for (const float v : s_chunk)
+                peak = std::max(peak, std::fabs(v));
+            constexpr int kHoldBytes = 48000 * kBytesPerFrame * 220 / 1000;
+            if (s_playing && peak > 0.005f && !s_muted.load(std::memory_order_relaxed))
+                for (int i = 0; i < 40 && queued > kHoldBytes; ++i) // bounded: a stopped output never hangs the game
+                {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    queued = static_cast<int>(s_aaudio->queuedFrames()) * kBytesPerFrame;
+                }
             if (queued > kMaxBytes)
                 return;
             if (s_muted.load(std::memory_order_relaxed))

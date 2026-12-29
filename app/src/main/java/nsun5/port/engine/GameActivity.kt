@@ -134,6 +134,13 @@ class GameActivity : Activity() {
             es.set(EngineSettings.FRAMEGEN, 1)
             es.set("mig_245", 1)
         }
+        // v2.73: once, the v1.96 recipe (the game at its own rate + Frame Generation 2x). mig_245 had turned
+        // frame generation off, and 60 FPS mode drops to 30 in fights on this class of phone.
+        if (es.get("mig_273", 0) == 0) {
+            es.set(EngineSettings.FPS_MODE, 30)
+            es.set(EngineSettings.FRAMEGEN, 2)
+            es.set("mig_273", 1)
+        }
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)
             val memInfo = android.app.ActivityManager.MemoryInfo()

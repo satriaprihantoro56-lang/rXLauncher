@@ -13,7 +13,10 @@ namespace hl_fps60
         uint8_t g_step = 2u;     // step returned to game logic via 0x105EE0
         uint8_t g_saved = 0u;    // original divider before we changed it
         uint32_t g_fighter = 0u;
-        Pacer g_pacer{};
+        uint64_t g_fighterSeen = 0u; // v2.71: the vsync a fighter last moved
+        Governor g_gov60{}; // v2.19: 60 pictures a second, or 30 when the phone cannot keep up
+        uint32_t g_meter = 0u;
+        double g_meterAt = 0.0;
         std::chrono::steady_clock::time_point g_t0{};
 
         double nowMs()
@@ -22,6 +25,12 @@ namespace hl_fps60
             if (g_t0.time_since_epoch().count() == 0)
                 g_t0 = n;
             return std::chrono::duration<double, std::milli>(n - g_t0).count();
+        }
+
+        void resetGovernors()
+        {
+            g_gov60 = Governor{};
+            g_gov60.limit = 19.0;
         }
 
         // v2.22: the Raiden-style patch points (recomp/un5fps), when built in. HL_RAIDEN=0 goes back to v2.21.
@@ -85,7 +94,8 @@ namespace hl_fps60
         g_speedOrig = runtime->lookupFunction(0x311680u);
         if (g_speedOrig != nullptr)
             runtime->registerFunction(0x311680u, speedHook);
-        std::fprintf(stderr, "[fps60] v2.82 pacer v1.96 NTSC (fps60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
+        resetGovernors();
+        std::fprintf(stderr, "[fps60] v2.67 NTSC (menu60=%d), hook 0x105EE0 %s, speed %s\n", enabled() ? 1 : 0,
                      g_divGetterOrig ? "terpasang" : "GAGAL", g_speedOrig ? "terpasang" : "GAGAL");
     }
 
@@ -103,7 +113,7 @@ namespace hl_fps60
                 divider = static_cast<uint8_t>(envDivider);
             return;
         }
-        if (hl_online::active()) // both sides must run the same steps
+        if (!enabled()) // FPS 30 and online: the game's own dividers, as NSUN5 PLUS
         {
             if (raiden())
                 raiden()(0, 1);
@@ -115,37 +125,31 @@ namespace hl_fps60
             }
             return;
         }
-        // v2.82: the v1.96 way. Menus keep the game's own dividers; only fights are paced.
-        if (overlay != 1)
-        {
-            if (g_on)
-            {
-                divider = g_saved ? g_saved : 2u;
-                g_on = false;
-                g_step = 2u;
-            }
-            if (raiden())
-                raiden()(0, 1);
-            return;
-        }
-        // The v1.96 Pacer, with the NTSC picture time (PAL was 40 ms).
-        const PaceResult pr = g_pacer.tick(enabled(), /*isEvent=*/false, nowMs(), /*periodMs=*/33.367);
+        // FPS 60: every screen, one vblank per picture. A fight the phone cannot hold at 60 runs at 30
+        // (true speed, never slow motion).
+        // v2.71: the 30 of a heavy fight stayed on the battle overlay's later screens (menus) too.
+        // No fighter moving for 2 s: back to 60.
+        if (overlay != 1 || tick > g_fighterSeen + 120u)
+            resetGovernors();
+        const bool full = overlay != 1 || g_gov60.full;
         if (!g_on)
             g_saved = divider;
-        if (enabled() || pr.waitDiv != 2u)
+        g_on = true;
+        g_step = full ? 1u : 2u;
+        divider = g_step;
         {
-            g_on = true;
-            g_step = pr.step;
-            divider = pr.waitDiv;
-        }
-        else if (g_on)
-        {
-            divider = g_saved ? g_saved : 2u;
-            g_on = false;
-            g_step = 2u;
+            static uint8_t s_last = 0u;
+            static uint32_t s_lines = 0u;
+            if (g_step != s_last && s_lines < 80u)
+            {
+                s_last = g_step;
+                ++s_lines;
+                std::fprintf(stderr, "[fps60] v%llu gambar %d/dtk, overlay %d, petarung %s\n", static_cast<unsigned long long>(tick),
+                             g_step == 1u ? 60 : 30, overlay, tick > g_fighterSeen + 120u ? "diam" : "gerak");
+            }
         }
         if (raiden())
-            raiden()(g_on && g_step == 1u ? 60 : 0, 1);
+            raiden()((overlay == 1 || overlay == 2) && g_step == 1u ? 60 : 0, 1);
     }
 
     // Once a second: the first fighter's frame counters. Twice the usual rise per second means that
@@ -154,6 +158,15 @@ namespace hl_fps60
     {
         if (!enabled() || rdram == nullptr || fighterAddr == 0u || fighterAddr > 0x2000000u - 0x4c8u)
             return;
+        g_fighterSeen = tick;
+        const double now = nowMs();
+        if (g_meter == 0u || (fighterAddr != g_meter && now - g_meterAt > 500.0))
+            g_meter = fighterAddr;
+        if (fighterAddr == g_meter)
+        {
+            g_meterAt = now;
+            g_gov60.frame(now);
+        }
         if (g_fighter == 0u)
             g_fighter = fighterAddr;
         static uint64_t s_next = 0u;

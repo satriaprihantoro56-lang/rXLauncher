@@ -112,7 +112,14 @@ namespace hl::audio
                 const size_t r = m_read.load(std::memory_order_relaxed);
                 const size_t w = m_write.load(std::memory_order_acquire);
                 const size_t avail = w - r;
-                const double ratio = static_cast<double>(m_ratio.load(std::memory_order_relaxed));
+                // v2.11: a slow game makes less sound than the speaker takes. Play a little slower
+                // while the queue is low (lower pitch) instead of running dry (crackle).
+                constexpr double kLow = 1536.0;
+                const double want = avail < kLow ? 0.75 + 0.25 * static_cast<double>(avail) / kLow : 1.0;
+                m_stretch += (want - m_stretch) * 0.2;
+                if (m_stretch > 0.999)
+                    m_stretch = 1.0;
+                const double ratio = static_cast<double>(m_ratio.load(std::memory_order_relaxed)) * m_stretch;
                 if (ratio == 1.0 && m_phase == 0.0)
                 {
                     const size_t toRead = std::min(frameCount, avail);
@@ -253,6 +260,7 @@ namespace hl::audio
             std::atomic<bool> m_clearPending{false};
             std::atomic<float> m_ratio{1.0f};
             double m_phase = 0.0;
+            double m_stretch = 1.0;
         };
     }
 
