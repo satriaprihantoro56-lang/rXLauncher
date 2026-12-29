@@ -9,7 +9,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
 
 --- a/ps2xRuntime/src/lib/Kernel/Stubs/MPEG.cpp
 +++ b/ps2xRuntime/src/lib/Kernel/Stubs/MPEG.cpp
-@@ -1697,6 +1697,238 @@
+@@ -1697,6 +1697,255 @@
              runtime->eeScheduler().queueInvocation(std::move(invocation));
          }
  
@@ -50,6 +50,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
 +        bool g_hlAudioInFlight = false;
 +        bool g_hlAudioBlocked = false;
 +        uint32_t g_hlAudioHeld = 0u, g_hlAudioLost = 0u, g_hlAudioSent = 0u;
++        uint32_t g_hlAudioLogN = 0u, g_hlAudioLogFilm = 0u; // v2.79: the first packets of each film in the log
 +
 +        // v2.78: the same packet (same ring address, length and bytes) offered a second time is not queued again.
 +        // One repeat of an odd-sized PCM packet moves every later sample by a byte: full-scale noise.
@@ -146,6 +147,20 @@ HL_MPEG_AUDIO_DROP=1: the old way.
 +                    g_hlAudioInFlight = false;
 +                    if (g_hlAudioFifo.empty())
 +                        return;
++                    if (g_hlAudioLogN < 120u)
++                    {
++                        const HlAudioPending &p = g_hlAudioFifo.front();
++                        auto sum = [](const std::vector<uint8_t> &v)
++                        {
++                            uint32_t h = 2166136261u;
++                            for (uint8_t b : v)
++                                h = (h ^ b) * 16777619u;
++                            return h;
++                        };
++                        ++g_hlAudioLogN;
++                        std::fprintf(stderr, "[pkt] f%u n%u len %u at %x taken %d saved %08x now %08x\n", g_hlAudioLogFilm, g_hlAudioLogN, p.event.len,
++                                     p.event.dataAddr, taken ? 1 : 0, sum(p.bytes), sum(hlAudioCopy(rdram, p.event.dataAddr, p.event.len)));
++                    }
 +                    if (taken)
 +                    {
 +                        g_hlAudioFifo.pop_front();
@@ -228,6 +243,8 @@ HL_MPEG_AUDIO_DROP=1: the old way.
 +            std::fprintf(stderr, "[mpeg] sound packets at %s: %u taken, %u held a while, %u lost, %zu pending\n", why, g_hlAudioSent, g_hlAudioHeld, g_hlAudioLost, g_hlAudioFifo.size());
 +            std::fprintf(stderr, "[mpeg] sound packets repeated and skipped: %u\n", g_hlAudioRepeats);
 +            g_hlAudioSeen.clear();
++            g_hlAudioLogN = 0u;
++            ++g_hlAudioLogFilm;
 +            // v2.77: nothing of the old film stays queued, only the packet a callback is reading now
 +            g_hlAudioFifo.erase(g_hlAudioFifo.begin() + (g_hlAudioInFlight && !g_hlAudioFifo.empty() ? 1 : 0), g_hlAudioFifo.end());
 +            g_hlAudioBlocked = false;
@@ -248,7 +265,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
          void dispatchStreamCallbacks(uint8_t *rdram,
                                       R5900Context *ctx,
                                       PS2Runtime *runtime,
-@@ -1707,13 +1939,26 @@
+@@ -1707,13 +1956,26 @@
                  return;
              }
  
@@ -275,7 +292,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
          }
  
          void dispatchStreamCallbacksUnlocked(uint8_t *rdram,
-@@ -2174,6 +2419,7 @@
+@@ -2174,6 +2436,7 @@
  
      void sceMpegDelete(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
      {
@@ -283,7 +300,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
          (void)rdram;
  
          const uint32_t mpegAddr = getRegU32(ctx, 4);
-@@ -2274,6 +2520,19 @@
+@@ -2274,6 +2537,19 @@
          const uint32_t availableBytes = getRegU32(ctx, 6);
          const uint32_t ringBaseAddr = getRegU32(ctx, 7);
          const uint32_t ringSize = readAbiArg4(rdram, ctx);
@@ -303,7 +320,7 @@ HL_MPEG_AUDIO_DROP=1: the old way.
  
          std::vector<MpegStreamCallbackEvent> callbackEvents;
          std::vector<uint32_t> completedMpegIds;
-@@ -2644,6 +2903,7 @@
+@@ -2644,6 +2920,7 @@
  
      void sceMpegReset(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
      {

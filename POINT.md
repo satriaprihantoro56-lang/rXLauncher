@@ -1,3 +1,13 @@
+## v2.80 - belum di-build / dites HP
+[VERIFIED] 0070 sama persis dengan v1.96; beda jalur data suara film hanya 0118 (v2.70). Output (aaudio/spu2) beda tapi rms sudah rusak sebelum output.
+[IN PROGRESS] 0118: video jalan sendiri hanya sesudah macet 300 vsync (dulu 6), jadi perilaku normal = v1.96.
+[NEXT TARGET] HP: film logo ke-2 dan Kyubi. Risiko: layar hitam ~5 dtk (dulu alasan 0118).
+
+## v2.79 - diagnostik, belum di-build / dites HP
+[VERIFIED] v2.78: "repeated and skipped: 0", tetap bising. Dugaan paket dobel salah.
+[IN PROGRESS] Log [pkt] 120 paket pertama tiap film (sum paket asli vs saat callback), untuk dicocokkan dengan film2.pss.
+[BUG / BLOCKER] Bising mulai saat "video starved -> video goes on" (film ke-2). Belum terbukti sebabnya.
+
 ## v2.78 - belum di-build / dites HP
 [VERIFIED] film2.pss asli bersih (rms maks 0.045, PCM16 44.1k stereo, 216 paket); geser 1 byte = rms 0.58, mirip log (0.5). Log: 243 paket diantre > 216.
 [IN PROGRESS] Paket suara yang ditawarkan dua kali dilewati (0070). Dugaan penyebab: demux mengulang paket.
