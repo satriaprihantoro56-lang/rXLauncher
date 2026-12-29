@@ -1,0 +1,55 @@
+NSUN5 v2.70: the demux keeps feeding the video while a sound packet is held and no picture is left; both refusal paths log.
+
+--- a/ps2xRuntime/src/lib/Kernel/Stubs/MPEG.cpp
++++ b/ps2xRuntime/src/lib/Kernel/Stubs/MPEG.cpp
+@@ -2500,5 +2500,34 @@
+-        if (hlAudioOrdered() && hlAudioBlockedNow(rdram, runtime))
++        // NSUN5 v2.70: a held sound packet must not starve the video. With no decoded picture left, the decoder
++        // waits for data, the film's sound never starts, the sound buffer never drains and the demux waits for ever
++        // (black screen after the logos at 60 Hz). Then the demux goes on; the sound stays in order in the FIFO
++        // (each packet's bytes are saved there). HL_MPEG_VIDEO_FIRST=0: the old way.
++        bool hlHoldDemux = hlAudioOrdered() && hlAudioBlockedNow(rdram, runtime);
++        if (hlHoldDemux)
++        {
++            static const bool s_videoFirst = [] { const char *v = std::getenv("HL_MPEG_VIDEO_FIRST"); return v == nullptr || v[0] != '0'; }();
++            bool starved = false;
++            {
++                std::lock_guard<std::mutex> lock(g_mpeg_stub_mutex);
++                starved = getPlaybackState(getRegU32(ctx, 4)).decodedFrames.empty();
++            }
++            size_t queued = 0u;
++            uint32_t held = 0u, lost = 0u, sent = 0u;
++            {
++                std::lock_guard<std::mutex> lock(g_hlAudioMutex);
++                queued = g_hlAudioFifo.size();
++                held = g_hlAudioHeld;
++                lost = g_hlAudioLost;
++                sent = g_hlAudioSent;
++            }
++            if (s_videoFirst && starved && queued < 512u)
++                hlHoldDemux = false;
++            static uint32_t s_calls = 0u;
++            if (s_calls++ % 120u == 0u)
++                std::fprintf(stderr, "[demux] sound held: video %s, queue %zu, sent %u held %u lost %u -> %s\n", starved ? "starved" : "has pictures",
++                             queued, sent, held, lost, hlHoldDemux ? "wait" : "video goes on");
++        }
++        if (hlHoldDemux)
+         {
+             // a sound packet the game's buffer did not take yet: no new data until it does (the libmpeg stops there too)
+             setReturnS32(ctx, 0);
+             if (runtime->eeScheduler().currentThreadId() > 0)
+@@ -2560,8 +2589,14 @@
+             setReturnS32(ctx, 0);
+             // The real demux always takes the data (the IPU drains it). A guest feeder that retries at once spins
+             // here and starves the thread that would take the decoded pictures (UN5's opening movie): sleep it
+             // until the next vsync instead.
++            {
++                static uint32_t s_refused = 0u;
++                if (s_refused++ % 120u == 0u)
++                    std::fprintf(stderr, "[demux] the runtime took no data (%u times): mpeg %x, %u bytes offered\n",
++                                 s_refused, getRegU32(ctx, 4), getRegU32(ctx, 6));
++            }
+             if (runtime->eeScheduler().currentThreadId() > 0)
+                 runtime->eeScheduler().waitVSync(runtime->eeScheduler().currentVSyncTick(), 0);
+             return;
+         }

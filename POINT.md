@@ -1,3 +1,9 @@
+## v2.70 - belum di-build / dites HP
+[DONE] Dianalisis dari log v2.69 vs v1.96: film logo ke-2 (lbn 0x8e509) berhenti sesudah 6 baca CD; thread 36 selalu di sceMpegDemuxPssRing (ra 0x1042cc), thread 37 di GetPicture (ra 0x101cb4). Film ke-3 tidak pernah mulai.
+[IN PROGRESS] Patch 0118: paket suara tertahan tidak lagi menghentikan demux selama tidak ada gambar terdekode (antrean maks 512 paket, tidak ada yang dibuang). Log "[demux]" di dua jalur penolakan. Dugaan sebab belum terbukti di HP.
+[NEXT TARGET] HP: boot, 30 detik, Export Log. Cek "[demux]": "video goes on" (jalur suara) atau "runtime took no data" (jalur lain, perlu diperbaiki).
+[TECHNICAL NOTES] Uji A/B: HL_MPEG_VIDEO_FIRST=0 = cara lama.
+
 ## v2.69 - diagnosis layar hitam, belum di-build / dites HP
 [BUG / BLOCKER] v2.68 di HP (TECNO LI7, Mali-G57): masih hitam sesudah film, 60 fps, 0.00 MB/f, "[ntsc-data] 7243 applied". Tabel NTSC bukan obatnya. v2.46 juga hitam hanya dengan vblank 60, jadi pemicunya jalur 60 Hz di runtime.
 [IN PROGRESS] Semua isi v2.68 tetap. Tambahan log saja: "[ee-dump]" (HL_EE_DUMP=1) dan "[layar]".
