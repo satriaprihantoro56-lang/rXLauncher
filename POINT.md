@@ -1,3 +1,16 @@
+## v2.72 - belum di-build / dites HP
+[DONE] Dibandingkan: di log v1.96 fight = 25 gambar asli/dtk (125 per 5 dtk), angka lebih tinggi dari Frame Gen 2x (framegen=2). Config sekarang framegen=1.
+[IN PROGRESS] Semua isi v2.71. Fight tidak lagi terkunci 30 sesudah 2 kali gagal; 60 dicoba lagi (jeda 3 s.d. 30 dtk).
+[NEXT TARGET] HP: satu fight dengan Frame Gen Mati, satu dengan 2x. Log "[fps60] ... gambar".
+[BUG / BLOCKER] 30-60 bebas belum bisa: logika jalan per langkah tetap, gambar 40/dtk di langkah 60 = gerak lambat.
+
+## v2.71 - belum di-build / dites HP
+[DONE] v2.70 di HP: layar hitam lewat (laporan pemilik + log).
+[IN PROGRESS] Batas waktu nyata 59,94 vsync/dtk (log v2.70: loading/awal film 117-300/dtk). Turun 30 di overlay battle direset kalau tidak ada petarung 2 dtk (log: divider 2 dari v6000 sampai v13500, "60 fps" = vsync, gambar 30). Demux video-dulu hanya sesudah 6 vsync tanpa gambar.
+[NEXT TARGET] HP: boot, loading, suara intro, menu (rasa 60), satu fight. Log: "[fps60] ... gambar 30/dtk", "[demux]", "[snd-on]", "[mpeg-pic]".
+[BUG / BLOCKER] Sebab suara intro telat belum terbukti. Menu yang menggerakkan model petarung masih bisa turun 30.
+[TECHNICAL NOTES] Uji A/B: HL_REALTIME=0 = tanpa batas.
+
 ## v2.70 - belum di-build / dites HP
 [DONE] Dianalisis dari log v2.69 vs v1.96: film logo ke-2 (lbn 0x8e509) berhenti sesudah 6 baca CD; thread 36 selalu di sceMpegDemuxPssRing (ra 0x1042cc), thread 37 di GetPicture (ra 0x101cb4). Film ke-3 tidak pernah mulai.
 [IN PROGRESS] Patch 0118: paket suara tertahan tidak lagi menghentikan demux selama tidak ada gambar terdekode (antrean maks 512 paket, tidak ada yang dibuang). Log "[demux]" di dua jalur penolakan. Dugaan sebab belum terbukti di HP.

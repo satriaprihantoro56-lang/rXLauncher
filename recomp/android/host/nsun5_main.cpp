@@ -750,6 +750,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     // v2.69, black screen after the opening film at 60 Hz: every 5 s of an idle EE, log what each thread waits
     // for (patch 0005). hl_env.txt wins; HL_EE_DUMP is on when set at all, so remove this line to turn it off.
     setenv("HL_EE_DUMP", "1", 0);
+    // v2.71: [snd-on]/[mpeg-pic] lines, to time the films' sound against their pictures
+    setenv("HL_SND_ONSET", "1", 0);
     std::fprintf(stderr, "nsun5: renderer GS = v1.20, ultrawide seperti v2.51 (v2.58)\n");
     {
         // Diagnostik sekali jalan: data fighter ditulis ke log. Mati sendiri

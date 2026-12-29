@@ -134,7 +134,7 @@ namespace hl_fps60
             last = now;
             if (!full)
             {
-                if (fails < 2 && now >= retryAt) // two failures: stay at 25 until the fight ends
+                if (now >= retryAt) // v2.72: always try 60 again (waits 3, 6, 12, 24, 30 s), never locked for the fight
                 {
                     full = true;
                     avg = nominal;

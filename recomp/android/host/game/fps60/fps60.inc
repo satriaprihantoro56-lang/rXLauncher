@@ -13,6 +13,7 @@ namespace hl_fps60
         uint8_t g_step = 2u;     // step returned to game logic via 0x105EE0
         uint8_t g_saved = 0u;    // original divider before we changed it
         uint32_t g_fighter = 0u;
+        uint64_t g_fighterSeen = 0u; // v2.71: the vsync a fighter last moved
         Governor g_gov60{}; // v2.19: 60 pictures a second, or 30 when the phone cannot keep up
         uint32_t g_meter = 0u;
         double g_meterAt = 0.0;
@@ -126,7 +127,9 @@ namespace hl_fps60
         }
         // FPS 60: every screen, one vblank per picture. A fight the phone cannot hold at 60 runs at 30
         // (true speed, never slow motion).
-        if (overlay != 1)
+        // v2.71: the 30 of a heavy fight stayed on the battle overlay's later screens (menus) too.
+        // No fighter moving for 2 s: back to 60.
+        if (overlay != 1 || tick > g_fighterSeen + 120u)
             resetGovernors();
         const bool full = overlay != 1 || g_gov60.full;
         if (!g_on)
@@ -134,6 +137,17 @@ namespace hl_fps60
         g_on = true;
         g_step = full ? 1u : 2u;
         divider = g_step;
+        {
+            static uint8_t s_last = 0u;
+            static uint32_t s_lines = 0u;
+            if (g_step != s_last && s_lines < 80u)
+            {
+                s_last = g_step;
+                ++s_lines;
+                std::fprintf(stderr, "[fps60] v%llu gambar %d/dtk, overlay %d, petarung %s\n", static_cast<unsigned long long>(tick),
+                             g_step == 1u ? 60 : 30, overlay, tick > g_fighterSeen + 120u ? "diam" : "gerak");
+            }
+        }
         if (raiden())
             raiden()((overlay == 1 || overlay == 2) && g_step == 1u ? 60 : 0, 1);
     }
@@ -144,6 +158,7 @@ namespace hl_fps60
     {
         if (!enabled() || rdram == nullptr || fighterAddr == 0u || fighterAddr > 0x2000000u - 0x4c8u)
             return;
+        g_fighterSeen = tick;
         const double now = nowMs();
         if (g_meter == 0u || (fighterAddr != g_meter && now - g_meterAt > 500.0))
             g_meter = fighterAddr;
