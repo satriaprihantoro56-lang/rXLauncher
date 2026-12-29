@@ -1,8 +1,17 @@
 #include "un5k.h"
+#include <atomic>
+#include <cstdlib>
 #include <unordered_map>
+namespace un5h
+{
+extern uint64_t g_un5FpsVsyncTick;
+extern std::atomic<uint64_t> g_ps2GameFrames;
+}
 
 Un5K g_un5FpsShift;
 uint64_t g_un5Frame = 0;
+
+bool un5kFrameStep() { return un5FpsFrameStep() != 0; }
 
 bool un5FpsOnce(uint32_t site, uint32_t obj)
 {
@@ -23,6 +32,13 @@ bool un5FpsOnce(uint32_t site, uint32_t obj)
 extern "C" __attribute__((used, visibility("default"))) void Nsun5_Un5Fps(int pictures, int newPicture)
 {
     g_un5FpsShift.k = pictures > 30 ? static_cast<float>(pictures) / 30.0f : 1.0f;
+    // v2.83: the fight helpers, K = 2 only. HL_FPS60_EXTRA=0 turns them off.
+    static const bool extra = [] { const char *e = std::getenv("HL_FPS60_EXTRA"); return !(e && e[0] == '0'); }();
+    un5h::g_un5FpsShift = extra && g_un5FpsShift.k >= 1.9f ? 1 : 0;
     if (newPicture)
+    {
         ++g_un5Frame;
+        ++un5h::g_un5FpsVsyncTick;
+        ++un5h::g_ps2GameFrames;
+    }
 }

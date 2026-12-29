@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """apply.py <generated-code dir> <ELF|BTL|ADV|ETC>: puts un5k.cpppatch into the recompiled C++ (GPL-3, see NOTICE.md).
 A point whose instruction cannot be found is skipped and counted, never guessed."""
-import os, re, sys
+import os, re, shutil, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 src_dir, unit = sys.argv[1], sys.argv[2].upper()
 entries = []
-for line in open(os.path.join(here, "un5k.cpppatch"), encoding="utf-8").read().split("\n"):
+text = "".join(open(os.path.join(here, n), encoding="utf-8").read() + "\n" for n in ("un5k.cpppatch", "un5k_fight.cpppatch"))
+for line in text.split("\n"):
     if line.startswith("@"):
         m = re.match(r"@(\w+) (?:(\w+):)?0x([0-9a-f]+)$", line)
         entries.append((m[1], m[2] or "ELF", int(m[3], 16), []))
@@ -75,3 +76,16 @@ for name, list_ in by_file.items():
         lines[0:0] = ['#include "un5k.h"', "#include <algorithm>"]
         open(path, "w", encoding="utf-8").write("\n".join(lines))
 print("un5k %s: %d applied, %d skipped, of %d" % (unit, done, missed, len(todo)))
+
+# v2.83: with the game's own code (elf): the fight helpers, and the scheduler's "do not switch threads while a helper is
+# inside the game's code" (as UN5-Recomp's).
+if unit == "ELF":
+    shutil.copy(os.path.join(here, "un5k_fight.cpp"), src_dir)
+    path = os.path.join(src_dir, "..", "lib", "Kernel", "EeScheduler.cpp")
+    code = open(path, encoding="utf-8").read()
+    head = "bool EeScheduler::checkpointDueSlow() noexcept\n{\n"
+    if "g_ps2EeNoPreempt" not in code:
+        if code.count(head) != 1:
+            sys.exit("un5k: checkpointDueSlow not found in EeScheduler.cpp")
+        code = code.replace(head, head + "    extern int g_ps2EeNoPreempt;\n    if (g_ps2EeNoPreempt > 0)\n        return false;\n")
+        open(path, "w", encoding="utf-8").write(code)

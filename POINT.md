@@ -1,3 +1,8 @@
+## v2.83 - belum di-build / dites HP
+[VERIFIED] Dari 157 titik fight yang tertinggal, 90 cuma diagnosa. 67 titik + fungsi pembantu (un5k_fight.cpp/.cpppatch) lolos kompilasi g++ dengan header PS2Recomp.zip; belum dengan kode hasil recompile / NDK.
+[IN PROGRESS] 60 fps fight lengkap dari UN5-Recomp. apply.py juga menambah g_ps2EeNoPreempt di EeScheduler.
+[NEXT TARGET] Log CI baris "un5k BTL: ... applied"; HP: satu fight FPS 60 (jutsu, support, lempar). HL_FPS60_EXTRA=0 mematikan. Belum: ELF 50, ADV 22, ETC 3.
+
 ## v2.82 - belum di-build / dites HP
 [VERIFIED] Build memakai Pad.cpp dari 0111 (skip Hidden Leaf + fast forward), bukan 0096.
 [IN PROGRESS] Lewati Intro = 3 film seperti Hidden Leaf (Kyubi ikut dilewati saat Nyala), bawaan Mati. Perbaikan syarat berhenti pada film terakhir.

@@ -121,6 +121,7 @@ set_source_files_properties("${HL_NOMINUM_DIR}/core/vu1/vu_fast.cpp" PROPERTIES 
 
 file(GLOB RUNNER_SRC CONFIGURE_DEPENDS "${RT}/src/runner/*.cpp")
 list(REMOVE_ITEM RUNNER_SRC "${RT}/src/runner/main.cpp")
+set_source_files_properties("${RT}/src/runner/un5k_fight.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 set(HL_ONLINE_SRC "${HOST}/online/hl_online.cpp" "${HOST}/online/match_session.cpp" "${HOST}/online/link.cpp" "${HOST}/online/stun.cpp"
     "${HOST}/online/session.cpp" "${HOST}/online/lockstep.cpp")
 add_library(nsun5 SHARED ${RUNNER_SRC} "${RT}/src/main.cpp" "${HOST}/nsun5_main.cpp" "${HOST}/raylib_host.cpp" "${HOST}/hl_game.cpp"
