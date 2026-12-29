@@ -3774,7 +3774,16 @@ namespace hlgs
                 if (vv.y > bMaxY) bMaxY = vv.y;
             }
             const bool isSolidWhiteBg = (!p.key.tme && m_verts[0].r >= 245.0f && m_verts[0].g >= 245.0f && m_verts[0].b >= 245.0f);
-            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f);
+            // A batch holds many sprites: menu text in opposite corners has a full-screen box but covers little of
+            // it. A background (one quad or tiled strips) also has to fill most of the screen.
+            float covered = 0.0f;
+            for (size_t i = 0; i + 3u <= m_verts.size(); i += 3u)
+            {
+                const auto &a = m_verts[i], &b = m_verts[i + 1u], &c = m_verts[i + 2u];
+                covered += 0.5f * std::fabs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+            }
+            const bool isFullBg = (bMinX <= 8.0f && bMaxX >= 504.0f && (bMaxY - bMinY) >= 400.0f &&
+                                   covered >= 0.6f * 512.0f * 400.0f);
             const bool isFullWidthBar = !isSolidWhiteBg && (!p.key.tme && bMinX <= 4.0f && bMaxX >= 508.0f);
             const bool isFmvStrip = (p.key.tme && d.texPsm == 0u && bMinY <= 8.0f && bMaxY >= 440.0f &&
                                      (bMaxX - bMinX) >= 32.0f && (bMaxX - bMinX) <= 72.0f);

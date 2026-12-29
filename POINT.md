@@ -1,3 +1,7 @@
+## v2.60 - belum di-build / dites HP
+[IN PROGRESS] Teks pilih karakter kadang melar: satu batch berisi teks di sudut-sudut lolos sebagai latar penuh (dari baca kode, belum terbukti di HP). Latar penuh sekarang wajib menutup >= 60% layar. Termasuk isi v2.59 (v2.59 belum pernah dipasang; log 12:07 masih v2.58).
+[NEXT TARGET] Pilih karakter, title, WINNER, latar menu (tidak boleh muncul sisi kosong). Master Mode.
+
 ## v2.59 - belum di-build / dites HP
 [IN PROGRESS] WINNER kepotong: renderer v1.20 tidak punya Nsun5Gsx_Stretch, sinyal "tarik penuh" terbuang. Sekarang ada. Pilih karakter dikenali dari scissor 0..235 / 276..511: selalu bentuk 4:3, tanpa tarik.
 [BUG / BLOCKER] Menu sesudah WINNER kemungkinan ikut melar sampai pilih karakter / fight baru. Master Mode belum dicek. Log "quad" masih ada.
