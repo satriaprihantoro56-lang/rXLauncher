@@ -1,3 +1,11 @@
+## v2.58 - belum di-build / dites HP
+[IN PROGRESS] Grafik asli (v2.57). Log "quad ..." (1 frame tiap 120, quad besar, maks 6000); log v2.56 gagal karena penuh geometri 3D.
+[NEXT TARGET] Aturan sisi putih/hitam dari log quad.
+
+## v2.57 - belum di-build / dites HP
+[IN PROGRESS] Grafik menu/loading/load game kembali ke asli disc; teks Indonesia tetap. Log lapisan dibuang (log HP v2.56 sudah diterima).
+[NEXT TARGET] Sisi putih/hitam dari log lapisan.
+
 ## v2.56 - diagnosis, belum di-build / dites HP
 [IN PROGRESS] Log "layer ..." per lapisan 2D (maks 2500). Tampilan sama dengan v2.55.
 [NEXT TARGET] Dari log: regangkan hanya lapisan latar yang menyisakan sisi putih/hitam. Buang log sesudahnya.
