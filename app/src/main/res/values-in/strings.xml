@@ -455,7 +455,6 @@
     <string name="panel_fps_50">50 (game)</string>
     <string name="panel_fps_60">60 (interpolasi)</string>
     <string name="panel_fps_120">120 (interpolasi)</string>
-    <string name="panel_fps_hint">Game menghitung 25 gambar per detik (PAL). 60 dan 120 digambar di antaranya, dalam pertarungan dan kampanye; menu mempertahankan kecepatan game. Menjalankan logika game lebih cepat mengubah kecepatannya, jadi tidak ada 60 yang sebenarnya.</string>
     <string name="panel_counter">Penghitung</string>
     <string name="panel_counter_ms">FPS + ms</string>
     <string name="panel_counter_full">Rinci</string>

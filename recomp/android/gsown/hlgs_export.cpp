@@ -26,6 +26,7 @@
 #endif
 
 #include "hlgs_frontend.h"
+#include <atomic>
 #include "hlgs_null_backend.h"
 #include "hlgs_present.h"
 #include "hlgs_ring.h"
@@ -44,6 +45,12 @@
 std::unique_ptr<GSRasterBackend> CreateDiligentGSBackend(const char *api);
 #endif
 #endif
+
+namespace hlgs
+{
+    extern std::atomic<int> g_liveFrameGen;
+    extern std::atomic<int> g_liveVblankUs;
+}
 
 namespace
 {
@@ -447,6 +454,16 @@ extern "C"
         if (g_vk)
             g_vk->setWideCamera(wide);
     }
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetFrameGen(int n)
+    {
+        hlgs::g_liveFrameGen.store(n >= 2 && n <= 4 ? n : 1, std::memory_order_relaxed);
+    }
+
+    __attribute__((visibility("default"))) void Nsun5Gsx_SetVblankUs(int us)
+    {
+        hlgs::g_liveVblankUs.store(us > 0 ? us : 0, std::memory_order_relaxed);
+    }
+
     __attribute__((visibility("default"))) void Nsun5Gsx_Stretch(bool on)
     {
         std::lock_guard<std::mutex> lock(g_vkLock);

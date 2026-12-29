@@ -172,6 +172,8 @@ jobs:
             others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$B_GEN/ovl/$n/$n.elf" ] || others+=("$e"); done
             python3 "$here/tools/nsun5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" --from "$B_GEN/nsun5_split.elf" "${others[@]}" >/dev/null
           done
+          # after every ovlelf: PLUS time constants inside the battle overlay (the signature still uses the disc BIN)
+          python3 "$here/recomp/patches/ntsc.py" "$B_GEN/ovl/btl/btl.elf" "$B_GEN/ovl/btl/btl.elf" BTL
           for bin in "$B_DISC"/PRG/*.BIN; do
             n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
             head -c 4 "$bin" | grep -q MWo3 || continue

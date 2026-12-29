@@ -1,3 +1,25 @@
+## v2.68 - belum di-build / dites HP
+[DONE] Diuji di PC: recomp/runtime/nsun5_ntsc_data.cpp pada SLES asli = 7243 word diterapkan, sama persis dengan NSUN5 PLUS, 0 salah, 0 bentrok teks Indonesia. Teks menu 25/50 PAL (tidak terpakai) dihapus.
+[IN PROGRESS] Koreksi tabel NTSC PLUS di RAM sesudah ELF dimuat (pengali 1,2 -> 1,0, waktu /1,2, jumlah frame). v2.67 hanya mengubah kode, jadi tabel disc masih PAL: klaim "FPS 30 = PLUS" di v2.67 salah.
+[BUG / BLOCKER] Layar hitam setelah film (v2.62) belum diketahui sebabnya. MOD.BIN milik PLUS (overlay tambahan) tidak dipakai. Titik un5fps 60 FPS belum lengkap. Lompatan kode PLUS 0x3d3ff4 tidak diambil. Data ADV PLUS tidak diambil (versi Jepang = PAL di 128/132 word).
+[NEXT TARGET] CI ([ntsc] ELF: 21, BTL: 6). HP: log "[ntsc-data] 7243 applied", "[gs-crt] video mode 2"; boot, film pembuka, menu, fight 30, lalu 60.
+[TECHNICAL NOTES] Buat ulang tabel: tools/re/ntsc_data_gen.py PAL PLUS JP out.cpp. Uji A/B: HL_NTSC_DATA=0 di hl_env.txt.
+
+## v2.67 - belum di-build / dites HP
+[IN PROGRESS] NTSC seperti NSUN5 PLUS: recomp/patches/ntsc.py (ELF 21 word termasuk pencabutan koreksi 1/6 PAL, BTL 6 word). PAL 25/50 DILARANG. FPS 30 = permainan PLUS tanpa hook. FPS 60 = semua layar divider 1, titik un5fps k = 2, dt 0.02; fight turun ke 30 kalau HP tidak kuat.
+[BUG / BLOCKER] Layar hitam setelah film (v2.62) BELUM terbukti beres. Titik un5fps belum lengkap.
+[NEXT TARGET] CI ([ntsc] ELF: 21, BTL: 6, un5k applied). HP: boot, film pembuka, menu, fight di 30 lalu 60.
+[TECHNICAL NOTES] Log HP: "[gs-crt] video mode 2". Kalau hitam: Export Log, jangan balik ke PAL.
+
+## v2.66 - belum di-build / dites HP
+[IN PROGRESS] Frame Generation v1.96 diport ke renderer sekarang (hlgs_interp.h, hlgs_layout.h, presentVsync, display timing, Nsun5Gsx_SetFrameGen) + Nsun5Gsx_SetVblankUs untuk fight 60 Hz. Renderer Vulkan belum di-compile (cek CI).
+[NEXT TARGET] Build CI. Frame Gen Mati dulu (boot, menu, fight), lalu 2x: artefak, teks, ultrawide, pilih karakter, kecepatan.
+
+## v2.65 - belum di-build / dites HP
+[IN PROGRESS] Layar di overlay battle tanpa petarung jalan (pilih karakter, pembuka, jeda) ikut pacing v1.96 saat FPS 60: divider 1, tetap PAL (50 gambar/detik). Sebab 25: sejak v2.48 layar ini dibiarkan divider 2 (log: "gfx divider 2 overlay 1").
+[NEXT TARGET] Cek pilih karakter, pembuka fight, ultimate jutsu, jeda: angka FPS, kecepatan animasi, suara, kamera.
+[BUG / BLOCKER] Adventure/story (overlay 2) belum diubah.
+
 ## v2.64 - belum di-build / dites HP
 [IN PROGRESS] Batas FPS tidak lagi menidurkan game (cara v1.96: gambar kelebihan dibuang). [NEXT TARGET] Cek waktu boot, loading, film, menu, satu fight.
 

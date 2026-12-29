@@ -1,4 +1,4 @@
-// Our own small runtime for the fps patch points. K = game pictures a second / 25 (PAL). K == 1 changes nothing.
+// Our own small runtime for the fps patch points. K = game pictures a second / 30 (NTSC, as NSUN5 PLUS). K == 1 changes nothing.
 #pragma once
 #include <cmath>
 #include <cstdint>

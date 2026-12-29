@@ -22,7 +22,7 @@ bool un5FpsOnce(uint32_t site, uint32_t obj)
 // Called by the pacer (hl_game): pictures a second in the fight, or 0 = leave the game as it is.
 extern "C" __attribute__((used, visibility("default"))) void Nsun5_Un5Fps(int pictures, int newPicture)
 {
-    g_un5FpsShift.k = pictures > 25 ? static_cast<float>(pictures) / 25.0f : 1.0f;
+    g_un5FpsShift.k = pictures > 30 ? static_cast<float>(pictures) / 30.0f : 1.0f;
     if (newPicture)
         ++g_un5Frame;
 }
