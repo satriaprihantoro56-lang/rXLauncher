@@ -11,11 +11,12 @@
 //   - Separate gameplay vs cutscene/event state so cutscenes never burst ahead of ADX audio.
 namespace hl_fps60
 {
-    // FPS 60 applies to every offline overlay. Only active battle may fall back to
-    // the original game step when the device cannot sustain the simulation rate.
-    constexpr bool useNative60Step(bool want60, int overlay, bool battleCanSustain)
+    // FPS 60 applies to every offline overlay. Never silently switch the game simulation
+    // back to 30 in battle: the renderer may drop late presentations, but the simulation
+    // step remains deterministic at the selected native rate.
+    constexpr bool useNative60Step(bool want60, int, bool)
     {
-        return want60 && (overlay != 1 || battleCanSustain);
+        return want60;
     }
 
     struct PaceResult

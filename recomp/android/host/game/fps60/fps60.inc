@@ -1,6 +1,7 @@
 // Native game-rate FPS control (included by hl_game.cpp so build.yml cache stays untouched).
 #include "game/fps60/fps60.h"
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <dlfcn.h>
 
@@ -69,7 +70,7 @@ namespace hl_fps60
         void dtUserHook(uint8_t *rdram, R5900Context *ctx, ::PS2Runtime *runtime)
         {
             // Only on entry: the runtime can re-enter this function to resume it.
-            if (ctx->pc == 0x22F1C0u && g_on && g_step == 1u && ctx->f[13] == 0.04f)
+            if (ctx->pc == 0x22F1C0u && g_on && g_step == 1u && std::fabs(ctx->f[13] - 0.04f) < 0.00001f)
                 ctx->f[13] = 0.02f;
             g_dtUserOrig(rdram, ctx, runtime);
         }
@@ -141,8 +142,9 @@ namespace hl_fps60
             s_lastOverlay = overlay;
         }
         // FPS 60: one game picture per NTSC vblank on all offline overlays.
-        // Only a live battle may fall back to 30 if the device cannot sustain its simulation.
-        const bool full = useNative60Step(want60, overlay, g_gov60.full);
+        // Keep native 60 selected in every offline overlay. A slow renderer can miss a
+        // presentation deadline; it must not change the game's simulation step to 30.
+        const bool full = useNative60Step(want60, overlay, true);
         if (!g_on)
             g_saved = divider;
         g_on = true;
@@ -155,10 +157,10 @@ namespace hl_fps60
             {
                 s_last = g_step;
                 ++s_lines;
-                std::fprintf(stderr, "[fps60] v%llu native=%d gambar/dtk overlay=%d petarung=%s governor=%s\n",
+                std::fprintf(stderr, "[fps60] v%llu native=%d gambar/dtk overlay=%d petarung=%s mode=%s\n",
                              static_cast<unsigned long long>(tick), g_step == 1u ? 60 : 30, overlay,
                              tick > g_fighterSeen + 120u ? "diam" : "gerak",
-                             overlay == 1 && !g_gov60.full ? "30-fallback" : "60");
+                             "native-60");
             }
         }
         if (raiden())

@@ -10,11 +10,11 @@ int main()
 {
     using namespace hl_fps60;
 
-    // v2.78: native 60 applies to all offline overlays, except a battle governor fallback.
+    // v2.79: native 60 remains selected on every offline overlay; no hidden 30 FPS fallback.
     for (int overlay = -1; overlay <= 4; ++overlay)
         CHECK(useNative60Step(true, overlay, true));
     CHECK(!useNative60Step(false, 0, true));
-    CHECK(!useNative60Step(true, 1, false));
+    CHECK(useNative60Step(true, 1, false));
     CHECK(useNative60Step(true, 0, false));
     CHECK(useNative60Step(true, 2, false));
 

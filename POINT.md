@@ -750,3 +750,10 @@ git push origin full-native
 - **`game/iop_native/snd_base.inc` (I6 `sdrdrv` + I4 `SNDBASE`):** handler state untuk semua `fno` aktif `0x80000701` (`0x8000..0x8131`, baca master volume) dan `0x12346` (`0x00a0..0x9400`, baca path `cdrom0:\DATA\` di `0x1340` & `snddata.bin` di `0x1350`).
 - **`game/iop_native/cri_adxi.inc` (I5 `CRI_ADXI`):** decoder ADPCM CRI ADX C++ murni (`computeCoefs` Q12 + `decodeFrame` 18 byte -> 32 sampel PCM 16-bit) + state machine semua 7 `fno` aktif (`0x2, 0x400, 0x403, 0x408, 0x40a, 0x40c` 48 kHz, `0x422`).
 - **Belum selesai (tahan versi di `1.77`, belum naik ke `1.78`):** pematian IRX asli + koneksi buffer PCM ADX ke `hl_spu2` + penghapusan `ps2xIOP/emulator` (I7) dan validasi stopwatch di HP.
+
+
+## v2.79 update (2026-12-29)
+- FPS 60 no longer silently falls back to 30 in battle; renderer presentation can miss frames without changing the selected simulation step.
+- The 0.04 s delta-time compensation hook now uses a float tolerance, avoiding an exact-float comparison miss.
+- The legacy `HL_MPEG_AUDIO_DROP` environment override is cleared at startup so the ordered MPEG FMV audio FIFO cannot be accidentally disabled by stale `hl_env.txt` settings.
+- This source change does not prove the rain-like FMV audio is fixed on-device; verify with the second film sample/log.
