@@ -1,5 +1,6 @@
 #include "hlgs_vk_backend.h"
 #if defined(HLGS_HAS_ADRENOTOOLS) && defined(__ANDROID__)
+#include <unordered_set>
 #include <adrenotools/driver.h>
 #endif
 #include <algorithm>
@@ -3716,10 +3717,28 @@ namespace hlgs
         }
 
         const float hs = m_impl->hudScale.load(std::memory_order_relaxed);
-        // v2.52 (the owner's choice): menus, loading and result screens fill the whole screen, a little stretched.
-        // Squeezing only some layers to 4:3 left white, black or cut sides. HL_MENU_43=1 = the old way.
-        static const bool s_squeezeMenus = [] { const char *e = std::getenv("HL_MENU_43"); return e && e[0] == '1'; }();
-        if (s_squeezeMenus && p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
+        // v2.56 diagnosis: one line per new 2D layer (menu, loading, result), to find which ones leave the sides open.
+        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && !m_verts.empty())
+        {
+            static std::unordered_set<uint64_t> seen;
+            float x0 = m_verts[0].x, x1 = x0, y0 = m_verts[0].y, y1 = y0;
+            for (const auto &v : m_verts)
+            {
+                x0 = std::min<float>(x0, v.x);
+                x1 = std::max<float>(x1, v.x);
+                y0 = std::min<float>(y0, v.y);
+                y1 = std::max<float>(y1, v.y);
+            }
+            // 32 px steps, so that a moving layer is not logged on every frame
+            const auto cell = [](float f) { return static_cast<uint64_t>(static_cast<int>(f / 32.0f) + 64) & 0xFFu; };
+            const uint64_t sig = static_cast<uint64_t>(d.tbp) << 32 | cell(x0) << 24 | cell(x1) << 16 | cell(y0) << 8 | cell(y1);
+            if (seen.size() < 2500u && seen.insert(sig).second)
+                HLGS_VK_LOGI("layer f=%u tbp=%u psm=%u v=%u x=%.0f..%.0f y=%.0f..%.0f rgba=%.0f,%.0f,%.0f,%.0f sc=%d..%d",
+                             static_cast<unsigned>(m_impl->frameCounter), d.tbp, static_cast<unsigned>(d.texPsm),
+                             static_cast<unsigned>(m_verts.size()), x0, x1, y0, y1, m_verts[0].r, m_verts[0].g,
+                             m_verts[0].b, m_verts[0].a, d.scissorX0, d.scissorX1);
+        }
+        if (p.frame.fbp == 0u && !m_impl->wideCam.load(std::memory_order_relaxed) && hs < 0.995f && !m_verts.empty())
         {
             float bMinX = m_verts[0].x, bMaxX = m_verts[0].x;
             float bMinY = m_verts[0].y, bMaxY = m_verts[0].y;

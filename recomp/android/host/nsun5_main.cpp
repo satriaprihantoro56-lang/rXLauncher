@@ -62,6 +62,53 @@ void hl_spu2_pause(bool paused);
 
 namespace
 {
+    // Indonesian labels of the program file: writes a copy of the base's ELF with these strings changed.
+    // False (and no copy used) unless every original byte matches.
+    bool writeIndoElf(const std::string &base, const std::string &out)
+    {
+        struct Change { size_t at, len; const char *from, *to; };
+        static const Change changes[] = {
+        {0x513e4c, 18, "\116\157\000\000\131\145\163\000\000\000\000\000\103\141\156\143\145\154",
+         "\107\141\153\000\131\141\000\000\000\000\000\000\102\141\164\141\154\000"},
+        {0x5142b0, 37, "\123\164\141\171\000\000\000\000\106\157\154\154\157\167\000\000\122\145\164\165\162\156\000\000\124\151\155\145\000\000\000\000\111\164\145\155\163",
+         "\124\165\156\147\147\165\000\000\111\153\165\164\000\000\000\000\113\145\155\142\141\154\151\000\127\141\153\164\165\000\000\000\111\164\145\155\000"},
+        {0x514328, 13, "\122\145\167\141\162\144\000\000\115\157\156\145\171",
+         "\110\141\144\151\141\150\000\000\125\141\156\147\000"},
+        {0x514348, 30, "\121\165\151\164\077\000\000\000\116\145\170\164\000\000\000\000\102\141\143\153\000\000\000\000\123\141\166\145\000\000",
+         "\113\145\154\165\141\162\077\000\114\141\156\152\165\164\000\000\113\145\155\142\141\154\151\000\123\151\155\160\141\156"},
+        {0x514371, 10, "\165\171\000\000\000\000\000\123\145\154",
+         "\145\154\151\000\000\000\000\112\165\141"},
+        {0x514388, 22, "\103\154\151\145\156\164\000\000\123\164\145\160\163\000\000\000\040\164\151\155\145\163",
+         "\113\154\151\145\156\000\000\000\114\141\156\147\153\141\150\000\040\153\141\154\151\000"},
+        {0x5143b0, 15, "\105\166\141\144\145\000\000\000\101\167\141\153\145\156\000",
+         "\110\151\156\144\141\162\000\000\102\141\156\147\153\151\164"},
+        {0x514434, 2, "\117\113",
+         "\131\141"},
+        {0x514970, 6, "\105\155\160\164\171\000",
+         "\113\157\163\157\156\147"},
+        };
+        FILE *f = std::fopen(base.c_str(), "rb");
+        if (f == nullptr)
+            return false;
+        std::string elf;
+        char buf[1 << 16];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0)
+            elf.append(buf, n);
+        std::fclose(f);
+        for (const Change &c : changes)
+        {
+            if (c.at + c.len > elf.size() || std::memcmp(elf.data() + c.at, c.from, c.len) != 0)
+                return false;
+            std::memcpy(&elf[c.at], c.to, c.len);
+        }
+        f = std::fopen(out.c_str(), "wb");
+        if (f == nullptr)
+            return false;
+        const bool ok = std::fwrite(elf.data(), 1, elf.size(), f) == elf.size();
+        return std::fclose(f) == 0 && ok;
+    }
+
     bool sameCodeAsBase(const std::string &base, const std::string &mod)
     {
         auto readAll = [](const std::string &path, std::string &out) {
@@ -700,7 +747,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     startProfileRecording(root);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
     loadEnvFile(root + "/hl_env.txt");
-    std::fprintf(stderr, "nsun5: renderer GS = v1.20, menu penuh (v2.52)\n");
+    std::fprintf(stderr, "nsun5: renderer GS = v1.20, ultrawide seperti v2.51 (v2.55)\n");
     {
         // Diagnostik sekali jalan: data fighter ditulis ke log. Mati sendiri
         // setelah satu fight terekam, atau setelah 3 kali buka.
@@ -945,6 +992,16 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         return 1;
     }
 
+#ifndef HL_PACK_ID
+    if (modElf.empty() && hl_game::g_textId.load(std::memory_order_relaxed))
+    {
+        const std::string dir = root + "/indo";
+        mkdir(dir.c_str(), 0775);
+        if (writeIndoElf(data + "/SLES_556.05", dir + "/SLES_556.05"))
+            modElf = dir + "/SLES_556.05";
+        std::fprintf(stderr, "nsun5: indo program %s\n", modElf.empty() ? "not made, base runs" : "used");
+    }
+#endif
     static std::string elf = modElf.empty() ? data + "/SLES_556.05" : modElf;
     std::thread([] {
         static char arg0[] = "ps2EntryRunner";

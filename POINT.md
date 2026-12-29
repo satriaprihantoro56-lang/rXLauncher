@@ -1,3 +1,20 @@
+## v2.56 - diagnosis, belum di-build / dites HP
+[IN PROGRESS] Log "layer ..." per lapisan 2D (maks 2500). Tampilan sama dengan v2.55.
+[NEXT TARGET] Dari log: regangkan hanya lapisan latar yang menyisakan sisi putih/hitam. Buang log sesudahnya.
+
+## v2.55 - belum di-build / dites HP
+[IN PROGRESS] Rasio menu/loading/hasil kembali persis v2.51 (perubahan "menu penuh" v2.52 dibuang). Teks Indonesia v2.54 tetap.
+[BUG] Masalah sisi putih/hitam/WINNER kepotong dari v2.51 ikut kembali.
+[NEXT TARGET] Cek 21:9 di menu dan fight.
+
+## v2.54 - belum di-build / dites HP
+[IN PROGRESS] Bahasa Game Indonesia: label di SLES ditulis ke salinan indo/SLES_556.05 (153 byte teks), dipakai kalau tidak ada mod ELF.
+[NEXT TARGET] Cek log "nsun5: indo program used" dan tombol Kembali/Simpan.
+
+## v2.53 - belum di-build / dites HP
+[IN PROGRESS] TEXTIND.BIN diambil ulang dari NSUN5I.iso (109 potongan): tambah grafik menu + 3 teks. Kode lain sama dengan v2.52.
+[NEXT TARGET] Cek title, pilih mode/karakter/map, shop, option, gauge.
+
 ## v2.52 - belum di-build / dites HP
 [DONE] v2.51 (renderer v1.20) normal di HP.
 [IN PROGRESS] Menu/loading/hasil = penuh, agak melar (pilihan user). HL_MENU_43=1 = lama. HUD fight tidak diubah.
