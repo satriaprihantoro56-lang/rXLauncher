@@ -1,7 +1,7 @@
-## v2.83 - belum di-build / dites HP
-[VERIFIED] Dari 157 titik fight yang tertinggal, 90 cuma diagnosa. 67 titik + fungsi pembantu (un5k_fight.cpp/.cpppatch) lolos kompilasi g++ dengan header PS2Recomp.zip; belum dengan kode hasil recompile / NDK.
-[IN PROGRESS] 60 fps fight lengkap dari UN5-Recomp. apply.py juga menambah g_ps2EeNoPreempt di EeScheduler.
-[NEXT TARGET] Log CI baris "un5k BTL: ... applied"; HP: satu fight FPS 60 (jutsu, support, lempar). HL_FPS60_EXTRA=0 mematikan. Belum: ELF 50, ADV 22, ETC 3.
+## v2.84 - belum di-build / dites HP
+[VERIFIED] v2.83 macet: JALR target 0 di 0x74b4c4 (un5FpsActorUpdate). Titik fight v2.83 dicabut (dasar v2.82). Log: setelan FPS jadi 30 di tengah sesi (limit 30).
+[IN PROGRESS] FPS 60 tanpa kunci 30 (bisa slow motion). Suara dibuang selama skip intro.
+[NEXT TARGET] HP: setel FPS 60 lalu restart; satu fight. Lewati Intro Nyala: dengarkan.
 
 ## v2.82 - belum di-build / dites HP
 [VERIFIED] Build memakai Pad.cpp dari 0111 (skip Hidden Leaf + fast forward), bukan 0096.

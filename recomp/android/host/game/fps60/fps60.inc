@@ -117,7 +117,8 @@ namespace hl_fps60
         // Menus keep the game's own divider: many already run one vblank per picture, and halving their
         // time step there made them crawl next to v1.96.
         const bool fighting = overlay == 1 && g_fighterSeen != 0u && tick <= g_fighterSeen + 120u;
-        const bool force = fighting || overlay == 2;
+        // v2.84: the FPS setting changed to 30 during the game also stops the forcing (the renderer then draws 30)
+        const bool force = ::hl_game::g_want60.load(std::memory_order_relaxed) && (fighting || overlay == 2);
         if (!enabled() || !force) // FPS 30, online and menus: the game's own dividers
         {
             if (raiden())
@@ -134,7 +135,9 @@ namespace hl_fps60
         }
         // FPS 60: one vblank per picture. A fight the phone cannot hold at 60 runs at 30
         // (true speed, never slow motion).
-        const bool full = overlay != 1 || g_gov60.full;
+        // v2.84: no lock at 30, as v1.96. A phone that cannot make 60 draws what it can (20-40), and the game
+        // then runs slower than real time.
+        const bool full = true;
         if (!g_on)
             g_saved = divider;
         g_on = true;

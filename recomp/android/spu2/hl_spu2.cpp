@@ -1,4 +1,6 @@
 #include <atomic>
+
+extern std::atomic<bool> g_hlFastForwardIntro; // Pad.cpp (patch 0111): the opening is being skipped
 #include "Config.h"
 #include "SPU2/defs.h"
 #include "SPU2/spu2.h"
@@ -123,6 +125,9 @@ namespace
             // v2.74: audible sound produced ahead of real time (skip intro fast-forward during a logo or film)
             // was dropped above kMaxBytes: fast, out of tune, crackling. Wait for the output instead, which holds
             // the game to real time only while something is heard; silent loading stays fast.
+            // v2.84: while the opening is skipped the films run unpaced; their sound is thrown away, not played fast
+            if (g_hlFastForwardIntro.load(std::memory_order_relaxed))
+                return;
             float peak = 0.0f;
             for (const float v : s_chunk)
                 peak = std::max(peak, std::fabs(v));
