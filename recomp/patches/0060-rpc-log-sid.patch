@@ -13,7 +13,7 @@ index 0accb09..fa7217e 100644
 +                const char *v = std::getenv("HL_RPC_LOG");
 +                return v != nullptr && std::strlen(v) > 1 ? static_cast<uint32_t>(std::strtoul(v, nullptr, 16)) : 0u;
 +            }();
-+            if (s_rpcLog && (s_rpcLogSid == 0u || event.sid == s_rpcLogSid))
++            if (s_rpcLog && (s_rpcLogSid == 0u || event.sid == s_rpcLogSid) && [] { static int n = 0; return ++n <= 1500; }())
              {
                  std::cerr << "[rpc] " << event.op << " thread=" << event.threadId << std::hex << " sid=0x" << event.sid
                            << " fno=0x" << event.rpcNum << " send=0x" << event.sendSize << " recv=0x" << event.recvSize

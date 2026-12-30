@@ -1,3 +1,12 @@
+## v2.89 - belum di-build / dites HP
+[IN PROGRESS] IOP native tahap 1: rekam RPC CRI ADXI (0x90000200) berikut balasannya (HL_RPC_LOG, maks 1500 baris). Perilaku game tidak diubah.
+[NEXT TARGET] Dari log: tulis balasan ADXI native + sambungkan decoder cri_adxi.inc, di belakang saklar. Lalu SNDBASE (21 perintah), sdrdrv (9), baru lepas emulator.
+
+## v2.88 - belum di-build / dites HP
+[VERIFIED] VU1 native: blok dicari SEBELUM fuse matriks, padahal keys dari blok yang sudah di-fuse -> 182 dari 780 blok tidak pernah cocok (598/780; sesudah fix 780/780, mikrokode NSUN5P). Uji x86: 6450 kasus identik dengan jalur lama; bench sintetis 1.595 -> 1.091 s.
+[IN PROGRESS] apply.py (elf) memindahkan fuse ke depan.
+[NEXT TARGET] HP: fight berat, bandingkan [perf] VU1; cek grafis. hl_env HL_VUNATIVE=0 untuk membandingkan. IOP 0 ms, bukan beban.
+
 ## v2.87 - belum di-build
 [IN PROGRESS] Profil PGO dari HP (recomp/android/pgo/nsun5_1798610091.profraw). Selalu ikutkan file ini di zip berikutnya.
 [NEXT TARGET] Bandingkan [perf] EE/VU1 fight dengan log v2.84 (EE 20-24, VU1 18-21 ms). Lalu data VU1.

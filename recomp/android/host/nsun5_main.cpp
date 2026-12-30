@@ -877,6 +877,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     static std::string saves = root + "/saves";
     setenv("HL_MC_ROOT", saves.c_str(), 0);
     setenv("HL_IOP_THREAD", "1", 0);
+    // v2.89: the CRI ADXI calls with their replies (first 1500), what a native ADXI has to answer
+    setenv("HL_RPC_LOG", "90000200", 0);
 
 #if !defined(HL_NO_SDL3)
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))

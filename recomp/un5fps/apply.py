@@ -75,3 +75,25 @@ for name, list_ in by_file.items():
         lines[0:0] = ['#include "un5k.h"', "#include <algorithm>"]
         open(path, "w", encoding="utf-8").write("\n".join(lines))
 print("un5k %s: %d applied, %d skipped, of %d" % (unit, done, missed, len(todo)))
+
+# v2.88: the VU1 fast path looked for a compiled block BEFORE fusing the matrix transforms, but recomp/vu1_native was
+# generated from fused blocks (tools/vu_native/dump.cpp), so no block with a transform ever matched: fuse first.
+def vu_fuse_first(code):
+    head, tail = "    if (vuFuseEnabled())\n    {\n", "    static const bool s_native = []\n"
+    if code.count(head) != 1 or code.count(tail) != 1:
+        sys.exit("un5k: ps2_vu_fast.cpp is not as expected (fuse/native)")
+    a = code.index(head)
+    b = code.index("\n    }\n", a) + len("\n    }\n")
+    t = code.index(tail)
+    if a < t:
+        return code
+    fuse = code[a:b]
+    code = code[:a] + code[b:]
+    return code[:t] + fuse + "\n" + code[t:]
+
+
+if unit == "ELF":
+    path = os.path.join(src_dir, "..", "lib", "vu", "ps2_vu_fast.cpp")
+    if os.path.isfile(path):
+        code = vu_fuse_first(open(path, encoding="utf-8").read())
+        open(path, "w", encoding="utf-8").write(code)
