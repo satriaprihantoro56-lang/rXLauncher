@@ -1,3 +1,13 @@
+## v2.86 - build PEREKAM PGO, belum di-build
+[IN PROGRESS] recomp/android/pgo/RECORD aktif. User main 10+ menit, Export Log, kirim Download/nsun5log/*.profraw.
+[NEXT TARGET] v2.87: taruh profraw di recomp/android/pgo/ (build dioptimasi), bandingkan [perf] EE/VU1.
+[VERIFIED] Log: GPU bukan hambatan (fence ~1 ms); EE 20-24, VU1 18-21 ms.
+
+## v2.85 - belum di-build / dites HP
+[VERIFIED] Log v2.84: fight ~35 vsync/dtk (EE 20-24 ms, VU1 18-21 ms), antrean suara hampir kosong. Suara film hujan sudah aman (laporan user).
+[IN PROGRESS] Fallback 30 dikembalikan untuk fight, coba 60 lagi 1-3 dtk. Menu di overlay battle dipaksa 60 seperti v1.96.
+[BUG / BLOCKER] 60 penuh di fight butuh EE+VU1 di bawah 16.7 ms.
+
 ## v2.84 - belum di-build / dites HP
 [VERIFIED] v2.83 macet: JALR target 0 di 0x74b4c4 (un5FpsActorUpdate). Titik fight v2.83 dicabut (dasar v2.82). Log: setelan FPS jadi 30 di tengah sesi (limit 30).
 [IN PROGRESS] FPS 60 tanpa kunci 30 (bisa slow motion). Suara dibuang selama skip intro.
