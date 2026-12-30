@@ -1,3 +1,7 @@
+## v2.87 - belum di-build
+[IN PROGRESS] Profil PGO dari HP (recomp/android/pgo/nsun5_1798610091.profraw). Selalu ikutkan file ini di zip berikutnya.
+[NEXT TARGET] Bandingkan [perf] EE/VU1 fight dengan log v2.84 (EE 20-24, VU1 18-21 ms). Lalu data VU1.
+
 ## v2.86 - build PEREKAM PGO, belum di-build
 [IN PROGRESS] recomp/android/pgo/RECORD aktif. User main 10+ menit, Export Log, kirim Download/nsun5log/*.profraw.
 [NEXT TARGET] v2.87: taruh profraw di recomp/android/pgo/ (build dioptimasi), bandingkan [perf] EE/VU1.
