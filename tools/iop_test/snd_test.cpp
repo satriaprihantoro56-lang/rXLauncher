@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
-#include "../../recomp/android/host/game/iop_native/snd_base.inc"
+#include "../../android/host/game/iop_native/snd_base.inc"
 int main()
 {
     std::vector<uint8_t> ram(0x2000000);

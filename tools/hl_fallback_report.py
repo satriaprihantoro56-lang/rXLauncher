@@ -8,7 +8,7 @@ Reads two kinds of lines that hl_native.cpp already prints:
   [survey] v250 fbp=70 fbw=8 fpsm=0 prim=6 tme=1 tpsm=0 zte=0 ztst=0 abe=1 ate=0 fge=0 n=900       (on with the native renderer)
     = vertices the game drew OUTSIDE a fight, per draw state: what to draw natively first for menu/HUD/campaign.
 
-  [gsown] v250 fbp=70 fbw=8 ... n=900     same fields as [survey], from the own GS front end (recomp/android/gsown, HL_GS_OWN=survey).
+  [gsown] v250 fbp=70 fbw=8 ... n=900     same fields as [survey], from the own GS front end (android/gsown, HL_GS_OWN=survey).
     With --compare the two are put side by side: both count the vertices drawn outside a fight per draw state, from the same
     stream, by two different readers (hl_native::observe and hlgs::Frontend). Where they differ, one of them is wrong.
 

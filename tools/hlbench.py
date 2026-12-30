@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares the bench records of PCSX2 (HLBench.cpp, out of the repository) and of the recomp (recomp/runtime/hl_bench.cpp).
+"""Compares the bench records of PCSX2 (HLBench.cpp, out of the repository) and of the recomp (games/nsun5/runtime/hl_bench.cpp).
 
     tools/hlbench.py info <run.bin>
     tools/hlbench.py diff <pcsx2.bin> <recomp.bin> [--fight N] [--ignore 0x10,0x14-0x1f] [--show 20]

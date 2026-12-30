@@ -1,4 +1,4 @@
-// g++ -std=c++17 -Wall -I ../../recomp/android/gsown layout_test.cpp -o /tmp/t && /tmp/t
+// g++ -std=c++17 -Wall -I ../../android/gsown layout_test.cpp -o /tmp/t && /tmp/t
 #include "hlgs_layout.h"
 #include <cstdio>
 using namespace hlgs::layout;

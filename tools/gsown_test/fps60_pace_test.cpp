@@ -1,4 +1,4 @@
-// g++ -std=c++17 -Wall -Wextra -DHL_FPS60_PURE_HEADER -I ../../recomp/android/host fps60_pace_test.cpp -o /tmp/t && /tmp/t
+// g++ -std=c++17 -Wall -Wextra -DHL_FPS60_PURE_HEADER -I ../../android/host fps60_pace_test.cpp -o /tmp/t && /tmp/t
 #include "game/fps60/fps60.h"
 #include "game/fps60/fps60_sites.h"
 #include <cstdio>

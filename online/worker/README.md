@@ -3,7 +3,7 @@
 Um Cloudflare Worker (`worker.js`) com um banco D1 (`schema.sql`) e um Durable Object de relay. Ele dá a cada sala um
 código de 6 dígitos, conta a cada jogador os endereços do outro e, quando os dois celulares não conseguem se falar
 direto, repassa os pacotes da partida pela própria sala (o relay, `Nsun5Relay`). A partida em si vai de celular
-para celular por UDP (`recomp/android/host/online/`); o servidor só entra no caminho quando precisa.
+para celular por UDP (`android/host/online/`); o servidor só entra no caminho quando precisa.
 
 Feito a partir do servidor do Tag Team Online do NSUN5 (`port/tagnet-worker` lá), com salas de dois jogadores,
 o jogo `un5` e a versão de rede do NSUN5.
@@ -100,7 +100,7 @@ Sem os dois segredos, o Worker funciona igual, só sem o TURN.
 Mudou o `worker.js`: `npx wrangler deploy` de novo. Mudou o `schema.sql`: rode o passo 4 de novo antes (as tabelas
 usam `IF NOT EXISTS`, nada se perde).
 
-Quando a versão de rede sobe (`HL_NET_VERSION` em `recomp/android/host/online/net_version.h` e `NET_VERSION` em
+Quando a versão de rede sobe (`HL_NET_VERSION` em `android/host/online/net_version.h` e `NET_VERSION` em
 `data/Online.kt`), ponha a nova em `ALLOWED_VERSIONS` no `wrangler.jsonc` (por exemplo `"1,2"`) e publique. Jogos de
 versões diferentes nunca caem na mesma sala.
 
