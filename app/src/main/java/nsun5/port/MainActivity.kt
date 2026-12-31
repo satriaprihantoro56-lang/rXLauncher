@@ -144,9 +144,9 @@ class MainActivity : Activity() {
                 val disc = installer.install(uri) { work -> runOnUiThread { status?.text = "${work.step}: ${work.detail}" } }
                 askSource(uri) {
                     if (!disc.playable) {
-                        status?.text = Rxl.tr(this, "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa.", "Japanese disc saved but not playable yet. Choose the European ISO.")
+                        status?.text = Rxl.tr(this@MainActivity, "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa.", "Japanese disc saved but not playable yet. Choose the European ISO.")
                         button?.isEnabled = true
-                    } else if (hasEngine()) launchGame() else status?.text = Rxl.tr(this, "libnsun5port.so tidak ditemukan", "libnsun5port.so not found")
+                    } else if (hasEngine()) launchGame() else status?.text = Rxl.tr(this@MainActivity, "libnsun5port.so tidak ditemukan", "libnsun5port.so not found")
                 }
             } catch (e: Throwable) {
                 status?.text = "Gagal: ${e.message ?: "tidak diketahui"}"
