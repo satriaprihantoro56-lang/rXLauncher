@@ -269,6 +269,14 @@ jobs:
           path: build/jp/PS2Recomp
           key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
 
+      - name: Extra swap
+        continue-on-error: true
+        run: |
+          sudo fallocate -l 12G /swapjp
+          sudo chmod 600 /swapjp
+          sudo mkswap /swapjp
+          sudo swapon /swapjp
+
       - name: Build libnsac2port.so
         if: steps.jpcode.outputs.cache-hit == 'true' || steps.jpgen.outcome == 'success'
         continue-on-error: true

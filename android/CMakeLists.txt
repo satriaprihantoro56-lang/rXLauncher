@@ -164,6 +164,9 @@ else()
 endif()
 set_property(SOURCE "${HOST}/hl_nominum_vu1.cpp" APPEND PROPERTY INCLUDE_DIRECTORIES "${HL_NOMINUM_DIR}")
 target_link_options(nsun5 PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,-Bsymbolic-functions -flto=thin -static-libstdc++)
+if(HL_JP) # one link job at a time, to use less memory
+    target_link_options(nsun5 PRIVATE -Wl,--thinlto-jobs=1)
+endif()
 
 option(HL_EMBED_GSOWN "Embed hlgs renderer directly into libnsun5port.so (single .so)" ON)
 option(HL_GSOWN "Build hlgs (GS mandiri)" ON)
