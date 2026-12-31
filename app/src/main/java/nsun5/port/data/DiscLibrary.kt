@@ -8,7 +8,7 @@ import java.io.File
 /** The imported game discs, one line each in discs/list.txt: "file<TAB>serial". The top one is played. */
 class DiscLibrary(private val paths: GamePaths) {
     data class Disc(val file: File, val serial: String) {
-        val playable: Boolean get() = serial == KnownVersions.BASE_SERIAL || (serial == KnownVersions.JP_SERIAL && jpEngine)
+        val playable: Boolean get() = serial == KnownVersions.BASE_SERIAL || (serial == KnownVersions.JP_SERIAL && jpEngine && JP_READY)
         val title: String get() = file.name
         val region: String get() = if (serial == KnownVersions.BASE_SERIAL) "Eropa (PAL)" else "Jepang (NTSC-J)"
     }
@@ -73,6 +73,9 @@ class DiscLibrary(private val paths: GamePaths) {
     private fun use(disc: Disc) = paths.isoUri.writeText(Uri.fromFile(disc.file).toString())
 
     companion object {
+        /** Off while the Japanese program still stops at boot (black screen). */
+        const val JP_READY = false
+
         /** Set from the APK: true when libnsac2port.so is in it. */
         @Volatile var jpEngine = false
 

@@ -41,6 +41,16 @@ class MainActivity : Activity() {
         val paths = GamePaths(this).also { it.ensure() }
         ActivityLog.init(paths)
         installer = GameDataInstaller(this, paths, contentResolver)
+        // A disc that cannot be played must not stay selected: go back to a playable one, or ask for one.
+        runCatching {
+            val library = nsun5.port.data.DiscLibrary(paths)
+            if (nsun5.port.data.GameDataInstaller.installedSerial(paths) == nsun5.port.data.KnownVersions.JP_SERIAL &&
+                !nsun5.port.data.DiscLibrary.JP_READY) {
+                val other = library.list().firstOrNull { it.playable }
+                if (other != null) library.makeTop(other)
+                else { paths.installedMarker.delete(); paths.isoUri.delete() }
+            }
+        }
         if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
     }
 
@@ -124,7 +134,7 @@ class MainActivity : Activity() {
                 val disc = installer.install(uri) { work -> runOnUiThread { status?.text = "${work.step}: ${work.detail}" } }
                 askSource(uri) {
                     if (!disc.playable) {
-                        status?.text = "Disc Jepang tersimpan, tapi APK ini tidak berisi engine Jepang."
+                        status?.text = "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa."
                         button?.isEnabled = true
                     } else if (hasEngine()) launchGame() else status?.text = "libnsun5port.so tidak ditemukan"
                 }
