@@ -154,12 +154,18 @@ namespace
         onVsync(runtime, tick);
     }
 
+#if defined(HL_JP)
+#include "game/japan_camera.inc"
+#endif
+
     struct Install
     {
         Install()
         {
-#if !defined(HL_JP) // Japan: the game as it is, no hook (they all use European addresses)
             g_prevVsync = g_hlVsyncHook;
+#if defined(HL_JP) // Japan: only the wide camera (every other hook uses European addresses)
+            g_hlVsyncHook = &japan::onVsync;
+#else
             g_hlVsyncHook = &onVsyncChained;
 #endif
         }

@@ -90,6 +90,8 @@ class GameDataInstaller(
                     throw e
                 }
                 library.add(disc)
+                // The disc just imported is the one to play (no effect if it cannot be played). The others stay listed.
+                library.makeTop(disc)
                 disc
             }
         }
@@ -103,7 +105,9 @@ class GameDataInstaller(
         return line.substringAfter('=').trim().substringAfterLast('\\').substringBefore(';').trim().ifEmpty { null }
     }
 
-    private suspend fun verify(iso: IsoImage, report: (InstallState.Working) -> Unit) {
+    /** True for a European disc that is not the clean dump. It is accepted: its data is used, but the program that
+     *  runs is still the recompiled original one, so changes to the game's code have no effect (or may crash). */
+    private suspend fun verify(iso: IsoImage, report: (InstallState.Working) -> Unit): Boolean {
         val boot = bootName(iso) ?: throw Stop(context.getString(R.string.err_not_ps2))
         val elf = iso.find(boot) ?: throw Stop(context.getString(R.string.err_not_ps2))
         report(InstallState.Working(context.getString(R.string.step_checking), 0.05f, context.getString(R.string.detail_checksums)))
@@ -113,19 +117,20 @@ class GameDataInstaller(
         if (!boot.equals(KnownVersions.BASE_ELF, ignoreCase = true)) {
             throw Stop(context.getString(R.string.err_not_nsun5, boot.replace('_', '-').replace(".", "")))
         }
-        if (elfSha != KnownVersions.BASE_ELF_SHA256) throw Stop(context.getString(R.string.err_base_modified))
+        var modified = elfSha != KnownVersions.BASE_ELF_SHA256
         var i = 0
         for ((path, want) in KnownVersions.BASE_OVERLAYS) {
             coroutineContext.ensureActive()
             val e = iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
-            if (sha256(iso, e) != want) throw Stop(context.getString(R.string.err_base_modified))
+            if (sha256(iso, e) != want) modified = true
             i++
             report(InstallState.Working(context.getString(R.string.step_checking), 0.05f + 0.1f * i / KnownVersions.BASE_OVERLAYS.size, path))
         }
+        if (modified) return true
         val sha = imageSha256(iso) { percent ->
             report(InstallState.Working(context.getString(R.string.step_checking), 0.15f + 0.85f * percent / 100, context.getString(R.string.detail_image_checksum, percent)))
         }
-        if (sha != KnownVersions.BASE_ISO_SHA256) throw Stop(context.getString(R.string.err_base_not_redump, sha, KnownVersions.BASE_ISO_SHA256))
+        return sha != KnownVersions.BASE_ISO_SHA256
     }
 
     private suspend fun copyBoot(iso: IsoImage, serial: String, report: (InstallState.Working) -> Unit): InstallState.Installed {
@@ -154,20 +159,22 @@ class GameDataInstaller(
         return InstallState.Installed(files, total)
     }
 
-    private suspend fun verifyJapan(iso: IsoImage) {
-        for ((path, want) in KnownVersions.JP_FILES) {
-            val e = iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
-            if (sha256(iso, e) != want) throw Stop(context.getString(R.string.err_base_modified))
-        }
+    /** A modified Japanese disc is accepted like a European one: only missing files are refused. */
+    private fun verifyJapan(iso: IsoImage) {
+        for (path in KnownVersions.JP_FILES.keys) iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
     }
 
     /** The boot files must be those of the disc that is played: copied again after a change of region. */
     suspend fun ensureBoot() = withContext(Dispatchers.IO) {
         val top = DiscLibrary(paths).list().firstOrNull()?.takeIf { it.playable } ?: return@withContext
-        if (paths.installedMarker.exists() && installedSerial(paths) == top.serial) return@withContext
+        // Two European discs share a serial (clean and modified): remember which file the boot files came from.
+        val tag = File(paths.boot, ".disc")
+        val id = "${top.file.name}:${top.file.length()}:${top.file.lastModified()}"
+        if (paths.installedMarker.exists() && installedSerial(paths) == top.serial && runCatching { tag.readText() }.getOrNull() == id) return@withContext
         FileInputStream(top.file).use { input ->
             IsoImage(input.channel).use { copyBoot(it, top.serial) {} }
         }
+        tag.writeText(id)
     }
 
     fun uninstall() {

@@ -677,6 +677,9 @@ class GameMenuHost(
             }
             dialog.dismiss()
             result.onSuccess { disc ->
+                // The disc that will be played changed (a modified one is chosen at once): restart to load it.
+                val top = DiscLibrary(paths).list().firstOrNull()
+                if (top?.file == disc.file) flagRestart("Disc")
                 rerender()
                 Rxl.sheet(a, "Import selesai",
                     "Disc sudah disalin ke dalam aplikasi, file di lokasi asal tidak dipakai lagi. Hapus untuk menghemat memori, atau simpan?" +
