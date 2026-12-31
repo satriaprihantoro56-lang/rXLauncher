@@ -591,6 +591,30 @@ def cmd_fnmap(a):
                     outside += 1
     if a.also:
         print("%d more reached from the other ELFs" % outside)
+    if a.jp:
+        # A data word that only looks like a pointer must not cut a function in two. Cut at a delay slot, the branch
+        # before it loses that instruction (SLPS 0x12001c: "addiu sp" lost, the stack broke at boot, black screen).
+        called = set()
+        for lo, hi, _ in code:
+            for v in range(lo, hi - 3, 4):
+                if word(v) >> 26 == 3:
+                    called.add((word(v) & 0x03FFFFFF) << 2)
+
+        def cuts(s):
+            prev, before = word(s - 4), word(s - 8)
+            if prev is None or before is None or s in called:
+                return False
+            op = prev >> 26
+            if op in (1, 2, 3, 4, 5, 6, 7, 0x14, 0x15, 0x16, 0x17) or (op == 0 and prev & 63 in (8, 9)):
+                return True  # s is a delay slot
+            returns_here = before >> 26 == 3 or (before >> 26 == 0 and before & 63 == 9)
+            first = word(s)
+            return returns_here and not (first >> 16 == 0x27BD and first & 0x8000)  # s is where a call returns
+
+        wrong = {s for s in starts if cuts(s)}
+        starts -= wrong
+        print("%d false function starts removed" % len(wrong))
+
     ordered = sorted(starts)
     with open(a.map, "w") as f:
         f.write("name,start,end,size\n")
@@ -700,7 +724,7 @@ def main():
     s = sub.add_parser("stubfix"); s.add_argument("config")
     s.add_argument("--elf", help="a mod's ELF: its stubs whose code differs from --base run as its own code")
     s.add_argument("--base"); s.add_argument("--base-config"); s.add_argument("--jp", action="store_true"); s.set_defaults(fn=cmd_stubfix)
-    s = sub.add_parser("fnmap"); s.add_argument("elf"); s.add_argument("output"); s.add_argument("map"); s.add_argument("--also", nargs="*"); s.set_defaults(fn=cmd_fnmap)
+    s = sub.add_parser("fnmap"); s.add_argument("elf"); s.add_argument("output"); s.add_argument("map"); s.add_argument("--also", nargs="*"); s.add_argument("--jp", action="store_true"); s.set_defaults(fn=cmd_fnmap)
     a = ap.parse_args()
     sys.exit(a.fn(a) or 0)
 

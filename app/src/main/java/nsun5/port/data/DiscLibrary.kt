@@ -73,8 +73,8 @@ class DiscLibrary(private val paths: GamePaths) {
     private fun use(disc: Disc) = paths.isoUri.writeText(Uri.fromFile(disc.file).toString())
 
     companion object {
-        /** Off while the Japanese program still stops at boot (black screen). */
-        const val JP_READY = false
+        /** The Japanese program is still experimental: MainActivity offers the way back to Europe. */
+        const val JP_READY = true
 
         /** Set from the APK: true when libnsac2port.so is in it. */
         @Volatile var jpEngine = false

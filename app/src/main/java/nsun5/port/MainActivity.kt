@@ -41,17 +41,18 @@ class MainActivity : Activity() {
         val paths = GamePaths(this).also { it.ensure() }
         ActivityLog.init(paths)
         installer = GameDataInstaller(this, paths, contentResolver)
-        // A disc that cannot be played must not stay selected: go back to a playable one, or ask for one.
-        runCatching {
-            val library = nsun5.port.data.DiscLibrary(paths)
-            if (nsun5.port.data.GameDataInstaller.installedSerial(paths) == nsun5.port.data.KnownVersions.JP_SERIAL &&
-                !nsun5.port.data.DiscLibrary.JP_READY) {
-                val other = library.list().firstOrNull { it.playable }
-                if (other != null) library.makeTop(other)
-                else { paths.installedMarker.delete(); paths.isoUri.delete() }
-            }
-        }
-        if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
+        // While the Japanese game is experimental, always offer the way back: a black screen must not trap anyone.
+        val library = nsun5.port.data.DiscLibrary(paths)
+        val europe = library.list().firstOrNull { it.serial == nsun5.port.data.KnownVersions.BASE_SERIAL }
+        val japan = nsun5.port.data.GameDataInstaller.installedSerial(paths) == nsun5.port.data.KnownVersions.JP_SERIAL
+        if (japan && europe != null && hasEngine() && isIsoInstalled()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Versi Jepang (percobaan)")
+                .setCancelable(false)
+                .setPositiveButton("Main Jepang") { _, _ -> launchGame() }
+                .setNegativeButton("Balik ke Eropa") { _, _ -> library.makeTop(europe); launchGame() }
+                .show()
+        } else if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
     }
 
     private fun showSetup() {

@@ -31,7 +31,7 @@ cd "$G"
 sed -i 's|^output = .*|output = "./output/"|' nsun5_config.toml
 $tool stubfix nsun5_config.toml --jp
 "$recomp" nsun5_config.toml > recomp.log 2>&1
-$tool fnmap nsun5_split.elf output nsun5_map.csv --also ovl/*/*.elf
+$tool fnmap --jp nsun5_split.elf output nsun5_map.csv --also ovl/*/*.elf
 sed -i 's|^ghidra_output = .*|ghidra_output = "nsun5_map.csv"|' nsun5_config.toml
 rm -rf output
 "$recomp" nsun5_config.toml > recomp.log 2>&1
@@ -44,7 +44,7 @@ for bin in "$D"/PRG/*.BIN; do
     sed -i 's|^output = .*|output = "./output/"|' cfg.toml
     "$recomp" cfg.toml > recomp.log 2>&1
     others=(); for e in "$G"/ovl/*/*.elf; do [ "$e" = "$d/$n.elf" ] || others+=("$e"); done
-    $tool fnmap "$n.elf" output map.csv --also "$G/nsun5_split.elf" "${others[@]}"
+    $tool fnmap --jp "$n.elf" output map.csv --also "$G/nsun5_split.elf" "${others[@]}"
     sed -i 's|^ghidra_output = .*|ghidra_output = "map.csv"|' cfg.toml
     rm -rf output
     "$recomp" cfg.toml > recomp.log 2>&1
