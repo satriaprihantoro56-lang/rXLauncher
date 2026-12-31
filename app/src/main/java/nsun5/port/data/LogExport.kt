@@ -33,7 +33,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine()
         appendLine("===== the game folder =====")
         runCatching {
-            (paths.root.listFiles().orEmpty() + paths.sys.listFiles().orEmpty()).sortedBy { it.name }?.forEach { f ->
+            (paths.root.listFiles().orEmpty().toList() + paths.sys.listFiles().orEmpty().toList()).sortedBy { it.name }.forEach { f ->
                 if (f.isDirectory) {
                     val all = f.walkTopDown().filter { it.isFile }.toList()
                     appendLine("${f.name}/  ${all.size} files, ${all.sumOf { it.length() } / (1024 * 1024)} MB")

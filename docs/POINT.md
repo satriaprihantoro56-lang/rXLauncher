@@ -1,3 +1,8 @@
+# v3.03 (2026-12-31)
+kotlin-check v3.02 gagal hanya di LogExport.kt (gabung dua Array<out File>); diperbaiki, belum di-build ulang. Lanjutannya sama dengan v3.02 di bawah.
+
+---
+
 # SERAH TERIMA SESI (2026-12-31, source v3.02) - BACA INI DULU
 
 ## v3.02 - belum di-build / dites HP
