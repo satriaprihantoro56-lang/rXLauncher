@@ -32,9 +32,12 @@ import java.io.FileInputStream
 import nsun5.port.BuildInfo
 import nsun5.port.Fx
 import nsun5.port.Ic
+import nsun5.port.Lq
 import nsun5.port.Rxl
 import nsun5.port.Sfx
 import nsun5.port.data.EngineSettings
+import nsun5.port.data.DiscLibrary
+import nsun5.port.data.GameDataInstaller
 import nsun5.port.data.SettingDefs
 import nsun5.port.data.GamePaths
 import nsun5.port.data.GpuDrivers
@@ -71,11 +74,7 @@ class GameMenuHost(
     private val tabLabels = mutableListOf<TextView>()
     private val scroll = ScrollView(context)
     private val content = LinearLayout(context)
-    private val restartBar = LinearLayout(context)
-    private val restartText = makeText("", 12f, COLOR_TEXT, 600)
-    private val restartSub = makeText("", 10.5f, COLOR_DIM, 400)
 
-    private var restartPromptOverlay: FrameLayout? = null
     private var activeTab = 0
     private var promptedThisOpen = false
 
@@ -105,26 +104,6 @@ class GameMenuHost(
         scroll.overScrollMode = View.OVER_SCROLL_NEVER
         scroll.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        restartBar.orientation = LinearLayout.HORIZONTAL
-        restartBar.gravity = Gravity.CENTER_VERTICAL
-        restartBar.background = makeRestartBarDrawable(dp(16).toFloat())
-        restartBar.setPadding(dp(14), dp(6), dp(10), dp(6))
-        restartBar.visibility = GONE
-        val rTextCol = vCol().apply { setPadding(0, 0, dp(10), 0) }
-        restartText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-        restartSub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f)
-        rTextCol.addView(restartText)
-        rTextCol.addView(restartSub)
-        restartBar.addView(rTextCol)
-        restartBar.addView(makePill("Nanti", primary = false) {
-            state.restartBannerDismissed = true
-            hideRestartBar(animate = true)
-        }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply { rightMargin = dp(6) })
-        restartBar.addView(makePill("Restart", primary = true) { actions.restart() },
-            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)))
-        addView(restartBar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(8)
-        })
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -265,7 +244,7 @@ class GameMenuHost(
             SettingDefs.GRAPHICS.map { it.label to 1 } +
             listOf("VSync" to 1, "Bayangan" to 1, "Akurasi Grafis" to 1, "Driver GPU" to 2, "Tombol Sentuh" to 3,
                 "Edit Posisi HUD" to 3, "Gamepad" to 3, "Mode Online" to 4, "Texture Pack" to 5, "Mod ISO" to 5,
-                "Lewati Intro" to 5, "Pasang Save 100%" to 5, "Export Log" to 5)
+                "Lewati Intro" to 5, "Disc Manager" to 5, "Pasang Save 100%" to 5, "Export Log" to 5)
         val results = vCol()
         fun fill(q: String) {
             results.removeAllViews()
@@ -291,7 +270,7 @@ class GameMenuHost(
             })
         }
         val box = vCol().apply {
-            background = makeGlassCardDrawable(dp(14).toFloat())
+            background = (context as? Activity)?.let { Rxl.liquid(it, 22, 0, Lq.T_SHEET) } ?: makeGlassCardDrawable(dp(14).toFloat())
             setPadding(dp(16), dp(10), dp(16), dp(10))
             isClickable = true
             addView(input)
@@ -336,7 +315,6 @@ class GameMenuHost(
 
         updateTabBar(animate = false)
         renderContent(animate = false)
-        syncRestartBar(animate = false)
 
         visibility = VISIBLE
         dimLayer.alpha = 0f
@@ -363,7 +341,6 @@ class GameMenuHost(
         state.capture = null
         state.overlay = null
         state.confirmQuit = false
-        dismissRestartPrompt()
         dismissSearch()
 
         dimLayer.animate().alpha(0f).setDuration(150).start()
@@ -386,7 +363,6 @@ class GameMenuHost(
     fun comeBack() {
         visibility = VISIBLE
         renderContent(animate = false)
-        syncRestartBar(animate = false)
         requestFocus()
     }
 
@@ -405,102 +381,20 @@ class GameMenuHost(
 
     private fun flagRestart(reason: String) {
         state.markRestart(reason)
-        syncRestartBar(animate = true)
         showRestartPrompt(closeOnLater = false)
     }
 
-    private fun syncRestartBar(animate: Boolean) {
-        if (state.hasPendingRestart() && !state.restartBannerDismissed) {
-            restartText.text = "Perlu restart untuk menerapkan perubahan"
-            restartSub.text = state.pendingRestart.joinToString(" · ")
-            if (restartBar.visibility != VISIBLE) {
-                restartBar.visibility = VISIBLE
-                if (animate) {
-                    restartBar.alpha = 0f
-                    restartBar.translationY = dp(10).toFloat()
-                    restartBar.animate()
-                        .alpha(1f)
-                        .translationY(0f)
-                        .setDuration(240)
-                        .setInterpolator(Fx.IOS_SPRING)
-                        .start()
-                } else {
-                    restartBar.alpha = 1f
-                    restartBar.translationY = 0f
-                }
-            }
-        } else {
-            hideRestartBar(animate)
-        }
-    }
-
-    private fun hideRestartBar(animate: Boolean) {
-        if (restartBar.visibility != VISIBLE) return
-        if (!animate) {
-            restartBar.visibility = GONE
-            return
-        }
-        restartBar.animate()
-            .alpha(0f)
-            .translationY(dp(8).toFloat())
-            .setDuration(150)
-            .setInterpolator(Fx.IOS_EXIT)
-            .withEndAction { restartBar.visibility = GONE }
-            .start()
-    }
-
     private fun showRestartPrompt(closeOnLater: Boolean) {
-        dismissRestartPrompt()
-        val overlay = FrameLayout(context).apply {
-            setBackgroundColor(Color.argb(140, 0, 0, 0))
-            isClickable = true
-            setOnClickListener { dismissRestartPrompt() }
-        }
-        val box = vCol().apply {
-            background = makeGlassCardDrawable(dp(22).toFloat())
-            setPadding(dp(22), dp(20), dp(22), dp(18))
-            isClickable = true
-            elevation = dp(24).toFloat()
-        }
-        box.addView(makeText("Restart Game?", 17f * density(), COLOR_TEXT, 700))
-        box.addView(
-            makeText(
-                "Perubahan berikut aktif setelah game dibuka ulang: ${state.pendingRestart.joinToString(", ")}.",
-                12.5f * density(), COLOR_DIM, 400,
-            ).apply { setPadding(0, dp(6), 0, dp(16)) }
-        )
-        val btnRow = hLine().apply { gravity = Gravity.END }
-        btnRow.addView(
-            makePill("Nanti", primary = false) {
+        val a = context as? Activity ?: return
+        Rxl.confirm(
+            a, "Restart game?",
+            "Perubahan berikut aktif setelah game dibuka ulang: ${state.pendingRestart.joinToString(", ")}. Progres yang belum disimpan akan hilang.",
+            "Restart", cancel = "Nanti",
+            onCancel = {
                 state.restartBannerDismissed = true
-                dismissRestartPrompt()
                 if (closeOnLater) actions.resume()
             },
-            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)).apply { rightMargin = dp(8) },
-        )
-        btnRow.addView(
-            makePill("Restart Sekarang", primary = true) {
-                dismissRestartPrompt()
-                actions.restart()
-            },
-            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(36)),
-        )
-        box.addView(btnRow)
-        overlay.addView(box, LayoutParams(dp(360), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        restartPromptOverlay = overlay
-
-        overlay.alpha = 0f
-        box.scaleX = 0.92f
-        box.scaleY = 0.92f
-        overlay.animate().alpha(1f).setDuration(180).start()
-        box.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(Fx.IOS_SPRING).start()
-    }
-
-    private fun dismissRestartPrompt() {
-        val ov = restartPromptOverlay ?: return
-        restartPromptOverlay = null
-        (ov.parent as? ViewGroup)?.removeView(ov)
+        ) { actions.restart() }
     }
 
     private fun updateTabBar(animate: Boolean) {
@@ -701,6 +595,8 @@ class GameMenuHost(
             }
         }
 
+        buildDiscSection()
+
         sectionLabel("MOD ISO")
         val mg = glassGroup()
         val modList = runCatching { mods.listMods() }.getOrDefault(emptyList())
@@ -728,6 +624,68 @@ class GameMenuHost(
         }
         addRow(mg, "plus", "Import Mod ISO", "Proses bisa beberapa menit, jangan tutup game") {
             actions.pickFile { uri -> importMod(uri) }
+        }
+    }
+
+    private fun buildDiscSection() {
+        sectionLabel("DISC MANAGER")
+        val group = glassGroup()
+        val library = DiscLibrary(paths)
+        val discs = library.list()
+        val current = runCatching { Uri.parse(paths.isoUri.readText().trim()) }.getOrNull()
+        if (current?.scheme == "content") {
+            addRow(group, "plus", "Disc di lokasi asli", "Ketuk untuk menyalin ke dalam aplikasi") { importDisc(current) }
+        }
+        discs.forEachIndexed { i, disc ->
+            val remove = makeGlassIconButton("trash", COLOR_RED) {
+                val a = context as? Activity ?: return@makeGlassIconButton
+                val last = disc.playable && discs.count { it.playable } == 1
+                Rxl.confirm(a, "Hapus ${disc.title}?",
+                    if (last) "Ini satu-satunya disc yang bisa dimainkan. Setelah dihapus kamu harus import ISO lagi." else "File disc di dalam aplikasi akan dihapus.",
+                    "Hapus") {
+                    if (library.delete(disc)) rerender() else actions.restart()
+                }
+            }
+            remove.layoutParams = LinearLayout.LayoutParams(56, 56)
+            val note = when {
+                !disc.playable -> "Jepang, tidak ada di APK ini"
+                i == 0 -> "DIMAINKAN"
+                else -> "ketuk: jadikan utama"
+            }
+            addRow(group, "sliders", "${disc.title.removeSuffix(".iso")} · $note", disc.region, trailing = listOf(remove)) {
+                if (disc.playable && i > 0) {
+                    library.makeTop(disc)
+                    flagRestart("Disc")
+                    rerender()
+                }
+            }
+        }
+        addRow(group, "plus", "Import ISO", "Disalin ke dalam aplikasi, jangan tutup game") {
+            actions.pickFile { uri -> importDisc(uri) }
+        }
+    }
+
+    private fun importDisc(uri: Uri) {
+        val a = context as? Activity ?: return
+        val progress = Rxl.text(a, "Memeriksa...", 13f, Rxl.DIM)
+        val dialog = Rxl.sheet(a, "Import disc", "", progress, null, Rxl.RED, null, {}, false) {}
+        uiScope.launch {
+            val result = runCatching {
+                GameDataInstaller(context, paths, context.contentResolver).install(uri) { work ->
+                    progress.post { progress.text = "${work.step}: ${work.detail}" }
+                }
+            }
+            dialog.dismiss()
+            result.onSuccess { disc ->
+                rerender()
+                Rxl.sheet(a, "Import selesai",
+                    "Disc sudah disalin ke dalam aplikasi, file di lokasi asal tidak dipakai lagi. Hapus untuk menghemat memori, atau simpan?" +
+                        if (disc.playable) "" else " Catatan: disc Jepang belum bisa dimainkan.",
+                    null, "Hapus", Rxl.RED, "Simpan", {}, false) {
+                    toast(if (DiscLibrary.deleteSource(context.contentResolver, uri)) "File asal dihapus"
+                          else "Tidak bisa dihapus dari sini, hapus manual lewat File Manager")
+                }
+            }.onFailure { toast("Gagal import: ${it.message}") }
         }
     }
 
@@ -1065,14 +1023,6 @@ class GameMenuHost(
             cornerRadius = radius
             setColor((alphaFill shl 24) or 0xFFFFFF)
             setStroke(maxOf(1, (0.8f * density()).roundToInt()), (alphaStroke shl 24) or 0xFFFFFF)
-        }
-
-    private fun makeRestartBarDrawable(radius: Float): GradientDrawable =
-        GradientDrawable().apply {
-            cornerRadius = radius
-            colors = intArrayOf(0x30FF8A1E, 0x1A181B24)
-            orientation = GradientDrawable.Orientation.LEFT_RIGHT
-            setStroke(maxOf(1, (1f * density()).roundToInt()), 0x66FF8A1E)
         }
 
     private fun applyPressScale(v: View, scale: Float) {

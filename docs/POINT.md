@@ -1,3 +1,22 @@
+## v2.95 - belum di-build / dites HP
+[IN PROGRESS] Jepang (SLPS-25837) original tanpa hook PAL: libnsac2port.so (HL_JP) di build.yml; tools/jp/gen.sh menyusun pohon PS2Recomp JP. Tanpa FPS 60, teks Indonesia, mod, Online, buka semua. App memilih library sesuai disc teratas.
+[VERIFIED] PC: tahap ELF gen.sh, sintaks skrip + yaml. Generate C++, compile NDK dan Kotlin BELUM dites.
+[NEXT TARGET] CI: cek "Generate Japanese game code" dan "Build libnsac2port.so" (continue-on-error, APK PAL tetap jadi). HP: import ISO JP, kirim log.
+
+## v2.94 - Jepang tahap 1, belum dijalankan di CI
+[VERIFIED] PC: prepelf + ovlelf SLPS-25837 (ADV, BTL, ETC di 0x6b3f00) berhasil. Stub padanan: 0x166180, 0x158998, 0x1589a8.
+[IN PROGRESS] tools/disc/jp_code.zip, tools/jp/gen.sh, workflow jp-code.yml (generate C++ saja). Build APK Eropa tidak berubah.
+[BUG / BLOCKER] Disc Jepang belum bisa dimainkan: hook android/host masih alamat Eropa, belum ada libnsun5port untuk JP.
+[NEXT TARGET] Jalankan jp-code, periksa recomp.log; lalu porting alamat hook dan library kedua.
+
+## v2.93 - belum di-build / dites HP
+[VERIFIED] Log: saat reset film, 1 paket suara film lama (4077 byte, ganjil) masih tertahan lalu terkirim ke film ke-2 ("[pkt] f1 n1 taken 0" sebelum sceCdStStart). Sesudahnya film ke-2 rms 0.4 = bising.
+[IN PROGRESS] MPEG.cpp: paket yang sedang jalan saat reset tidak ditawarkan ulang (g_hlAudioStale).
+[IN PROGRESS] 60 FPS: Governor diukur tiap vsync, juga di menu; turun ke 30 bila > 18,2 ms; coba 60 lagi sesudah 5-30 dtk.
+[IN PROGRESS] Pop up semua liquid (banner + dialog oranye dihapus). Disc Manager (DiscLibrary.kt): ISO disalin ke files/discs, pilihan hapus file asal, urutan, hapus.
+[BUG / BLOCKER] Disc Jepang hanya bisa disimpan, belum bisa dimainkan: perlu PRG/*.BIN Jepang + recompile terpisah. Suara Kyubi brebet belum diperbaiki.
+[NEXT TARGET] CI (kotlin-check + build). HP: Lewati Intro Mati (dengar film 2), FPS 60 di Mode Select, import ISO, kirim log.
+
 ## v2.92
 [DONE] Antrean suara habis -> diam sampai terisi 80 ms (dulu tersisa 1 frame, "kosong" tetap 0, putus di tiap callback). Simulasi PC: putus turun; belum dites di HP.
 [DONE] HL_EE_DUMP, HL_SND_ONSET, HL_RPC_LOG mati saat main biasa (balasan ADXI sudah ada di log v2.89 milik user; simpan).

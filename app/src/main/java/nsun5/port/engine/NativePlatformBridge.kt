@@ -4,7 +4,6 @@ import nsun5.port.engine.EngineBridge
 import nsun5.port.R
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.util.Log
 import android.view.Surface
 import java.lang.ref.WeakReference
@@ -52,11 +51,8 @@ object NativePlatformBridge {
         a.runOnUiThread {
             if (a.isFinishing || a.isDestroyed) return@runOnUiThread
             runCatching {
-                AlertDialog.Builder(a)
-                    .setTitle(a.applicationInfo.loadLabel(a.packageManager))
-                    .setMessage(message)
-                    .setPositiveButton(android.R.string.ok, null)
-                    .show()
+                nsun5.port.Rxl.sheet(a, a.applicationInfo.loadLabel(a.packageManager).toString(), message, null,
+                    "OK", nsun5.port.Rxl.RED, null, {}, true) {}
             }
         }
     }

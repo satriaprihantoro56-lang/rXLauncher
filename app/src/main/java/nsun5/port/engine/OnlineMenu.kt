@@ -1,6 +1,5 @@
 package nsun5.port.engine
 
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -260,18 +259,15 @@ class OnlineMenuHost(
             setSingleLine()
             selectAll()
         }
-        AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Nick online")
-            .setView(input)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Simpan") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) {
-                    lobby.update(lobby.prefs.state.value.copy(name = name))
-                    nameView.text = name
-                }
+        val a = context as? android.app.Activity ?: return
+        input.setTextColor(nsun5.port.Rxl.TEXT)
+        nsun5.port.Rxl.sheet(a, "Nick online", "", input, "Simpan", nsun5.port.Rxl.RED, "Batal", {}, true) {
+            val name = input.text.toString().trim()
+            if (name.isNotEmpty()) {
+                lobby.update(lobby.prefs.state.value.copy(name = name))
+                nameView.text = name
             }
-            .show()
+        }
     }
 
     private fun render() {

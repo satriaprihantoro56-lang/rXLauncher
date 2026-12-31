@@ -12,6 +12,8 @@ NOMINUM="${HL_NOMINUM_DIR:-$B/deps/Nominum-Render}"
 MARCH="armv8.2-a"
 OUT="$B/android-nsun5port"
 LIB_NAME="libnsun5port.so"
+JP="${HL_JP:-OFF}"
+if [ "$JP" = ON ]; then OUT="$B/android-nsun5port-jp"; LIB_NAME="libnsac2port.so"; fi
 
 missing=0
 for check_path in \
@@ -70,6 +72,7 @@ done
 echo "=== Configuring unified libnsun5port.so ($MARCH) ==="
 cmake -S "$here/android" -B "$OUT" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DHL_JP="$JP" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a \
     -DANDROID_PLATFORM=android-29 \

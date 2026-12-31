@@ -158,14 +158,19 @@ namespace
     {
         Install()
         {
+#if !defined(HL_JP) // Japan: the game as it is, no hook (they all use European addresses)
             g_prevVsync = g_hlVsyncHook;
             g_hlVsyncHook = &onVsyncChained;
+#endif
         }
     } g_install;
 }
 
 int hl_game::overlay()
 {
+#if defined(HL_JP)
+    return 0;
+#endif
     if (g_rdram == nullptr || std::memcmp(g_rdram + kOverlayBase, "MWo3", 4) != 0)
         return 0;
     const uint32_t id = read32(kOverlayBase + 4u);
@@ -174,6 +179,9 @@ int hl_game::overlay()
 
 int hl_game::divider()
 {
+#if defined(HL_JP)
+    return 2; // kGfxPointer is a European address
+#endif
     if (g_rdram == nullptr)
         return 2;
     const uint32_t gfx = read32(kGfxPointer);

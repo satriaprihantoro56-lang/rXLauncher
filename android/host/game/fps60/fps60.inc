@@ -30,7 +30,9 @@ namespace hl_fps60
         void resetGovernors()
         {
             g_gov60 = Governor{};
-            g_gov60.limit = 19.0;
+            g_gov60.nominal = 16.7;
+            g_gov60.avg = 16.7;
+            g_gov60.limit = 18.2; // ms per vsync; above this a 60 step plays in slow motion
         }
 
         // v2.22: the Raiden-style patch points (games/nsun5/un5fps), when built in. HL_RAIDEN=0 goes back to v2.21.
@@ -140,7 +142,9 @@ namespace hl_fps60
         // (true speed, never slow motion).
         // v2.85: a fight the phone cannot hold runs at 30 for a moment (true speed, so the sound is fed in time),
         // and tries 60 again after 1 to 3 seconds. Menus are never held back.
-        const bool full = !fighting || g_gov60.full;
+        // v2.93: measured every vsync, menus too (they were held at 60 even when the phone made 46).
+        g_gov60.frame(nowMs());
+        const bool full = g_gov60.full;
         if (!g_on)
             g_saved = divider;
         g_on = true;
@@ -174,7 +178,6 @@ namespace hl_fps60
         if (fighterAddr == g_meter)
         {
             g_meterAt = now;
-            g_gov60.frame(now);
         }
         if (g_fighter == 0u)
             g_fighter = fighterAddr;

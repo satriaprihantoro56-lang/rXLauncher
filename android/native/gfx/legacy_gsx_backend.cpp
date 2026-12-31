@@ -85,7 +85,13 @@ namespace hl::gfx
                     return true;
                 const char *dir = (libDir != nullptr && libDir[0] != '\0') ? libDir : ".";
                 char path[512];
-                const char *candidates[] = { "libnsun5port.so", "libnsun5.so" };
+                const char *candidates[] = {
+#if defined(HL_JP)
+                    "libnsac2port.so",
+#else
+                    "libnsun5port.so",
+#endif
+                    "libnsun5.so" };
                 for (const char *name : candidates)
                 {
                     std::snprintf(path, sizeof(path), "%s/%s", dir, name);

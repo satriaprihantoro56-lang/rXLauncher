@@ -123,7 +123,7 @@ namespace hl_fps60
     struct Governor
     {
         double nominal = 20.0;
-        double last = -1.0, avg = 20.0, retryAt = 0.0, backoff = 1000.0, since = 0.0;
+        double last = -1.0, avg = 20.0, retryAt = 0.0, backoff = 5000.0, since = 0.0;
         int frames = 0, fails = 0;
         bool full = true;
         double limit = 23.0; // slower than this per logic frame: give up the faster mode
@@ -150,10 +150,10 @@ namespace hl_fps60
             {
                 full = false;
                 ++fails;
-                if (now - since > 10000.0)
-                    backoff = 1000.0;
+                if (now - since > 30000.0)
+                    backoff = 5000.0;
                 retryAt = now + backoff;
-                backoff = backoff * 2.0 > 3000.0 ? 3000.0 : backoff * 2.0;
+                backoff = backoff * 2.0 > 30000.0 ? 30000.0 : backoff * 2.0;
             }
         }
     };

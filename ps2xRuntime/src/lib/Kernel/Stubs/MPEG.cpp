@@ -1738,6 +1738,7 @@ namespace ps2_stubs
         std::mutex g_hlAudioMutex;
         std::deque<HlAudioPending> g_hlAudioFifo;
         bool g_hlAudioInFlight = false;
+        bool g_hlAudioStale = false; // the packet in flight belongs to the film that was just reset
         bool g_hlAudioBlocked = false;
         uint32_t g_hlAudioHeld = 0u, g_hlAudioLost = 0u, g_hlAudioSent = 0u;
         uint32_t g_hlAudioLogN = 0u, g_hlAudioLogFilm = 0u; // v2.79: the first packets of each film in the log
@@ -1837,6 +1838,16 @@ namespace ps2_stubs
                     g_hlAudioInFlight = false;
                     if (g_hlAudioFifo.empty())
                         return;
+                    // v2.93: a packet of the old film is never offered again, taken or not. Sent into the next
+                    // film (it did, with an odd size) it shifts every PCM sample by a byte: full-scale noise.
+                    if (g_hlAudioStale)
+                    {
+                        g_hlAudioStale = false;
+                        g_hlAudioFifo.pop_front();
+                        g_hlAudioBlocked = false;
+                    }
+                    else
+                    {
                     if (g_hlAudioLogN < 120u)
                     {
                         const HlAudioPending &p = g_hlAudioFifo.front();
@@ -1863,6 +1874,7 @@ namespace ps2_stubs
                             ++g_hlAudioHeld;
                         g_hlAudioBlocked = true;
                         return; // again at the next demux call (a vsync later)
+                    }
                     }
                 }
                 hlAudioPump(rdram, runtime);
@@ -1936,7 +1948,8 @@ namespace ps2_stubs
             g_hlAudioLogN = 0u;
             ++g_hlAudioLogFilm;
             // v2.77: nothing of the old film stays queued, only the packet a callback is reading now
-            g_hlAudioFifo.erase(g_hlAudioFifo.begin() + (g_hlAudioInFlight && !g_hlAudioFifo.empty() ? 1 : 0), g_hlAudioFifo.end());
+            g_hlAudioStale = g_hlAudioInFlight && !g_hlAudioFifo.empty();
+            g_hlAudioFifo.erase(g_hlAudioFifo.begin() + (g_hlAudioStale ? 1 : 0), g_hlAudioFifo.end());
             g_hlAudioBlocked = false;
         }
 

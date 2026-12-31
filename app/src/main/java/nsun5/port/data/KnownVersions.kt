@@ -3,6 +3,14 @@ package nsun5.port.data
 object KnownVersions {
     const val BASE_SERIAL = "SLES-55605"
     const val BASE_ELF = "SLES_556.05"
+    const val JP_SERIAL = "SLPS-25837"
+    const val JP_ELF = "SLPS_258.37"
+    val JP_FILES = mapOf(
+        "SLPS_258.37" to "20c0a40d70ea412cd431993a2e189b37ecb6054d63ae93be545470016e1627af",
+        "PRG/ADV.BIN" to "ad60d9c9d11811ce57a4e64f35226ebb366d580010761a0fd1300dfe621bc34d",
+        "PRG/BTL.BIN" to "56fd042740221e3cc91417194f147142799d51fe70642273f4e97bd389d5d63c",
+        "PRG/ETC.BIN" to "8ff3c6e1ed5ce2b093b0934c898c40d1ceea0c20778c49cda5591aad02375c74",
+    )
     const val BASE_ELF_SHA256 = "20a43677397731a2a20899336d1165ace5b436906b9b89be90fb10f4558dd19d"
 
     

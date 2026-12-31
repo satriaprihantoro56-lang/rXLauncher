@@ -60,6 +60,14 @@ void hlProfStart();
 void hl_spu2_install();
 void hl_spu2_pause(bool paused);
 
+#if defined(HL_JP)
+#define HL_ELF "SLPS_258.37"
+#define HL_LIB "/libnsac2port.so"
+#else
+#define HL_ELF "SLES_556.05"
+#define HL_LIB "/libnsun5port.so"
+#endif
+
 namespace
 {
     // Indonesian labels of the program file: writes a copy of the base's ELF with these strings changed.
@@ -801,14 +809,14 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         return 1;
     }
     setenv("HL_CD_IMAGE", iso.c_str(), 1);
-    if (hl_game::g_textId.load(std::memory_order_relaxed)) // "Bahasa Game: Indonesia", applies from the next start
+    if (hl_game::g_textId.load(std::memory_order_relaxed) && std::strcmp(HL_ELF, "SLES_556.05") == 0) // "Bahasa Game: Indonesia", applies from the next start
         setenv("HL_TEXTPAK", (root + "/TEXTIND.BIN").c_str(), 1);
     else
         unsetenv("HL_TEXTPAK");
     static std::string modElf;
     {
         std::string dirs;
-        if (FILE *f = std::fopen((root + "/nsun5_mods.txt").c_str(), "r"))
+        if (FILE *f = std::strcmp(HL_ELF, "SLES_556.05") == 0 ? std::fopen((root + "/nsun5_mods.txt").c_str(), "r") : nullptr)
         {
             char line[512];
             while (std::fgets(line, sizeof(line), f))
@@ -820,10 +828,10 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
                     continue;
                 dirs += root + "/" + dir + "\n";
 #ifndef HL_PACK_ID
-                if (access((root + "/" + dir + "/SLES_556.05").c_str(), R_OK) == 0)
+                if (access((root + "/" + dir + "/" HL_ELF).c_str(), R_OK) == 0)
                 {
-                    const std::string candidate = root + "/" + dir + "/SLES_556.05";
-                    if (sameCodeAsBase(data + "/SLES_556.05", candidate))
+                    const std::string candidate = root + "/" + dir + "/" HL_ELF;
+                    if (sameCodeAsBase(data + "/" HL_ELF, candidate))
                     {
                         modElf = candidate;
                         std::fprintf(stderr, "nsun5: mod program %s (the base's code, its own data)\n", candidate.c_str());
@@ -852,8 +860,8 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
                             }
                         std::fclose(p);
                     }
-                    if (modElf.empty() && access((data + "/SLES_556.05").c_str(), R_OK) == 0)
-                        modElf = data + "/SLES_556.05";
+                    if (modElf.empty() && access((data + "/" HL_ELF).c_str(), R_OK) == 0)
+                        modElf = data + "/" HL_ELF;
                 }
 #endif
             }
@@ -953,7 +961,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         hl_game::g_gsDump = cb.gsDump;
     }
 #else
-    const std::string gsxLib = libDir + "/libnsun5port.so";
+    const std::string gsxLib = libDir + HL_LIB;
     void *gsx = dlopen(gsxLib.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!gsx)
     {
@@ -995,16 +1003,16 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     }
 
 #ifndef HL_PACK_ID
-    if (modElf.empty() && hl_game::g_textId.load(std::memory_order_relaxed))
+    if (modElf.empty() && hl_game::g_textId.load(std::memory_order_relaxed) && std::strcmp(HL_ELF, "SLES_556.05") == 0)
     {
         const std::string dir = root + "/indo";
         mkdir(dir.c_str(), 0775);
-        if (writeIndoElf(data + "/SLES_556.05", dir + "/SLES_556.05"))
-            modElf = dir + "/SLES_556.05";
+        if (writeIndoElf(data + "/" HL_ELF, dir + "/" HL_ELF))
+            modElf = dir + "/" HL_ELF;
         std::fprintf(stderr, "nsun5: indo program %s\n", modElf.empty() ? "not made, base runs" : "used");
     }
 #endif
-    static std::string elf = modElf.empty() ? data + "/SLES_556.05" : modElf;
+    static std::string elf = modElf.empty() ? data + "/" HL_ELF : modElf;
     std::thread([] {
         static char arg0[] = "ps2EntryRunner";
         static char *args[] = {arg0, elf.data(), nullptr};

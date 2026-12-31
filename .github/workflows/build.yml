@@ -15,7 +15,7 @@ permissions:
 jobs:
   build-all:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -247,6 +247,59 @@ jobs:
           export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
           bash android/build_nsun5port.sh
           rm -rf build/android-nsun5port # already copied to jniLibs; frees disk
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - name: Restore generated Japanese game code
+        id: jpcode
+        uses: actions/cache/restore@v4
+        with:
+          path: build/jp/PS2Recomp
+          key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
+
+      - name: Generate Japanese game code
+        id: jpgen
+        if: steps.jpcode.outputs.cache-hit != 'true'
+        continue-on-error: true # a Japanese failure still leaves the European APK
+        run: bash tools/jp/gen.sh
+
+      - name: Save generated Japanese game code
+        if: steps.jpgen.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: build/jp/PS2Recomp
+          key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
+
+      - name: Build libnsac2port.so
+        if: steps.jpcode.outputs.cache-hit == 'true' || steps.jpgen.outcome == 'success'
+        continue-on-error: true
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_MAXSIZE: 3G
+          CCACHE_COMPILERCHECK: content
+          HL_LTO_CACHE: ${{ github.workspace }}/.thinlto
+        run: |
+          rm -rf build/PS2Recomp   # the European tree is built already; frees disk
+          export HL_JP=ON
+          export PS2R="$PWD/build/jp/PS2Recomp"
+          export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
+          export ARMSX2="$RUNNER_TEMP/ARMSX2"
+          export HL_NOMINUM_DIR="$RUNNER_TEMP/nominum_stub"
+          export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
+          bash android/build_nsun5port.sh
+          rm -rf build/android-nsun5port-jp
+
+      - name: Upload Japanese logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsun5-jp-logs
+          path: build/jp/gen/**/*.log
+          if-no-files-found: ignore
+
+      - name: List libraries
+        run: |
           ls -lh app/src/main/jniLibs/arm64-v8a/
 
       - name: Save compile cache

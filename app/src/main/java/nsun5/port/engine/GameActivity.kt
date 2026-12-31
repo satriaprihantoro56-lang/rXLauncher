@@ -188,6 +188,12 @@ class GameActivity : Activity() {
         online = runCatching { OnlineGame.from(this, paths) }.getOrNull()
         super.onCreate(savedInstanceState)
         NativePlatformBridge.attach(this)
+        nsun5.port.data.DiscLibrary.jpEngine = EngineBridge.has(this, EngineBridge.JP_LIBRARY)
+        runCatching {
+            kotlinx.coroutines.runBlocking {
+                nsun5.port.data.GameDataInstaller(this@GameActivity, paths, contentResolver).ensureBoot()
+            }
+        }.onFailure { bootLog("boot files of the disc: ${it.message}") }
         val libName = engineLibrary()
         bootLog("loading library: $libName")
         NativePlatformBridge.load(libName)
@@ -1199,8 +1205,11 @@ class GameActivity : Activity() {
         mark.writeText(want + "\n")
     }
 
-    private fun engineLibrary(): String =
-        EngineBridge.libraryFor(this, nsun5.port.data.GamePaths(this).activeMods)
+    private fun engineLibrary(): String {
+        val game = nsun5.port.data.GamePaths(this)
+        val japan = nsun5.port.data.GameDataInstaller.installedSerial(game) == nsun5.port.data.KnownVersions.JP_SERIAL
+        return if (japan) EngineBridge.JP_LIBRARY else EngineBridge.libraryFor(this, game.activeMods)
+    }
 
     
     private var iso: android.os.ParcelFileDescriptor? = null

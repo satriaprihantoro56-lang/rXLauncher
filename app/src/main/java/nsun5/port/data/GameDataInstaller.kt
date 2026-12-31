@@ -46,14 +46,8 @@ class GameDataInstaller(
     
     fun openBase(): ParcelFileDescriptor? = baseUri()?.let { runCatching { resolver.openFileDescriptor(it, "r") }.getOrNull() }
 
-    suspend fun install(uri: Uri, report: (InstallState.Working) -> Unit): InstallState.Installed = withContext(Dispatchers.IO) {
-        if (uri.scheme == "content") {
-            try {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: SecurityException) {
-                throw Stop(context.getString(R.string.err_permission))
-            }
-        }
+    /** Checks the image, copies all of it into the app and lists it in the disc library. */
+    suspend fun install(uri: Uri, report: (InstallState.Working) -> Unit): DiscLibrary.Disc = withContext(Dispatchers.IO) {
         val pfd = resolver.openFileDescriptor(uri, "r") ?: throw Stop(context.getString(R.string.err_open_file))
         pfd.use {
             val iso = try {
@@ -63,12 +57,40 @@ class GameDataInstaller(
             }
             iso.use {
                 report(InstallState.Working(context.getString(R.string.step_checking), 0f, context.getString(R.string.detail_finding)))
-                verify(iso, report)
-                copyBoot(iso, report).also {
-                    val old = baseUri()
-                    if (old != null && old != uri) runCatching { resolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    paths.isoUri.writeText(uri.toString())
+                // The Japanese disc: its own engine library, the game as it is
+                val japan = bootName(iso).equals(KnownVersions.JP_ELF, ignoreCase = true)
+                if (japan) verifyJapan(iso) else verify(iso, report)
+                val library = DiscLibrary(paths)
+                val serial = if (japan) KnownVersions.JP_SERIAL else KnownVersions.BASE_SERIAL
+                val out = library.freeName(serial)
+                val part = File(out.path + ".part")
+                val total = iso.length
+                val free = StatFs(paths.root.path).availableBytes
+                if (free < total + 128L * 1024 * 1024) throw Stop(context.getString(R.string.err_space, formatBytes(total), formatBytes(free)))
+                try {
+                    var done = 0L
+                    var shown = -1
+                    copyOut(iso, 0L, total, part, ByteBuffer.allocateDirect(4 shl 20)) { n ->
+                        done += n
+                        val percent = (done * 100 / total).toInt()
+                        if (percent != shown) {
+                            shown = percent
+                            report(InstallState.Working("Menyalin disc", percent / 100f, "$percent%"))
+                        }
+                    }
+                    if (part.length() != total || !part.renameTo(out)) throw Stop(context.getString(R.string.err_copy_short, out.name))
+                } finally {
+                    part.delete()
                 }
+                val disc = DiscLibrary.Disc(out, serial)
+                try {
+                    if (disc.playable && !paths.installedMarker.exists()) copyBoot(iso, serial, report)
+                } catch (e: Throwable) {
+                    out.delete()
+                    throw e
+                }
+                library.add(disc)
+                disc
             }
         }
     }
@@ -106,7 +128,7 @@ class GameDataInstaller(
         if (sha != KnownVersions.BASE_ISO_SHA256) throw Stop(context.getString(R.string.err_base_not_redump, sha, KnownVersions.BASE_ISO_SHA256))
     }
 
-    private suspend fun copyBoot(iso: IsoImage, report: (InstallState.Working) -> Unit): InstallState.Installed {
+    private suspend fun copyBoot(iso: IsoImage, serial: String, report: (InstallState.Working) -> Unit): InstallState.Installed {
         val take = iso.files.filter { isBootFile(it) }
         val total = take.sumOf { it.size }
         val free = StatFs(paths.root.path).availableBytes
@@ -128,8 +150,24 @@ class GameDataInstaller(
             val percent = if (total > 0) (done * 100 / total).toInt() else 100
             report(InstallState.Working(context.getString(R.string.step_extracting), done.toFloat() / total.coerceAtLeast(1), context.getString(R.string.detail_extract, percent, files)))
         }
-        paths.installedMarker.writeText("version=${KnownVersions.BASE_SERIAL}\nfiles=$files\nbytes=$total\nlayout=recomp\n")
+        paths.installedMarker.writeText("version=$serial\nfiles=$files\nbytes=$total\nlayout=recomp\n")
         return InstallState.Installed(files, total)
+    }
+
+    private suspend fun verifyJapan(iso: IsoImage) {
+        for ((path, want) in KnownVersions.JP_FILES) {
+            val e = iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
+            if (sha256(iso, e) != want) throw Stop(context.getString(R.string.err_base_modified))
+        }
+    }
+
+    /** The boot files must be those of the disc that is played: copied again after a change of region. */
+    suspend fun ensureBoot() = withContext(Dispatchers.IO) {
+        val top = DiscLibrary(paths).list().firstOrNull()?.takeIf { it.playable } ?: return@withContext
+        if (paths.installedMarker.exists() && installedSerial(paths) == top.serial) return@withContext
+        FileInputStream(top.file).use { input ->
+            IsoImage(input.channel).use { copyBoot(it, top.serial) {} }
+        }
     }
 
     fun uninstall() {
@@ -140,6 +178,9 @@ class GameDataInstaller(
     }
 
     companion object {
+        fun installedSerial(paths: GamePaths): String = runCatching {
+            paths.installedMarker.readLines().first { it.startsWith("version=") }.substringAfter('=')
+        }.getOrDefault(KnownVersions.BASE_SERIAL)
         
         fun isBootFile(e: IsoImage.Entry): Boolean {
             val u = e.path.uppercase()

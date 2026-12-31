@@ -20,6 +20,10 @@ set(NSUN5_ARCH -march=${NSUN5_MARCH} -mtune=cortex-a76)
 set(NSUN5_NUMERIC -fno-strict-aliasing -fwrapv -ffp-contract=off)
 add_compile_options(${NSUN5_ARCH} ${NSUN5_NUMERIC})
 add_compile_definitions(PS2X_HEADLESS_HOST=1 USE_SSE2NEON)
+option(HL_JP "libnsac2port.so: the Japanese release, no game hooks" OFF)
+if(HL_JP)
+    add_compile_definitions(HL_JP=1)
+endif()
 # PGO (profile-guided optimisation), in two builds:
 #   1. pgo/RECORD exists and there is no profile: an instrumented (slower) build that records what the game runs.
 #   2. pgo/*.profraw exists: the build is optimised with that recording. RECORD is then ignored.
@@ -126,6 +130,9 @@ set(HL_ONLINE_SRC "${HOST}/online/hl_online.cpp" "${HOST}/online/match_session.c
 add_library(nsun5 SHARED ${RUNNER_SRC} "${RT}/src/main.cpp" "${HOST}/nsun5_main.cpp" "${HOST}/raylib_host.cpp" "${HOST}/hl_game.cpp"
     "${HOST}/hl_nominum_vu1.cpp" "${HOST}/hl_watch.cpp" ${HL_ONLINE_SRC})
 set_target_properties(nsun5 PROPERTIES OUTPUT_NAME nsun5port UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 32)
+if(HL_JP)
+    set_target_properties(nsun5 PROPERTIES OUTPUT_NAME nsac2port)
+endif()
 if(HL_PACK_ID)
     set_source_files_properties("${HOST}/nsun5_main.cpp" PROPERTIES COMPILE_DEFINITIONS "HL_PACK_ID=\"${HL_PACK_ID}\"")
 endif()
