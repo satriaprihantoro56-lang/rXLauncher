@@ -37,13 +37,13 @@
     };
     const char *onlineDescription()
     {
-        return g_appIndo.load(std::memory_order_relaxed)
+        return hl_game::g_appIndo.load(std::memory_order_relaxed)
                    ? "<color00FFFF>Naruto Online<WHITE>: lawan pemain lain lewat internet."
                    : kOnlineDescription[0];
     }
     const char *onlineMessage()
     {
-        return g_appIndo.load(std::memory_order_relaxed)
+        return hl_game::g_appIndo.load(std::memory_order_relaxed)
                    ? "<color080860>Naruto Online<BLACK><br>Quick Match, Buat Room, atau Gabung Room."
                    : kOnlineMessage[0];
     }
