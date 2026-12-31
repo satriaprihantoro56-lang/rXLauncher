@@ -99,6 +99,6 @@ cmake --build "$OUT" --target nsun5 -j"${JOBS:-$(nproc)}"
 
 JNI_DIR="$here/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$JNI_DIR"
-"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded -o "$JNI_DIR/$LIB_NAME" "$OUT/libnsun5port.so"
+"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded -o "$JNI_DIR/$LIB_NAME" "$OUT/$LIB_NAME"
 echo "Built unified library: $JNI_DIR/$LIB_NAME"
 ls -lh "$JNI_DIR/$LIB_NAME"
