@@ -1,0 +1,24 @@
+name: Ambil kode Jepang
+
+on:
+  push:
+    paths: [ .github/workflows/jpdump.yml ]
+  workflow_dispatch:
+
+jobs:
+  dump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/jp/PS2Recomp
+          key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
+          fail-on-cache-miss: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jp-kode
+          path: |
+            build/jp/PS2Recomp/ps2xRuntime/src/runner
+            build/jp/PS2Recomp/ps2xRuntime/include
+          if-no-files-found: error
