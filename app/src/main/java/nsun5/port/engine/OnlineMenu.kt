@@ -1,17 +1,26 @@
 package nsun5.port.engine
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.StateListDrawable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.style.RelativeSizeSpan
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -19,19 +28,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import nsun5.port.Ic
-import nsun5.port.Lq
+import nsun5.port.R
 import nsun5.port.Rxl
 import nsun5.port.data.Lan
 import nsun5.port.data.LobbyState
 import nsun5.port.data.OnlineLobby
+import nsun5.port.data.ServerTest
 import kotlin.math.roundToInt
 
-enum class OnlinePage { MAIN, CODE, LAN, RANKED, LOBBY }
+enum class OnlinePage { MAIN, CODE, LAN, RANKED, LOBBY, SETUP }
 
-/** Menu online ringkas bergaya iOS Liquid Glass (Hidden Leaf style). */
+private const val GOLD = 0xFFFFE6A0.toInt()
+private const val SOFT = 0xFFEDE6DE.toInt()
+private const val ORANGE = 0xFFFF7A1A.toInt()
+private const val INK = 0xFF2A160A.toInt()
+
+/** The in-game online screen: sizes and colours of Hidden Leaf's OnlineMenu.kt (dp/sp). */
 class OnlineMenuHost(
     context: Context,
     private val lobby: OnlineLobby,
@@ -39,122 +54,168 @@ class OnlineMenuHost(
     private val close: () -> Unit,
     private val start: () -> Unit,
 ) : FrameLayout(context) {
-    private val density = context.resources.displayMetrics.density
-    private fun dp(v: Int): Int = (v * density).roundToInt()
-    private fun dpf(v: Float): Float = v * density
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var page = OnlinePage.MAIN
     private var curState: LobbyState = LobbyState.Idle
     private var curLanHosts: List<Lan.Found> = emptyList()
-
-    private val accentOrange = Color.parseColor("#FF8A1E")
-    private val accentGold = Color.parseColor("#FFC857")
-    private val accentGreen = Color.parseColor("#34D399")
-    private val dangerRed = Color.parseColor("#FF5E57")
-    private val textPrimary = Color.parseColor("#F5F7FA")
-    private val textSecondary = Color.argb(170, 226, 232, 240)
-
-    private val panel: LinearLayout
-    private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val statusDot = View(context)
-    private val statusText = TextView(context).apply {
-        setTextColor(textSecondary)
-        textSize = 11f
-    }
-    private val footerBtn = TextView(context).apply {
-        textSize = 12.5f
-        typeface = Rxl.font(context, 700)
-        gravity = Gravity.CENTER
-        setPadding(dp(14), dp(10), dp(14), dp(10))
-        isFocusable = true
-    }
     private var firstFocusView: View? = null
-    private val nameView = TextView(context)
+    private var waitingSince = 0L
+    private var waitingLine: TextView? = null
+    private var dots: List<View> = emptyList()
+
+    /** Strings in the app's language as it is when the menu opens. */
+    private val loc = nsun5.port.AppLang.wrap(context)
+    private val face: Typeface = resources.getFont(R.font.shojumaru_regular)
+    private val body: Typeface = resources.getFont(R.font.kanit_semibold)
+    private val panel = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val stage = FrameLayout(context)
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
+    private fun sp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v.toFloat(), resources.displayMetrics).roundToInt()
 
     init {
-        setBackgroundColor(Color.argb(115, 4, 6, 12))
         isClickable = true
         isFocusable = true
-
-        panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = pillBg(Color.argb(242, 14, 14, 14), 6).also { it.setStroke(1, Color.argb(46, 255, 255, 255)) }
-            elevation = dpf(18f)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), 0, 0, dp(12))
-        }
-        val titleStack = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        titleStack.addView(TextView(context).apply {
-            text = "NSUN5 · ONLINE"
-            setTextColor(accentOrange)
-            textSize = 9.5f
-            typeface = Rxl.font(context, 700)
-            letterSpacing = 0.14f
-        })
-        titleStack.addView(nameView.apply {
-            text = lobby.prefs.state.value.name.ifBlank { "Ninja" }
-            setTextColor(textPrimary)
-            textSize = 15f
-            typeface = Rxl.font(context, 700)
-        })
-        header.addView(titleStack, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Rxl.iconButton(context, "close") { back() }, LinearLayout.LayoutParams(dp(34), dp(34)))
-        panel.addView(header)
-
-        val scroll = ScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        }
-        panel.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-
-        val statusRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = pillBg(Color.argb(26, 255, 255, 255), 12)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(statusDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(8) })
-            addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        panel.addView(statusRow, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(8)
-        })
-        panel.addView(footerBtn, LinearLayout.LayoutParams(-1, -2))
-
-        val panelW = (context.resources.displayMetrics.widthPixels * 0.42f).roundToInt().coerceIn(dp(300), dp(380))
-        addView(panel, LayoutParams(panelW, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-
-        setOnClickListener { back() }
-        panel.setOnClickListener { }
-
+        setWillNotDraw(false)
+        addView(panel, LayoutParams(0, LayoutParams.MATCH_PARENT))
+        panel.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xF21B1009.toInt(), 0xE6120A05.toInt(), 0x00120A05),
+        )
+        panel.setPadding(dp(14), dp(8), dp(18), dp(6))
         render()
         lobby.checkService(fp)
-
         alpha = 0f
-        panel.scaleX = 0.94f
-        panel.scaleY = 0.94f
-        animate().alpha(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
-        panel.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(DecelerateInterpolator(1.4f)).start()
+        animate().alpha(1f).setDuration(180).start()
 
         scope.launch {
-            lobby.state.collectLatest { st ->
-                curState = st
-                updateStatusAndFooter()
-                if (page == OnlinePage.LAN) render()
+            lobby.state.collectLatest {
+                val wasBusy = isBusy(curState)
+                curState = it
+                if (!wasBusy && isBusy(it)) waitingSince = System.currentTimeMillis()
+                render()
             }
         }
+        scope.launch { lobby.test.collectLatest { if (page == OnlinePage.SETUP) render() } }
         scope.launch {
-            lobby.lanHosts.collectLatest { hosts ->
-                curLanHosts = hosts
+            lobby.lanHosts.collectLatest {
+                curLanHosts = it
                 if (page == OnlinePage.LAN) render()
             }
         }
+        // the clock and the three diamonds while waiting
+        scope.launch {
+            var tick = 0
+            while (true) {
+                delay(350)
+                if (!isBusy(curState)) continue
+                tick++
+                waitingLine?.text = waitingText()
+                dots.forEachIndexed { i, d -> (d as TextView).setTextColor(dotColor(i == tick % 3)) }
+            }
+        }
+    }
+
+    private fun t(id: String, en: String) = Rxl.tr(context, id, en)
+
+    private fun dotColor(on: Boolean) = if (on) ORANGE else 0x59FFE6A0
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val w = MeasureSpec.getSize(widthSpec)
+        val h = MeasureSpec.getSize(heightSpec)
+        panel.layoutParams.width = (w * if (w < h * 1.45f) 0.64f else 0.47f).toInt()
+        super.onMeasure(widthSpec, heightSpec)
+    }
+
+    /** The orange line at the panel's right edge. */
+    override fun dispatchDraw(c: Canvas) {
+        super.dispatchDraw(c)
+        val r = panel.right.toFloat()
+        val paint = Paint().apply {
+            shader = LinearGradient(0f, 0f, 0f, height.toFloat(), intArrayOf(0, ORANGE, 0), null, Shader.TileMode.CLAMP)
+        }
+        c.drawRect(r - dp(3), 0f, r, height.toFloat(), paint)
+    }
+
+    /** Wooden board with all four corners cut. */
+    private class Plate(private val top: Int, private val bottom: Int, private val edge: Int, private val stroke: Float, private val cut: Float) : Drawable() {
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun draw(c: Canvas) {
+            val h = stroke / 2
+            val l = bounds.left + h
+            val r = bounds.right - h
+            val t = bounds.top + h
+            val b = bounds.bottom - h
+            val path = Path()
+            path.moveTo(l, t + cut); path.lineTo(l + cut, t); path.lineTo(r - cut, t); path.lineTo(r, t + cut)
+            path.lineTo(r, b - cut); path.lineTo(r - cut, b); path.lineTo(l + cut, b); path.lineTo(l, b - cut); path.close()
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(0f, t, 0f, b, top, bottom, Shader.TileMode.CLAMP)
+            c.drawPath(path, p)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = stroke
+            p.color = edge
+            c.drawPath(path, p)
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    private fun plate() = StateListDrawable().apply {
+        val lit = { Plate(0xFF9A5A26.toInt(), 0xFF5E3414.toInt(), ORANGE, dp(3).toFloat(), dp(10).toFloat()) }
+        addState(intArrayOf(android.R.attr.state_pressed), lit())
+        addState(intArrayOf(android.R.attr.state_focused), lit())
+        addState(intArrayOf(), Plate(0xFF7A4A24.toInt(), 0xFF4A2A12.toInt(), INK, dp(2).toFloat(), dp(10).toFloat()))
+    }
+
+    private fun label(s: CharSequence, size: Int, color: Int, font: Typeface) = TextView(context).apply {
+        text = s
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
+        setTextColor(color)
+        typeface = font
+        includeFontPadding = false
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = sp(24)
+        if (font === face) setShadowLayer(2f, 2.5f, 2.5f, INK) else setShadowLayer(2f, 1f, 1f, Color.BLACK)
+    }
+
+    private fun menuRow(title: String, sub: String?, onClick: () -> Unit): View {
+        val arrow = label(" ", 18, 0xFF3FB14A.toInt(), body)
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(title, 17, GOLD, face))
+        if (sub != null) texts.addView(label(sub, 12, 0xE6EDE6DE.toInt(), body))
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = plate()
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            addView(arrow, LinearLayout.LayoutParams(dp(22), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            isFocusable = true
+            isClickable = true
+            setOnFocusChangeListener { _, f -> arrow.text = if (f) "▶" else " " }
+            setOnClickListener { nsun5.port.Sfx.click(); onClick() }
+        }
+        if (firstFocusView == null) firstFocusView = row
+        return row
+    }
+
+    /** Title and name, the content in the middle, the help bar at the bottom. */
+    private fun frame(name: String, content: View) {
+        panel.removeAllViews()
+        fun wide() = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        panel.addView(label("Naruto Online", 26, GOLD, face).apply { gravity = Gravity.CENTER }, wide())
+        panel.addView(label(loc.getString(R.string.ingame_online_who, name), 12, 0xD9FFE6A0.toInt(), body).apply { gravity = Gravity.CENTER }, wide())
+        stage.removeAllViews()
+        stage.addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        panel.addView(stage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(6) })
+        panel.addView(label(loc.getString(R.string.ingame_online_help), 13, SOFT, body).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(5), 0, dp(5))
+            setBackgroundColor(0x99223A55.toInt())
+        }, wide())
     }
 
     override fun onDetachedFromWindow() {
@@ -162,255 +223,190 @@ class OnlineMenuHost(
         super.onDetachedFromWindow()
     }
 
+    /** Waiting for the other side. Searching the LAN is not one: its list of rooms stays up. */
     private fun isBusy(st: LobbyState): Boolean =
         st is LobbyState.Working || st is LobbyState.Waiting || st is LobbyState.Searching ||
-            st is LobbyState.Starting || st is LobbyState.LanHosting || st is LobbyState.LanSearching
+            st is LobbyState.Starting || st is LobbyState.LanHosting
 
-    private fun groupBox(): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = Rxl.liquid(context, 18, 0, Lq.T_ROW)
-    }
-
-    private fun divider(parent: LinearLayout) {
-        parent.addView(View(context).apply {
-            setBackgroundColor(Color.argb(22, 255, 255, 255))
-        }, LinearLayout.LayoutParams(-1, 1).apply {
-            leftMargin = dp(46)
-            rightMargin = dp(12)
-        })
-    }
-
-    private fun menuRow(
-        iconName: String,
-        title: String,
-        subtitle: String,
-        accent: Int = accentOrange,
-        onClick: () -> Unit,
-    ): LinearLayout {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isFocusable = true
-            isClickable = true
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            setOnClickListener { onClick() }
-        }
-        val iconWrap = FrameLayout(context).apply {
-            background = pillBg(Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent)), 10)
-            addView(ImageView(context).apply {
-                setImageDrawable(Ic(iconName))
-                setColorFilter(accent)
-            }, LayoutParams(dp(15), dp(15), Gravity.CENTER))
-        }
-        row.addView(iconWrap, LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(10) })
-
-        val txt = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        txt.addView(TextView(context).apply {
-            text = title
-            setTextColor(textPrimary)
-            textSize = 12.5f
-            typeface = Rxl.font(context, 600)
-        })
-        txt.addView(TextView(context).apply {
-            text = subtitle
-            setTextColor(textSecondary)
-            textSize = 10.5f
-        })
-        row.addView(txt, LinearLayout.LayoutParams(0, -2, 1f))
-
-        row.addView(ImageView(context).apply {
-            setImageDrawable(Ic("chev"))
-            setColorFilter(Color.argb(120, 255, 255, 255))
-        }, LinearLayout.LayoutParams(dp(12), dp(12)))
-
-        if (firstFocusView == null) firstFocusView = row
-        return row
-    }
-
-    private fun actionPill(title: String, primary: Boolean, onClick: () -> Unit): TextView =
-        TextView(context).apply {
-            text = title
-            setTextColor(if (primary) Color.parseColor("#0B0D12") else textPrimary)
-            textSize = 12.5f
-            typeface = Rxl.font(context, 700)
-            gravity = Gravity.CENTER
-            background = pillBg(if (primary) Color.WHITE else Color.argb(30, 255, 255, 255), 14)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            isFocusable = true
-            setOnClickListener { onClick() }
-        }
-
-    private fun tileRow(left: View, right: View) {
-        for (row in listOf(left, right)) {
-            row.background = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_pressed), MenuSkin.selection())
-                addState(intArrayOf(android.R.attr.state_focused), MenuSkin.selection())
-                addState(intArrayOf(), pillBg(Color.argb(14, 255, 255, 255), 4))
-            }
-            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(3) })
+    private fun waitingText(): String {
+        val sec = (System.currentTimeMillis() - waitingSince) / 1000
+        val clock = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+        return when (val st = curState) {
+            is LobbyState.Searching -> loc.getString(R.string.online_quick_searching, clock)
+            is LobbyState.Waiting -> "${t("Kode room", "Room code")} ${st.code} · $clock"
+            is LobbyState.Starting -> "${t("Terhubung", "Connected")}: ${st.peer}"
+            is LobbyState.LanHosting -> "Host: ${st.ips.joinToString()}"
+            is LobbyState.Working -> runCatching { loc.getString(st.step) }.getOrDefault(t("Menghubungkan...", "Connecting..."))
+            else -> ""
         }
     }
 
-    private fun editName() {
+    private fun editName() = editText(Rxl.tr(context, "Nick online", "Online nick"), lobby.prefs.state.value.name, 16) {
+        lobby.update(lobby.prefs.state.value.copy(name = it))
+        render()
+    }
+
+    private fun editText(title: String, current: String, max: Int, save: (String) -> Unit) {
+        val a = context as? android.app.Activity ?: return
         val input = EditText(context).apply {
-            setText(lobby.prefs.state.value.name)
+            setText(current)
             inputType = InputType.TYPE_CLASS_TEXT
-            filters = arrayOf(InputFilter.LengthFilter(16))
+            filters = arrayOf(InputFilter.LengthFilter(max))
             setSingleLine()
             selectAll()
+            setTextColor(Rxl.TEXT)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
         }
-        val a = context as? android.app.Activity ?: return
-        input.setTextColor(nsun5.port.Rxl.TEXT)
-        nsun5.port.Rxl.sheet(a, "Nick online", "", input, "Simpan", nsun5.port.Rxl.RED, "Batal", {}, true) {
-            val name = input.text.toString().trim()
-            if (name.isNotEmpty()) {
-                lobby.update(lobby.prefs.state.value.copy(name = name))
-                nameView.text = name
+        Rxl.sheet(a, title, "", input, Rxl.tr(context, "Simpan", "Save"), Rxl.RED, Rxl.tr(context, "Batal", "Cancel"), {}, true) {
+            val value = input.text.toString().trim()
+            if (value.isNotEmpty()) save(value)
+        }
+    }
+
+    /** Name and connection settings. */
+    private fun setupRows(list: MutableList<View>) {
+        val p = lobby.prefs.state.value
+        val test = when (val r = lobby.test.value) {
+            is ServerTest.Idle -> t("Ketuk untuk memeriksa", "Tap to check")
+            is ServerTest.Running -> t("Menghubungi server...", "Contacting server...")
+            is ServerTest.Done -> t("Server tersambung", "Server reachable")
+            is ServerTest.Failed -> loc.getString(r.message)
+        }
+        list += menuRow(t("Ubah Nama", "Edit Name"), p.name) { editName() }
+        list += menuRow("Server", p.server) {
+            editText(t("Alamat server", "Server address"), p.server, 200) {
+                lobby.update(lobby.prefs.state.value.copy(server = it))
+                render()
             }
         }
+        list += menuRow(t("Tes Server", "Test Server"), test) { lobby.testServer() }
+        list += menuRow("Input Delay", if (p.delay == 0) "Auto" else "${p.delay} frame") {
+            lobby.update(p.copy(delay = (p.delay + 1) % 5))
+            render()
+        }
+        list += menuRow("Relay", if (p.relay) t("Nyala", "On") else t("Mati", "Off")) {
+            lobby.update(p.copy(relay = !p.relay))
+            render()
+        }
+    }
+
+    private fun go(to: OnlinePage) {
+        lobby.cancel()
+        page = to
+        render()
     }
 
     private fun render() {
-        content.removeAllViews()
+        // a room code half typed must survive a redraw
+        val typed = stage.findViewWithTag<EditText>("code")?.text?.toString().orEmpty()
         firstFocusView = null
+        waitingLine = null
+        dots = emptyList()
+        val name = lobby.prefs.state.value.name.ifBlank { "Ninja" }
+        if (isBusy(curState)) renderWaiting(name) else renderList(name, typed)
+        focus()
+    }
 
-        when (page) {
-            OnlinePage.MAIN -> {
-                tileRow(
-                    menuRow("bolt", "Quick Match", "Cari lawan acak", accentOrange) {
-                        lobby.cancel()
-                        lobby.quick(fp, ranked = false, start = start)
-                    },
-                    menuRow("star", "Ranked Match", "Kompetitif & ELO", accentGold) {
-                        lobby.cancel()
-                        lobby.quick(fp, ranked = true, start = start)
-                    },
-                )
-                tileRow(
-                    menuRow("plus", "Buat Room", "Kode 6 digit", Color.parseColor("#60A5FA")) {
-                        lobby.cancel()
-                        lobby.create(fp, start = start)
-                    },
-                    menuRow("hash", "Gabung Kode", "Pakai kode teman", Color.parseColor("#A78BFA")) {
-                        lobby.cancel()
-                        page = OnlinePage.CODE
-                        render()
-                    },
-                )
-                tileRow(
-                    menuRow("wifi", "Wi-Fi Lokal", "Hotspot atau LAN", accentGreen) {
-                        lobby.cancel()
-                        page = OnlinePage.LAN
-                        render()
-                    },
-                    menuRow("sliders", "Ganti Nick", "Nama yang dilihat lawan", accentOrange) { editName() },
-                )
+    private fun renderWaiting(name: String) {
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        fun add(v: View, w: Int = LinearLayout.LayoutParams.WRAP_CONTENT) =
+            box.addView(v, LinearLayout.LayoutParams(w, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        val line = label(waitingText(), 18, GOLD, face).apply { gravity = Gravity.CENTER }
+        waitingLine = line
+        add(line)
+        val row = LinearLayout(context)
+        dots = (0 until 3).map { i ->
+            label("◆", 18, dotColor(i == 0), body).also {
+                row.addView(it, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(5); rightMargin = dp(5) })
             }
+        }
+        add(row)
+        add(menuRow(loc.getString(android.R.string.cancel), null) { lobby.cancel() }, dp(260))
+        frame(name, box)
+    }
 
+    private fun renderList(name: String, typed: String) {
+        val list = ArrayList<View>()
+        when (page) {
+            OnlinePage.SETUP -> setupRows(list)
             OnlinePage.CODE -> {
                 val input = EditText(context).apply {
-                    hint = "Kode 6 digit"
-                    setHintTextColor(Color.argb(120, 255, 255, 255))
-                    setTextColor(textPrimary)
-                    textSize = 18f
-                    typeface = Typeface.DEFAULT_BOLD
+                    tag = "code"
+                    setText(typed)
+                    hint = t("Kode 6 digit", "6-digit code")
+                    setHintTextColor(0x88FFE3A1.toInt())
+                    setTextColor(GOLD)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
+                    typeface = face
                     gravity = Gravity.CENTER
-                    letterSpacing = 0.2f
                     inputType = InputType.TYPE_CLASS_NUMBER
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     filters = arrayOf(InputFilter.LengthFilter(6))
-                    background = pillBg(Color.argb(36, 255, 255, 255), 14)
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = plate()
                 }
-                content.addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-                content.addView(actionPill("Masuk Room", primary = true) {
+                list += input
+                list += menuRow(t("Masuk Room", "Join Room"), t("Gabung pakai kode di atas", "Join with the code above")) {
                     lobby.cancel()
                     lobby.join(input.text?.toString().orEmpty(), fp, start = start)
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-                content.addView(actionPill("Kembali", primary = false) {
-                    lobby.cancel()
-                    page = OnlinePage.MAIN
-                    render()
-                }, LinearLayout.LayoutParams(-1, -2))
+                }
             }
-
             OnlinePage.LAN -> {
-                content.addView(actionPill("Host Room LAN", primary = true) {
+                list += menuRow(t("Host Room LAN", "Host LAN Room"), loc.getString(R.string.ingame_lan_create_hint)) {
                     lobby.cancel()
                     lobby.hostLan(fp, start = start)
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-                content.addView(actionPill("Cari Room LAN", primary = false) {
+                }
+                list += menuRow(t("Cari Room LAN", "Find LAN Room"), loc.getString(R.string.ingame_lan_search_hint)) {
                     lobby.cancel()
                     lobby.searchLan()
-                }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-                if (curLanHosts.isNotEmpty()) {
-                    val grp = groupBox()
-                    curLanHosts.forEachIndexed { idx, host ->
-                        if (idx > 0) divider(grp)
-                        grp.addView(menuRow("wifi", host.beacon.name.ifBlank { "Room LAN" }, host.from, accentGreen) {
-                            lobby.joinLan(host, fp, start = start)
-                        })
-                    }
-                    content.addView(grp, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
                 }
-                content.addView(actionPill("Kembali", primary = false) {
-                    lobby.cancel()
-                    page = OnlinePage.MAIN
-                    render()
-                }, LinearLayout.LayoutParams(-1, -2))
+                for (host in curLanHosts) {
+                    list += menuRow(host.beacon.name.ifBlank { "Room LAN" }, host.from) { lobby.joinLan(host, fp, start = start) }
+                }
             }
-
-            OnlinePage.RANKED, OnlinePage.LOBBY -> {
+            else -> {
                 page = OnlinePage.MAIN
-                render()
-                return
+                fun str(id: Int) = loc.getString(id)
+                list += menuRow(str(R.string.online_quick), str(R.string.online_quick_hint)) {
+                    lobby.cancel()
+                    lobby.quick(fp, ranked = false, start = start)
+                }
+                list += menuRow(str(R.string.online_create), str(R.string.ingame_online_create_hint)) {
+                    lobby.cancel()
+                    lobby.create(fp, start = start)
+                }
+                list += menuRow(str(R.string.ingame_online_join), str(R.string.ingame_online_join_hint)) { go(OnlinePage.CODE) }
+                list += menuRow(str(R.string.online_mode_lan), str(R.string.ingame_online_lan_hint)) { go(OnlinePage.LAN) }
+                list += menuRow("Ranked Match", t("Kompetitif & ELO", "Competitive & ELO")) {
+                    lobby.cancel()
+                    lobby.quick(fp, ranked = true, start = start)
+                }
+                list += menuRow(t("Ganti Nick", "Change Nick"), t("Nama yang dilihat lawan", "Name your opponent sees")) { go(OnlinePage.SETUP) }
             }
         }
 
-        updateStatusAndFooter()
-    }
-
-    private fun updateStatusAndFooter() {
-        val st = curState
-        statusText.text = when (st) {
-            is LobbyState.Idle -> "Siap terhubung"
-            is LobbyState.Working -> runCatching { context.getString(st.step) }.getOrDefault("Menghubungkan...")
-            is LobbyState.Waiting -> "Room: ${st.code} · Menunggu..."
-            is LobbyState.Searching -> "Mencari lawan..."
-            is LobbyState.Starting -> "Terhubung: ${st.peer}"
-            is LobbyState.LanHosting -> "Host: ${st.ips.joinToString()}"
-            is LobbyState.LanSearching -> "Memindai Wi-Fi..."
-            is LobbyState.Failed -> runCatching { context.getString(st.message) }.getOrDefault("Gagal terhubung.")
+        val status = when (val st = curState) {
+            is LobbyState.LanSearching -> t("Memindai Wi-Fi...", "Scanning Wi-Fi...")
+            is LobbyState.Failed -> runCatching { loc.getString(st.message) }.getOrDefault(t("Gagal terhubung.", "Connection failed."))
+            else -> null
         }
+        if (status != null) list.add(0, label(status, 14, SOFT, body).apply { gravity = Gravity.CENTER })
+        list += menuRow(if (page == OnlinePage.MAIN) t("Tutup", "Close") else t("Kembali", "Back"), null) { back() }
 
-        val dotColor = when (st) {
-            is LobbyState.Starting, is LobbyState.LanHosting -> accentGreen
-            is LobbyState.Failed -> dangerRed
-            else -> accentOrange
-        }
-        statusDot.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(dotColor)
-        }
-
-        val busy = isBusy(st)
-        footerBtn.text = if (busy) "Batal" else if (page == OnlinePage.MAIN) "Tutup" else "Kembali"
-        footerBtn.setTextColor(if (busy) dangerRed else textPrimary)
-        footerBtn.background = pillBg(if (busy) Color.argb(44, 255, 94, 87) else Color.argb(28, 255, 255, 255), 14)
-        footerBtn.setOnClickListener {
-            if (busy) lobby.cancel() else back()
-        }
-    }
-
-    private fun pillBg(color: Int, radDp: Int): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dpf(radDp.toFloat())
-        setColor(color)
+        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        list.forEach { column.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }) }
+        frame(name, ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(column)
+        })
     }
 
     fun installOwners(@Suppress("UNUSED_PARAMETER") vararg roots: View) {}
 
     fun focus() {
-        (firstFocusView ?: footerBtn).requestFocus()
+        firstFocusView?.requestFocus()
     }
 
     fun back() {
@@ -419,8 +415,7 @@ class OnlineMenuHost(
             return
         }
         if (page != OnlinePage.MAIN) {
-            page = OnlinePage.MAIN
-            render()
+            go(OnlinePage.MAIN)
             return
         }
         animate().alpha(0f).setDuration(150).withEndAction { close() }.start()

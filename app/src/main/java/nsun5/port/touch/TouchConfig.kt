@@ -244,7 +244,7 @@ data class TouchConfig(
                 skin = runCatching { PadSkin.valueOf(o.optString("skin")) }.getOrDefault(PadSkin.PLAYSTATION),
                 style = runCatching { PadStyle.valueOf(o.optString("style")) }.getOrDefault(PadStyle.INK),
                 opacity = o.optInt("opacity2", 50).coerceIn(10, 100),
-                scale = o.optDouble("scale", DEFAULT_SCALE.toDouble()).toFloat().coerceIn(0.5f, 2f),
+                scale = o.optDouble("scale", DEFAULT_SCALE.toDouble()).toFloat().coerceIn(minOf(0.5f, DEFAULT_SCALE), DEFAULT_SCALE),
                 haptics = o.optBoolean("haptics", true),
                 sticksFloat = o.optBoolean("sticksFloat", true),
                 places = places,
@@ -263,7 +263,7 @@ data class TouchConfig(
         private fun placement(o: JSONObject) = Placement(
             o.optDouble("x", 0.5).toFloat().coerceIn(0f, 1f),
             o.optDouble("y", 0.5).toFloat().coerceIn(0f, 1f),
-            o.optDouble("s", 1.0).toFloat().coerceIn(0.4f, 2.5f),
+            o.optDouble("s", 1.0).toFloat().coerceIn(0.4f, 1f),
             o.optBoolean("v", true),
             o.optInt("o", 100).coerceIn(10, 100),
         )

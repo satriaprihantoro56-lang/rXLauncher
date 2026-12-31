@@ -28,7 +28,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.FileInputStream
+import nsun5.port.AppLang
+import nsun5.port.touch.MenuCombo
+import nsun5.port.touch.Ps2
 import nsun5.port.BuildInfo
 import nsun5.port.Fx
 import nsun5.port.Ic
@@ -41,9 +43,10 @@ import nsun5.port.data.GameDataInstaller
 import nsun5.port.data.SettingDefs
 import nsun5.port.data.GamePaths
 import nsun5.port.data.GpuDrivers
-import nsun5.port.data.IsoImage
+import nsun5.port.data.DiscSaves
+import nsun5.port.data.DriverCheck
+import nsun5.port.data.KnownVersions
 import nsun5.port.data.LogExport
-import nsun5.port.data.Mods
 import nsun5.port.data.SaveManager
 import nsun5.port.data.TexturePacks
 import nsun5.port.touch.PadMap
@@ -63,7 +66,6 @@ class GameMenuHost(
     private val drivers = GpuDrivers(context, context.contentResolver)
     private val paths = GamePaths(context).also { it.ensure() }
     private val texPacks = TexturePacks(context, paths, context.contentResolver)
-    private val mods = Mods(context, paths, context.contentResolver)
     private var uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val dimLayer = View(context)
@@ -78,7 +80,8 @@ class GameMenuHost(
     private var activeTab = 0
     private var promptedThisOpen = false
 
-    private val tabs = listOf("TAMPILAN", "GRAFIS", "DRIVER", "KONTROL", "ONLINE", "MANAGER")
+    private val tabs: List<String>
+        get() = listOf(t("TAMPILAN", "DISPLAY"), t("GRAFIS", "GRAPHICS"), "DRIVER", t("KONTROL", "CONTROLS"), "ONLINE", "MANAGER")
 
     /** Stage width in design pixels. The height is always at least 756. */
     private var stageW = 1344
@@ -174,10 +177,9 @@ class GameMenuHost(
         place(background, extra, 0, 1344, stageH)
         place(logo, 66, 43, 270, 119)
 
-        iconButton("music", "Musik", extra + 1079) { actions.openMusic() }
-        iconButton("reload", "Restart game", extra + 1136) { confirmRestart() }
-        iconButton("search", "Cari pengaturan", extra + 1194) { showSearch() }
-        iconButton("back", "Kembali ke game", extra + 1252) { handleResumeTapped() }
+        iconButton("music", t("Musik", "Music"), extra + 1136) { actions.openMusic() }
+        iconButton("search", t("Cari pengaturan", "Search settings"), extra + 1194) { showSearch() }
+        iconButton("back", t("Kembali ke game", "Back to game"), extra + 1252) { handleResumeTapped() }
 
         tabArrow("left", mid + 234, -1)
         tabArrow("right", mid + 1074, 1)
@@ -228,11 +230,6 @@ class GameMenuHost(
         scroll.scrollTo(0, 0)
     }
 
-    private fun confirmRestart() {
-        val a = context as? Activity ?: return
-        Rxl.confirm(a, "Restart game?", "Progres yang belum disimpan akan hilang.", "Restart") { actions.restart() }
-    }
-
     private fun dismissSearch() {
         searchOverlay?.let { removeView(it) }
         searchOverlay = null
@@ -240,11 +237,14 @@ class GameMenuHost(
 
     private fun showSearch() {
         dismissSearch()
-        val index = SettingDefs.DISPLAY.map { it.label to 0 } +
-            SettingDefs.GRAPHICS.map { it.label to 1 } +
-            listOf("VSync" to 1, "Bayangan" to 1, "Akurasi Grafis" to 1, "Driver GPU" to 2, "Tombol Sentuh" to 3,
-                "Edit Posisi HUD" to 3, "Gamepad" to 3, "Mode Online" to 4, "Texture Pack" to 5, "Mod ISO" to 5,
-                "Lewati Intro" to 5, "Disc Manager" to 5, "Pasang Save 100%" to 5, "Export Log" to 5)
+        val index = SettingDefs.DISPLAY.map { tr(it.label) to 0 } +
+            SettingDefs.GRAPHICS.map { (if (it.key == EngineSettings.FPS_MODE) "FPS Limit" else tr(it.label)) to 1 } +
+            listOf(
+                t("Bahasa Aplikasi", "App Language") to 0, t("Kecerahan Game", "Game Brightness") to 0, "VSync" to 1,
+                "Driver GPU" to 2, t("Cek Driver", "Check Driver") to 2, t("Ukuran Tombol", "Button Size") to 3,
+                t("Mapping Gamepad", "Gamepad Mapping") to 3, "Online" to 4, "Texture Pack" to 5,
+                "Disc Manager" to 5, "Save Data" to 5, t("Lewati Intro", "Skip Intro") to 5, "Export Log" to 5,
+            )
         val results = vCol()
         fun fill(q: String) {
             results.removeAllViews()
@@ -258,7 +258,7 @@ class GameMenuHost(
             }
         }
         val input = android.widget.EditText(context).apply {
-            hint = "Cari pengaturan"
+            hint = t("Cari pengaturan", "Search settings")
             setSingleLine()
             setTextColor(COLOR_TEXT)
             setHintTextColor(COLOR_DIM)
@@ -387,9 +387,9 @@ class GameMenuHost(
     private fun showRestartPrompt(closeOnLater: Boolean) {
         val a = context as? Activity ?: return
         Rxl.confirm(
-            a, "Restart game?",
-            "Perubahan berikut aktif setelah game dibuka ulang: ${state.pendingRestart.joinToString(", ")}. Progres yang belum disimpan akan hilang.",
-            "Restart", cancel = "Nanti",
+            a, t("Restart game?", "Restart game?"),
+            "${t("Aktif setelah game dibuka ulang", "Takes effect after a restart")}: ${state.pendingRestart.joinToString(", ")}. ${t("Progres yang belum disimpan akan hilang.", "Unsaved progress will be lost.")}",
+            "Restart", cancel = t("Nanti", "Later"),
             onCancel = {
                 state.restartBannerDismissed = true
                 if (closeOnLater) actions.resume()
@@ -431,13 +431,21 @@ class GameMenuHost(
         scroll.post { scroll.scrollTo(0, y) }
     }
 
+    private fun t(id: String, en: String) = Rxl.tr(context, id, en)
+    private val appPrefs get() = context.getSharedPreferences("nsun5_prefs", Context.MODE_PRIVATE)
+
+    /** Redraws the current tab, e.g. after a gamepad button was captured. */
+    fun refresh() {
+        if (state.open) rerender()
+    }
+
     private fun renderContent(animate: Boolean) {
         content.removeAllViews()
         rows.clear()
         val aspect = SettingDefs.DISPLAY.first { it.key == EngineSettings.ASPECT }
-        val ratio = aspect.names.getOrElse(aspect.values.indexOf(state.get(aspect.key, aspect.default))) { "Penuh" }
-        val drv = drivers.selected()?.name ?: "Sistem"
-        subtitle.text = "$ratio  ·  ${state.get(EngineSettings.FPS_MODE, 60)} FPS  ·  ${state.rendererInUse}  ·  $drv".uppercase()
+        val ratio = tr(aspect.names.getOrElse(aspect.values.indexOf(state.get(aspect.key, aspect.default))) { "Penuh" })
+        val drv = drivers.selected()?.name ?: t("Sistem", "System")
+        subtitle.text = "$ratio  ·  ${state.get(EngineSettings.FPS_MODE, 30)} FPS LIMIT  ·  ${state.rendererInUse}  ·  $drv".uppercase()
 
         when (activeTab) {
             0 -> buildDisplayTab()
@@ -445,10 +453,7 @@ class GameMenuHost(
             2 -> buildDriverTab()
             3 -> buildControlsTab()
             4 -> buildOnlineTab()
-            else -> {
-                buildModsTab()
-                buildSystemTab()
-            }
+            else -> buildManagerTab()
         }
         selectRow(selectedRow.coerceIn(0, (rows.size - 1).coerceAtLeast(0)))
         if (state.padNav) rows.getOrNull(selectedRow)?.let { row -> row.post { row.requestFocus() } }
@@ -456,175 +461,233 @@ class GameMenuHost(
         if (animate) {
             content.alpha = 0f
             content.translationY = dp(10).toFloat()
-            content.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(220)
-                .setInterpolator(Fx.IOS_SPRING)
-                .start()
+            content.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(Fx.IOS_SPRING).start()
         }
     }
+
+    /** English for the words that come from SettingDefs and DiscLibrary. */
+    private fun tr(id: String): String = t(
+        id,
+        when (id) {
+            "Rasio Layar" -> "Aspect Ratio"
+            "Penuh" -> "Full"
+            "Tampilkan FPS" -> "Show FPS"
+            "Mati" -> "Off"
+            "Nyala" -> "On"
+            "Detail" -> "Detailed"
+            "Bahasa Game" -> "Game Language"
+            "Inggris" -> "English"
+            "Indonesia" -> "Indonesian"
+            "Resolusi Render" -> "Render Resolution"
+            "Filter Tekstur" -> "Texture Filter"
+            "Asli" -> "Original"
+            "Tajam" -> "Sharp"
+            "Eropa (PAL)" -> "Europe (PAL)"
+            "Jepang (NTSC-J)" -> "Japan (NTSC-J)"
+            else -> id
+        },
+    )
 
     private fun choices(g: LinearLayout, list: List<SettingDefs.Choice>) {
         list.forEach { d ->
+            val fps = d.key == EngineSettings.FPS_MODE
+            val label = if (fps) "FPS Limit" else tr(d.label)
+            val names = if (fps) listOf("30", "60 (Experimental)") else d.names.map { tr(it) }
             val at = d.values.indexOf(state.get(d.key, d.default))
-            addRow(g, null, d.label, null, trailing = listOf(makeSegments(d.names, at) { setEng(d.key, d.values[it]) }))
+            addRow(g, null, label, null, trailing = listOf(makeSegments(names, at) { setEng(d.key, d.values[it]) }))
         }
     }
 
+    private fun toggleRow(g: LinearLayout, title: String, sub: String?, on: Boolean, onChange: (Boolean) -> Unit) =
+        addRow(g, null, title, sub, trailing = listOf(makeSwitch(on, onChange)))
+
     private fun buildDisplayTab() {
-        choices(glassGroup(), SettingDefs.DISPLAY)
+        sectionLabel(t("APLIKASI", "APP"))
+        val app = glassGroup()
+        addRow(app, null, t("Bahasa Aplikasi", "App Language"), t("Bahasa menu, bukan bahasa game", "Menu language, not the game's"),
+            trailing = listOf(makeSegments(listOf("Indonesia", "English"), if (AppLang.isEnglish(context)) 1 else 0) {
+                AppLang.set(context, it == 1)
+                actions.displayChanged()
+                buildStage()
+                updateTabBar(animate = false)
+                renderContent(animate = false)
+            }))
+        toggleRow(app, t("Suara Menu", "Menu Sounds"), null, appPrefs.getBoolean("sfx", true)) {
+            appPrefs.edit().putBoolean("sfx", it).apply()
+            rerender()
+        }
+
+        sectionLabel(t("LAYAR", "SCREEN"))
+        val g = glassGroup()
+        choices(g, SettingDefs.DISPLAY)
+        addSlider(g, t("Kecerahan Game", "Game Brightness"), 0, 100, appPrefs.getInt("brightness", 0), 5,
+            { if (it == 0) t("Ikut HP", "System") else "$it%" }) { v ->
+            appPrefs.edit().putInt("brightness", v).apply()
+            actions.displayChanged()
+        }
+        toggleRow(g, t("Layar Tetap Menyala", "Keep Screen On"), null, appPrefs.getBoolean("keep_on", true)) {
+            appPrefs.edit().putBoolean("keep_on", it).apply()
+            actions.displayChanged()
+            rerender()
+        }
     }
 
     private fun buildGraphicsTab() {
         val q = glassGroup()
         choices(q, SettingDefs.GRAPHICS)
-        addRow(q, null, "VSync", null, trailing = listOf(makeSwitch(state.get(EngineSettings.VSYNC, 1) != 0) { on ->
-            setEng(EngineSettings.VSYNC, if (on) 1 else 0)
-        }))
-        addRow(q, null, "Bayangan", null, trailing = listOf(makeSwitch(state.get(EngineSettings.FX_OFF, 0) and 1 == 0) { on ->
-            setEng(EngineSettings.FX_OFF, if (on) 0 else 1)
-        }))
-        addRow(q, null, "Akurasi Grafis", null, trailing = listOf(
-            makeSegments(listOf("Cepat", "Akurat"), state.get(EngineSettings.ACCURATE, 0).coerceIn(0, 1)) {
+        toggleRow(q, "VSync", null, state.get(EngineSettings.VSYNC, 1) != 0) { setEng(EngineSettings.VSYNC, if (it) 1 else 0) }
+        toggleRow(q, t("Bayangan", "Shadows"), null, state.get(EngineSettings.FX_OFF, 0) and 1 == 0) {
+            setEng(EngineSettings.FX_OFF, if (it) 0 else 1)
+        }
+        addRow(q, null, t("Akurasi Grafis", "Graphics Accuracy"), null, trailing = listOf(
+            makeSegments(listOf(t("Cepat", "Fast"), t("Akurat", "Accurate")), state.get(EngineSettings.ACCURATE, 0).coerceIn(0, 1)) {
                 setEng(EngineSettings.ACCURATE, it)
                 setEng(EngineSettings.VU_NATIVE, 1 - it)
             },
         ))
     }
 
+    private fun applyTouch(next: TouchConfig) {
+        state.touch = next
+        actions.touch(next)
+    }
+
     private fun buildControlsTab() {
         val tc = state.touch
-        sectionLabel("TOMBOL SENTUH")
+        sectionLabel(t("TOMBOL SENTUH", "TOUCH BUTTONS"))
         val g = glassGroup()
-        addRow(
-            g, null, "Getar Tombol", null,
-            trailing = listOf(makeSwitch(tc.haptics) { on ->
-                val next = state.touch.copy(haptics = on)
-                state.touch = next
-                actions.touch(next)
-            }),
-        )
-        addRow(
-            g, null, "Tampilkan Kontrol Sentuh", null,
-            trailing = listOf(
-                makeSwitch(tc.mode != TouchMode.OFF) { on ->
-                    val next = state.touch.copy(mode = if (on) TouchMode.AUTO else TouchMode.OFF)
-                    state.touch = next
-                    actions.touch(next)
-                    rerender()
-                }
-            ),
-        )
-        addSlider(g, "Opasitas Tombol", 0, 100, tc.opacity.coerceIn(0, 100), 1, { "$it%" }) { v ->
-            val next = state.touch.copy(opacity = v)
-            state.touch = next
-            actions.touch(next)
+        toggleRow(g, t("Getar Tombol", "Button Vibration"), null, tc.haptics) {
+            applyTouch(state.touch.copy(haptics = it))
+            rerender()
         }
-        addSlider(g, "Ukuran Tombol", 60, 150, (tc.scale / TouchConfig.DEFAULT_SCALE * 100f).roundToInt().coerceIn(60, 150), 1, { "$it%" }) { v ->
-            val next = state.touch.copy(scale = v / 100f * TouchConfig.DEFAULT_SCALE)
-            state.touch = next
-            actions.touch(next)
+        toggleRow(g, t("Kontrol Sentuh", "Touch Controls"), null, tc.mode != TouchMode.OFF) {
+            applyTouch(state.touch.copy(mode = if (it) TouchMode.AUTO else TouchMode.OFF))
+            rerender()
         }
-
-        sectionLabel("TATA LETAK & GAMEPAD")
-        val more = glassGroup()
-        addRow(more, "target", "Edit Posisi HUD", "Geser dan atur tiap tombol (icon asli tetap)") {
+        addSlider(g, t("Opasitas Tombol", "Button Opacity"), 0, 100, tc.opacity.coerceIn(0, 100), 1, { "$it%" }) {
+            applyTouch(state.touch.copy(opacity = it))
+        }
+        val size = (tc.scale / TouchConfig.DEFAULT_SCALE * 100f).roundToInt().coerceIn(60, 100)
+        addSlider(g, t("Ukuran Tombol", "Button Size"), 60, 100, size, 1, { "$it%" }) {
+            applyTouch(state.touch.copy(scale = it / 100f * TouchConfig.DEFAULT_SCALE))
+        }
+        addRow(g, "target", t("Edit Posisi HUD", "Edit HUD Layout"), t("Geser dan atur tiap tombol", "Move and adjust each button")) {
             actions.editLayout()
         }
-        addRow(
-            more, "sliders", "Reset Mapping Gamepad",
-            if (state.controllers.isEmpty()) "Tidak ada gamepad terhubung" else state.controllers.joinToString(),
-        ) {
-            val map = PadMap()
-            state.padMap = map
-            actions.padMap(map)
-            toast("Mapping gamepad di-reset")
+
+        sectionLabel(t("MAPPING GAMEPAD", "GAMEPAD MAPPING"))
+        val pads = glassGroup()
+        val connected = if (state.controllers.isEmpty()) t("Tidak ada gamepad terhubung", "No gamepad connected") else state.controllers.joinToString()
+        addRow(pads, null, "Gamepad", connected)
+        for (bit in PadMap.BUTTONS) {
+            val waiting = state.capture == bit
+            val bound = state.padMap.keysFor(bit).joinToString(" / ") { PadMap.keyLabel(it) }.ifEmpty { "-" }
+            val value = makeText(if (waiting) t("TEKAN TOMBOL...", "PRESS A BUTTON...") else bound, 25.8f, COLOR_ORANGE, 700)
+            addRow(pads, null, "PS2 ${ps2Name(bit)}", null, trailing = listOf(value)) {
+                if (state.controllers.isEmpty()) {
+                    toast(t("Hubungkan gamepad dulu", "Connect a gamepad first"))
+                } else {
+                    state.capture = if (waiting) null else bit
+                    rerender()
+                }
+            }
         }
+        val combos = MenuCombo.values()
+        addRow(pads, null, t("Buka Menu", "Open Menu"), null, trailing = listOf(
+            makeSegments(listOf("SELECT+START", "L3+R3", t("Mati", "Off")), state.padMap.menuCombo.ordinal) {
+                savePad(state.padMap.copy(menuCombo = combos[it]))
+            },
+        ))
+        addRow(pads, "refresh", t("Reset Mapping", "Reset Mapping"), t("Kembali ke susunan bawaan", "Back to the default layout")) {
+            savePad(PadMap())
+            toast(t("Mapping gamepad di-reset", "Gamepad mapping reset"))
+        }
+    }
+
+    private fun savePad(map: PadMap) {
+        state.capture = null
+        state.padMap = map
+        actions.padMap(map)
+        rerender()
+    }
+
+    private fun ps2Name(bit: Int): String = when (bit) {
+        Ps2.CIRCLE -> "○"
+        Ps2.CROSS -> "✕"
+        Ps2.TRIANGLE -> "△"
+        Ps2.SQUARE -> "□"
+        Ps2.L1 -> "L1"
+        Ps2.R1 -> "R1"
+        Ps2.L2 -> "L2"
+        Ps2.R2 -> "R2"
+        Ps2.L3 -> "L3"
+        Ps2.R3 -> "R3"
+        Ps2.START -> "START"
+        Ps2.SELECT -> "SELECT"
+        Ps2.UP -> "↑"
+        Ps2.DOWN -> "↓"
+        Ps2.LEFT -> "←"
+        else -> "→"
     }
 
     private fun buildOnlineTab() {
-        val blocked = actions.onlineBlocked()
         sectionLabel("MULTIPLAYER")
-        val g = glassGroup()
-        addRow(
-            g, "globe", "Mode Online NSUN5",
-            blocked,
-            onClick = if (blocked == null) ({ actions.openOnline() }) else null,
-        )
+        val blocked = actions.onlineBlocked()
+        addRow(glassGroup(), "globe", t("Mode Online NSUN5", "NSUN5 Online Mode"), blocked,
+            onClick = if (blocked == null) ({ actions.openOnline() }) else null)
     }
 
-    private fun buildModsTab() {
+    private fun buildManagerTab() {
         sectionLabel("TEXTURE PACK")
         val tg = glassGroup()
         val packs = runCatching { texPacks.list() }.getOrDefault(emptyList())
         if (packs.isEmpty()) {
-            addRow(tg, null, "Belum ada Texture Pack", "Import file .zip untuk mengganti tekstur HD")
-        } else {
-            for (pack in packs) {
-                val delBtn = makeGlassIconButton("trash", COLOR_RED) {
-                    uiScope.launch {
-                        runCatching { texPacks.delete(pack) }
-                        flagRestart("Texture Pack")
-                        rerender()
-                    }
-                }
-                delBtn.layoutParams = LinearLayout.LayoutParams(56, 56)
-                val sw = makeSwitch(pack.enabled) { on ->
-                    uiScope.launch {
-                        runCatching { texPacks.setEnabled(pack, on) }
-                        flagRestart("Texture Pack")
-                        rerender()
-                    }
-                }
-                addRow(tg, "layers", pack.name, "${pack.textures} tekstur", trailing = listOf(sw, delBtn))
-            }
+            addRow(tg, null, t("Belum ada Texture Pack", "No Texture Pack yet"), t("Import file .zip untuk tekstur HD", "Import a .zip with HD textures"))
         }
-        addRow(tg, "plus", "Import Texture Pack (.zip)", "Pilih lewat pemilih file HP") {
-            actions.pickFile { uri ->
-                toast("Mengimport texture pack...")
+        for (pack in packs) {
+            val delBtn = makeGlassIconButton("trash", COLOR_RED) {
+                uiScope.launch {
+                    runCatching { texPacks.delete(pack) }
+                    flagRestart("Texture Pack")
+                    rerender()
+                }
+            }
+            delBtn.layoutParams = LinearLayout.LayoutParams(56, 56)
+            val sw = makeSwitch(pack.enabled) { on ->
+                uiScope.launch {
+                    runCatching { texPacks.setEnabled(pack, on) }
+                    flagRestart("Texture Pack")
+                    rerender()
+                }
+            }
+            addRow(tg, "layers", pack.name, "${pack.textures} ${t("tekstur", "textures")}", trailing = listOf(sw, delBtn))
+        }
+        addRow(tg, "plus", t("Import Texture Pack (.zip)", "Import Texture Pack (.zip)"), null) {
+            actions.pickFile("Import Texture Pack", setOf("zip")) { uri ->
+                toast(t("Mengimport texture pack...", "Importing texture pack..."))
                 uiScope.launch {
                     runCatching { texPacks.import(uri) {} }
                         .onSuccess {
-                            toast("Texture pack terpasang")
+                            toast(t("Texture pack terpasang", "Texture pack installed"))
                             flagRestart("Texture Pack")
                             rerender()
                         }
-                        .onFailure { toast("Gagal import: ${it.message}") }
+                        .onFailure { toast("${t("Gagal import", "Import failed")}: ${it.message}") }
                 }
             }
         }
 
         buildDiscSection()
+        buildSaveSection()
 
-        sectionLabel("MOD ISO")
-        val mg = glassGroup()
-        val modList = runCatching { mods.listMods() }.getOrDefault(emptyList())
-        if (modList.isEmpty()) {
-            addRow(mg, null, "Belum ada Mod ISO aktif", "Sistem mod tetap tersimpan dan siap dipakai")
-        } else {
-            for (m in modList) {
-                val delBtn = makeGlassIconButton("trash", COLOR_RED) {
-                    uiScope.launch {
-                        runCatching { mods.delete(m) }
-                        flagRestart("Mod ISO")
-                        rerender()
-                    }
-                }
-                delBtn.layoutParams = LinearLayout.LayoutParams(56, 56)
-                val sw = makeSwitch(m.enabled) { on ->
-                    uiScope.launch {
-                        runCatching { mods.setEnabled(m, on) }
-                        flagRestart("Mod ISO")
-                        rerender()
-                    }
-                }
-                addRow(mg, "sliders", m.name, if (m.enabled) "Aktif" else "Nonaktif", trailing = listOf(sw, delBtn))
-            }
-        }
-        addRow(mg, "plus", "Import Mod ISO", "Proses bisa beberapa menit, jangan tutup game") {
-            actions.pickFile { uri -> importMod(uri) }
-        }
+        sectionLabel("GAMEPLAY")
+        toggleRow(glassGroup(), t("Lewati Intro", "Skip Intro"), t("Logo dan video pembuka", "Logos and opening video"),
+            state.get(EngineSettings.SKIP_INTRO, 0) != 0) { setEng(EngineSettings.SKIP_INTRO, if (it) 1 else 0) }
+
+        sectionLabel(t("SISTEM", "SYSTEM"))
+        // the bug recorder is gone from the menu; a switch left on must not keep recording
+        java.io.File(context.getExternalFilesDir(null), "rekam.flag").delete()
+        addRow(glassGroup(), "plus", "Export Log", t("Simpan ke Download/nsun5.log", "Save to Download/nsun5.log")) { exportLog() }
     }
 
     private fun buildDiscSection() {
@@ -634,25 +697,27 @@ class GameMenuHost(
         val discs = library.list()
         val current = runCatching { Uri.parse(paths.isoUri.readText().trim()) }.getOrNull()
         if (current?.scheme == "content") {
-            addRow(group, "plus", "Disc di lokasi asli", "Ketuk untuk menyalin ke dalam aplikasi") { importDisc(current) }
+            addRow(group, "plus", t("Disc di lokasi asli", "Disc at its original place"),
+                t("Ketuk untuk menyalin ke dalam aplikasi", "Tap to copy it into the app")) { importDisc(current) }
         }
         discs.forEachIndexed { i, disc ->
             val remove = makeGlassIconButton("trash", COLOR_RED) {
                 val a = context as? Activity ?: return@makeGlassIconButton
                 val last = disc.playable && discs.count { it.playable } == 1
-                Rxl.confirm(a, "Hapus ${disc.title}?",
-                    if (last) "Ini satu-satunya disc yang bisa dimainkan. Setelah dihapus kamu harus import ISO lagi." else "File disc di dalam aplikasi akan dihapus.",
-                    "Hapus") {
+                Rxl.confirm(a, "${t("Hapus", "Delete")} ${disc.title}?",
+                    if (last) t("Ini satu-satunya disc yang bisa dimainkan. Setelah dihapus kamu harus import ISO lagi.", "This is the only playable disc. You will have to import an ISO again.")
+                    else t("File disc di dalam aplikasi akan dihapus.", "The disc file inside the app will be deleted."),
+                    t("Hapus", "Delete")) {
                     if (library.delete(disc)) rerender() else actions.restart()
                 }
             }
             remove.layoutParams = LinearLayout.LayoutParams(56, 56)
             val note = when {
-                !disc.playable -> "Jepang, tidak ada di APK ini"
-                i == 0 -> "DIMAINKAN"
-                else -> "ketuk: jadikan utama"
+                !disc.playable -> t("tidak ada di APK ini", "not in this APK")
+                i == 0 -> t("DIMAINKAN", "PLAYING")
+                else -> t("ketuk: jadikan utama", "tap to play this one")
             }
-            addRow(group, "sliders", "${disc.title.removeSuffix(".iso")} · $note", disc.region, trailing = listOf(remove)) {
+            addRow(group, "sliders", disc.title.removeSuffix(".iso"), "${tr(disc.region)} · $note", trailing = listOf(remove)) {
                 if (disc.playable && i > 0) {
                     library.makeTop(disc)
                     flagRestart("Disc")
@@ -660,15 +725,60 @@ class GameMenuHost(
                 }
             }
         }
-        addRow(group, "plus", "Import ISO", "Disalin ke dalam aplikasi, jangan tutup game") {
-            actions.pickFile { uri -> importDisc(uri) }
+        addRow(group, "plus", "Import ISO", t("Disalin ke dalam aplikasi, jangan tutup game", "Copied into the app, keep the game open")) {
+            actions.pickFile("Import ISO", setOf("iso")) { uri -> importDisc(uri) }
+        }
+    }
+
+    private fun buildSaveSection() {
+        sectionLabel(t("SAVE DATA (PER ISO)", "SAVE DATA (PER ISO)"))
+        val group = glassGroup()
+        val discs = DiscLibrary(paths).list()
+        if (discs.isEmpty()) addRow(group, null, t("Belum ada disc", "No disc yet"), null)
+        for (disc in discs) {
+            val found = runCatching { DiscSaves.saveFolders(paths, disc) }.getOrDefault(emptyList())
+            val detail = "${tr(disc.region)} · " +
+                if (found.isEmpty()) t("belum ada save", "no save yet") else found.joinToString()
+            addRow(group, "plus", "Import: ${disc.title.removeSuffix(".iso")}", detail) { pickSave(disc) }
+        }
+        val active = discs.firstOrNull()
+        if (active != null && active.serial == KnownVersions.BASE_SERIAL) {
+            addRow(group, "starfill", t("Pasang Save 100%", "Install 100% Save"), t("Opsional, untuk disc Eropa yang dimainkan", "Optional, for the European disc being played")) {
+                val a = context as? Activity ?: return@addRow
+                Rxl.confirm(a, t("Pasang save 100%?", "Install the 100% save?"),
+                    t("Save lama dicadangkan dulu. Restart game setelahnya.", "The old save is backed up first. Restart the game afterwards."),
+                    t("Pasang", "Install")) {
+                    runCatching { SaveManager(context, paths, DiscSaves.cardDir(paths, active)).install100PercentSave() }
+                        .onSuccess {
+                            flagRestart("Save 100%")
+                            rerender()
+                        }
+                        .onFailure { toast("${t("Gagal", "Failed")}: ${it.message}") }
+                }
+            }
+        }
+    }
+
+    private fun pickSave(disc: DiscLibrary.Disc) {
+        actions.pickFile(t("Import Save (.ps2 / .zip)", "Import Save (.ps2 / .zip)"), setOf("ps2", "zip")) { uri ->
+            uiScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        SaveManager(context, paths, DiscSaves.cardDir(paths, disc), DiscSaves.prefix(disc.serial)).importFile(uri)
+                    }
+                }.onSuccess {
+                    toast(t("$it save terpasang (yang lama dicadangkan)", "$it save installed (old one backed up)"))
+                    if (DiscLibrary(paths).list().firstOrNull()?.file == disc.file) flagRestart("Save data")
+                    rerender()
+                }.onFailure { toast("${t("Gagal import save", "Save import failed")}: ${it.message}") }
+            }
         }
     }
 
     private fun importDisc(uri: Uri) {
         val a = context as? Activity ?: return
-        val progress = Rxl.text(a, "Memeriksa...", 13f, Rxl.DIM)
-        val dialog = Rxl.sheet(a, "Import disc", "", progress, null, Rxl.RED, null, {}, false) {}
+        val progress = Rxl.text(a, t("Memeriksa...", "Checking..."), 13f, Rxl.DIM)
+        val dialog = Rxl.sheet(a, t("Import disc", "Import disc"), "", progress, null, Rxl.RED, null, {}, false) {}
         uiScope.launch {
             val result = runCatching {
                 GameDataInstaller(context, paths, context.contentResolver).install(uri) { work ->
@@ -681,39 +791,19 @@ class GameMenuHost(
                 val top = DiscLibrary(paths).list().firstOrNull()
                 if (top?.file == disc.file) flagRestart("Disc")
                 rerender()
-                Rxl.sheet(a, "Import selesai",
-                    "Disc sudah disalin ke dalam aplikasi, file di lokasi asal tidak dipakai lagi. Hapus untuk menghemat memori, atau simpan?" +
-                        if (disc.playable) "" else " Catatan: disc Jepang belum bisa dimainkan.",
-                    null, "Hapus", Rxl.RED, "Simpan", {}, false) {
-                    toast(if (DiscLibrary.deleteSource(context.contentResolver, uri)) "File asal dihapus"
-                          else "Tidak bisa dihapus dari sini, hapus manual lewat File Manager")
+                Rxl.sheet(a, t("Import selesai", "Import finished"),
+                    t("Disc sudah disalin ke dalam aplikasi. Hapus file asal untuk menghemat memori, atau simpan?",
+                        "The disc was copied into the app. Delete the original file to save space, or keep it?"),
+                    null, t("Hapus", "Delete"), Rxl.RED, t("Simpan", "Keep"), {}, false) {
+                    toast(if (DiscLibrary.deleteSource(context.contentResolver, uri)) t("File asal dihapus", "Original file deleted")
+                          else t("Tidak bisa dihapus dari sini, hapus lewat File Manager", "Cannot delete from here, use a file manager"))
                 }
-            }.onFailure { toast("Gagal import: ${it.message}") }
-        }
-    }
-
-    private fun importMod(uri: Uri) {
-        toast("Memeriksa mod ISO...")
-        uiScope.launch {
-            runCatching {
-                val base = Uri.parse(paths.isoUri.readText().trim())
-                val pfd = context.contentResolver.openFileDescriptor(base, "r")
-                    ?: throw IllegalStateException("ISO asli tidak bisa dibuka")
-                pfd.use {
-                    IsoImage(FileInputStream(it.fileDescriptor).channel).use { iso ->
-                        mods.importIso(uri, iso) {}
-                    }
-                }
-            }.onSuccess {
-                toast("Mod terpasang")
-                flagRestart("Mod ISO")
-                rerender()
-            }.onFailure { toast("Gagal import mod: ${it.message}") }
+            }.onFailure { toast("${t("Gagal import", "Import failed")}: ${it.message}") }
         }
     }
 
     private fun exportLog() {
-        toast("Menyimpan log...")
+        toast(t("Menyimpan log...", "Saving log..."))
         uiScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -722,56 +812,56 @@ class GameMenuHost(
                 }
             }
                 .onSuccess { (name, profiles) ->
-                    val extra = if (profiles > 0) " + $profiles profil PGO" else ""
-                    toast("Tersimpan di Download/$name$extra")
+                    val extra = if (profiles > 0) " + $profiles PGO" else ""
+                    toast("${t("Tersimpan di", "Saved to")} Download/$name$extra")
                 }
-                .onFailure { toast("Gagal menyimpan log: ${it.message}") }
+                .onFailure { toast("${t("Gagal menyimpan log", "Could not save the log")}: ${it.message}") }
         }
     }
 
-    private fun buildSystemTab() {
-        sectionLabel("GAMEPLAY")
-        val gg = glassGroup()
-        addRow(
-            gg, null, "Lewati Intro", "Logo dan video pembuka",
-            trailing = listOf(makeSwitch(state.get(EngineSettings.SKIP_INTRO, 0) != 0) { on ->
-                setEng(EngineSettings.SKIP_INTRO, if (on) 1 else 0)
-            }),
-        )
-        addRow(gg, "plus", "Pasang Save 100%", "Tulis save tamat ke memory card, lalu restart game") {
-            val activity = context as? Activity ?: return@addRow
-            Rxl.confirm(activity, "Pasang save 100%?", "Save lama dicadangkan dulu. Setelah terpasang, restart game dan jangan save sebelum restart.", "Pasang") {
-                runCatching { SaveManager(context, paths).install100PercentSave() }
-                    .onSuccess {
-                        toast("Save 100% terpasang (save sebelumnya dicadangkan).")
-                        flagRestart("Save 100%")
-                        rerender()
-                    }
-                    .onFailure { toast("Gagal pasang save 100%: ${it.message}") }
-            }
-        }
+    private fun fitText(fit: DriverCheck.Fit): String = when (fit) {
+        DriverCheck.Fit.OK -> t("Cocok dengan GPU ini", "Matches this GPU")
+        DriverCheck.Fit.WRONG_GPU -> t("TIDAK cocok: dibuat untuk GPU lain", "NOT compatible: made for another GPU")
+        DriverCheck.Fit.NOT_ARM64 -> t("TIDAK cocok: bukan library arm64", "NOT compatible: not an arm64 library")
+        DriverCheck.Fit.UNKNOWN -> t("Tidak bisa dipastikan, coba lalu cek hasilnya", "Cannot tell, try it and check the result")
+    }
 
-        buildAppSection()
+    private fun runText(run: DriverCheck.Run): String = when (run) {
+        DriverCheck.Run.WORKING -> t("BEKERJA: sudah menampilkan gambar", "WORKING: it has drawn a frame")
+        DriverCheck.Run.SYSTEM -> t("Memakai driver bawaan", "Using the system driver")
+        DriverCheck.Run.FAILED -> t("GAGAL: game kembali ke driver bawaan", "FAILED: the game fell back to the system driver")
+        DriverCheck.Run.PENDING -> t("Belum aktif, restart game dulu", "Not active yet, restart the game first")
+        DriverCheck.Run.UNKNOWN -> t("Belum ada data di log sesi ini", "No data in this session's log yet")
+    }
+
+    private fun report(title: String, message: String) {
+        val a = context as? Activity ?: return
+        Rxl.sheet(a, title, message, null, "OK", Rxl.ORANGE, null, {}, true) {}
     }
 
     private fun buildDriverTab() {
-        sectionLabel("DRIVER GPU (MALI & ADRENO)")
-        val dg = glassGroup()
         val selected = drivers.selected()
-        addRow(
-            dg, "bolt", "Driver Bawaan HP", "Driver Vulkan default dari sistem",
-            trailing = listOf(makeSwitch(selected == null) { on ->
-                if (on && selected != null) {
-                    drivers.select(null)
-                    flagRestart("Driver GPU")
-                    rerender()
-                }
-            }),
-        )
+        sectionLabel(t("STATUS", "STATUS"))
+        val st = glassGroup()
+        addRow(st, "chip", "GPU", DriverCheck.gpuName(paths))
+        addRow(st, "check", t("Cek Driver Bekerja", "Check Driver Works"), selected?.name ?: t("Driver bawaan HP", "System driver")) {
+            val now = drivers.selected()
+            report(now?.name ?: t("Driver bawaan HP", "System driver"), runText(DriverCheck.run(paths, now)))
+        }
+
+        sectionLabel(t("DRIVER GPU", "GPU DRIVER"))
+        val dg = glassGroup()
+        toggleRow(dg, t("Driver Bawaan HP", "System Driver"), t("Vulkan dari sistem", "Vulkan from the system"), selected == null) { on ->
+            if (on && selected != null) {
+                drivers.select(null)
+                flagRestart("Driver GPU")
+                rerender()
+            }
+        }
         for (d in drivers.list()) {
             val remove = makeGlassIconButton("trash", COLOR_RED) {
                 (context as? Activity)?.let { a ->
-                    Rxl.confirm(a, "Hapus ${d.name}?", "Driver ini akan dihapus dari NSUN5.", "Hapus") {
+                    Rxl.confirm(a, "${t("Hapus", "Delete")} ${d.name}?", t("Driver ini akan dihapus dari NSUN5.", "This driver will be removed."), t("Hapus", "Delete")) {
                         drivers.delete(d)
                         flagRestart("Driver GPU")
                         rerender()
@@ -779,50 +869,34 @@ class GameMenuHost(
                 }
             }
             remove.layoutParams = LinearLayout.LayoutParams(56, 56)
-            val isSel = selected?.id == d.id
-            addRow(
-                dg, "bolt", d.name, "${d.version} ${d.library}".trim(),
-                trailing = listOf(
-                    makeSwitch(isSel) { on ->
-                        drivers.select(if (on) d.id else null)
-                        flagRestart("Driver GPU")
-                        rerender()
-                    },
-                    remove,
-                ),
-            )
+            val check = makeGlassIconButton("info") { report(d.name, fitText(DriverCheck.fit(paths, d))) }
+            check.layoutParams = LinearLayout.LayoutParams(56, 56)
+            val sw = makeSwitch(selected?.id == d.id) { on ->
+                drivers.select(if (on) d.id else null)
+                flagRestart("Driver GPU")
+                rerender()
+            }
+            addRow(dg, "bolt", d.name, fitText(DriverCheck.fit(paths, d)), trailing = listOf(sw, check, remove))
         }
-        addRow(dg, "plus", "Import Driver (.zip / .adpkg)", "Mali PanVK atau Adreno Turnip") {
-            actions.pickFile { uri ->
+        addRow(dg, "plus", "Import Driver (.zip / .adpkg)", "Mali PanVK / Adreno Turnip") {
+            actions.pickFile("Import Driver", setOf("zip", "adpkg")) { uri ->
                 runCatching { drivers.import(uri) }
                     .onSuccess { drv ->
                         if (drv == null) {
-                            toast("Tidak ada library driver (.so) di file itu")
+                            toast(t("Tidak ada library driver (.so) di file itu", "No driver library (.so) in that file"))
                         } else {
-                            drivers.select(drv.id)
-                            toast("Driver '${drv.name}' dipilih")
-                            flagRestart("Driver GPU")
+                            val fit = DriverCheck.fit(paths, drv)
+                            // A driver that cannot work here is added but not switched on.
+                            if (fit == DriverCheck.Fit.OK || fit == DriverCheck.Fit.UNKNOWN) {
+                                drivers.select(drv.id)
+                                flagRestart("Driver GPU")
+                            }
                             rerender()
+                            report(drv.name, fitText(fit))
                         }
                     }
-                    .onFailure { toast("Gagal import: ${it.message}") }
+                    .onFailure { toast("${t("Gagal import", "Import failed")}: ${it.message}") }
             }
-        }
-
-    }
-
-    private fun buildAppSection() {
-        sectionLabel("SISTEM")
-        val sg = glassGroup()
-        // the bug recorder is gone from the menu; a switch left on must not keep recording
-        java.io.File(context.getExternalFilesDir(null), "rekam.flag").delete()
-        addRow(sg, "plus", "Export Log", "Simpan ke Download/nsun5.log (timpa yang lama)") { exportLog() }
-        addRow(sg, null, "Versi", "APK ${BuildInfo.VERSION_NAME} · Engine ${BuildInfo.ENGINE_VERSION}")
-        addRow(sg, "playfill", "Restart Game", "Muat ulang game untuk menerapkan perubahan") {
-            actions.restart()
-        }
-        addRow(sg, "close", "Keluar Aplikasi", "Progres belum disimpan akan hilang") {
-            actions.quit()
         }
     }
 
@@ -862,10 +936,17 @@ class GameMenuHost(
         addDivider(g)
         val r = hLine()
         r.setPadding(36, 0, 17, 0)
-        r.addView(makeText(title.uppercase(), 25.8f, Color.WHITE, 700).apply {
+        val names = vCol()
+        names.addView(makeText(title.uppercase(), 25.8f, Color.WHITE, 700).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        })
+        if (!sub.isNullOrEmpty()) names.addView(makeText(sub, 19f, COLOR_DIM, 400).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, 6, 0, 0)
+        })
+        r.addView(names, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         for (t in trailing) {
             r.addView(t, (t.layoutParams as? LinearLayout.LayoutParams)
                 ?: LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
@@ -950,7 +1031,7 @@ class GameMenuHost(
     }
 
     private fun makeSwitch(checked: Boolean, onChange: (Boolean) -> Unit): View =
-        makeSegments(listOf("Mati", "Nyala"), if (checked) 1 else 0) { onChange(it == 1) }
+        makeSegments(listOf(t("Mati", "Off"), t("Nyala", "On")), if (checked) 1 else 0) { onChange(it == 1) }
 
     /** "< value >": only the arrows and the value, as in the design. */
     private fun makeSegments(labels: List<String>, selected: Int, onPick: (Int) -> Unit): View {
@@ -967,7 +1048,7 @@ class GameMenuHost(
             addView(makeText(labels.getOrElse(at) { "" }, 25.8f, Color.WHITE, 700).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
-            }, LinearLayout.LayoutParams(130, LayoutParams.WRAP_CONTENT).apply { leftMargin = 2; rightMargin = -2 })
+            }.also { it.minWidth = 130 }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { leftMargin = 2; rightMargin = -2 })
             addView(arrow("right", 1), LinearLayout.LayoutParams(50, 70))
         }
     }

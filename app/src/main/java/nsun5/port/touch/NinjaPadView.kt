@@ -741,10 +741,10 @@ class NinjaPadView(context: Context, initial: TouchConfig, editing: Boolean = fa
             0, 1 -> {
                 val f = if (i == 0) 1f / 1.1f else 1.1f
                 if (e == null) {
-                    config = config.copy(scale = (config.scale * f).coerceIn(0.5f, 2f))
+                    config = config.copy(scale = (config.scale * f).coerceIn(minOf(0.5f, TouchConfig.DEFAULT_SCALE), TouchConfig.DEFAULT_SCALE))
                     listener?.onConfigChanged(config)
                 } else {
-                    e.scale = (e.scale * f).coerceIn(0.4f, 2.5f)
+                    e.scale = (e.scale * f).coerceIn(0.4f, 1f)
                     store(e)
                 }
             }

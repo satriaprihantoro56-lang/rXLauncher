@@ -52,6 +52,7 @@ namespace hl_game
     std::atomic<uint32_t> g_vsync{0u};
     std::atomic<bool> g_unlockAll{false};
     std::atomic<bool> g_textId{true};
+    std::atomic<bool> g_appIndo{true};
     std::atomic<bool> g_specialOn{false};
     std::atomic<uint32_t> g_specialMask{0x20u};
     std::atomic<int> g_mashPercent{100};

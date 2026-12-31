@@ -47,10 +47,10 @@ class MainActivity : Activity() {
         val japan = nsun5.port.data.GameDataInstaller.installedSerial(paths) == nsun5.port.data.KnownVersions.JP_SERIAL
         if (japan && europe != null && hasEngine() && isIsoInstalled()) {
             android.app.AlertDialog.Builder(this)
-                .setTitle("Versi Jepang (percobaan)")
+                .setTitle(Rxl.tr(this, "Versi Jepang (percobaan)", "Japanese version (experimental)"))
                 .setCancelable(false)
-                .setPositiveButton("Main Jepang") { _, _ -> launchGame() }
-                .setNegativeButton("Balik ke Eropa") { _, _ -> library.makeTop(europe); launchGame() }
+                .setPositiveButton(Rxl.tr(this, "Main Jepang", "Play Japanese")) { _, _ -> launchGame() }
+                .setNegativeButton(Rxl.tr(this, "Balik ke Eropa", "Back to Europe")) { _, _ -> library.makeTop(europe); launchGame() }
                 .show()
         } else if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
     }
@@ -64,11 +64,11 @@ class MainActivity : Activity() {
             background = Lq.glass(dp(24).toFloat(), density, 0, 0)
         }
         card.addView(text("NSUN5", 22f, "Bold"))
-        status = text("Pilih file ISO game (SLES-55605)", 13f, "Regular").apply {
+        status = text(Rxl.tr(this, "Pilih file ISO game (SLES-55605)", "Choose the game ISO (SLES-55605)"), 13f, "Regular").apply {
             setPadding(0, dp(8), 0, dp(18))
         }
         card.addView(status, LinearLayout.LayoutParams(dp(340), LinearLayout.LayoutParams.WRAP_CONTENT))
-        button = text("Pilih ISO", 14f, "SemiBold").apply {
+        button = text(Rxl.tr(this, "Pilih ISO", "Choose ISO"), 14f, "SemiBold").apply {
             setTextColor(Color.BLACK)
             setPadding(dp(28), dp(12), dp(28), dp(12))
             background = Lq.primary(dp(24).toFloat())
@@ -115,7 +115,13 @@ class MainActivity : Activity() {
         finish()
     }
 
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(AppLang.wrap(base))
+
     private fun openIsoPicker() {
+        FileBrowser(this, Rxl.tr(this, "Pilih ISO", "Choose ISO"), setOf("iso"), ::systemIsoPicker, ::installIso).show()
+    }
+
+    private fun systemIsoPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -127,17 +133,20 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQ_ISO || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
+        installIso(data?.data ?: return)
+    }
+
+    private fun installIso(uri: android.net.Uri) {
         button?.isEnabled = false
-        status?.text = "Memasang ISO..."
+        status?.text = Rxl.tr(this, "Memasang ISO...", "Installing ISO...")
         scope.launch {
             try {
                 val disc = installer.install(uri) { work -> runOnUiThread { status?.text = "${work.step}: ${work.detail}" } }
                 askSource(uri) {
                     if (!disc.playable) {
-                        status?.text = "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa."
+                        status?.text = Rxl.tr(this, "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa.", "Japanese disc saved but not playable yet. Choose the European ISO.")
                         button?.isEnabled = true
-                    } else if (hasEngine()) launchGame() else status?.text = "libnsun5port.so tidak ditemukan"
+                    } else if (hasEngine()) launchGame() else status?.text = Rxl.tr(this, "libnsun5port.so tidak ditemukan", "libnsun5port.so not found")
                 }
             } catch (e: Throwable) {
                 status?.text = "Gagal: ${e.message ?: "tidak diketahui"}"
@@ -148,9 +157,9 @@ class MainActivity : Activity() {
 
     private fun askSource(uri: android.net.Uri, then: () -> Unit) {
         Rxl.sheet(
-            this, "Import selesai",
+            this, Rxl.tr(this, "Import selesai", "Import finished"),
             "Disc sudah disalin ke dalam aplikasi, file di lokasi asal tidak dipakai lagi. Hapus untuk menghemat memori, atau simpan?",
-            null, "Hapus", Rxl.RED, "Simpan", { then() }, false,
+            null, Rxl.tr(this, "Hapus", "Delete"), Rxl.RED, Rxl.tr(this, "Simpan", "Keep"), { then() }, false,
         ) {
             if (!nsun5.port.data.DiscLibrary.deleteSource(contentResolver, uri)) {
                 android.widget.Toast.makeText(this, "Tidak bisa dihapus dari sini, hapus manual lewat File Manager", android.widget.Toast.LENGTH_LONG).show()

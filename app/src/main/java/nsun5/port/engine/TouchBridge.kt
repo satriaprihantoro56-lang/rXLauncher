@@ -108,6 +108,12 @@ object TouchBridge {
         runCatching { nativeSetAccurate(on) }
     }
 
+    @JvmStatic external fun nativeSetAppIndo(on: Boolean)
+
+    fun setAppIndo(on: Boolean) {
+        runCatching { nativeSetAppIndo(on) }
+    }
+
     fun setTextId(on: Boolean) {
         runCatching { nativeSetTextId(on) }
     }

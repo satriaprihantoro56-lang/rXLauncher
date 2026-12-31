@@ -730,6 +730,10 @@ extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetTe
 {
     hl_game::g_textId.store(on != JNI_FALSE, std::memory_order_relaxed);
 }
+extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetAppIndo(JNIEnv *, jclass, jboolean on)
+{
+    hl_game::g_appIndo.store(on != JNI_FALSE, std::memory_order_relaxed);
+}
 extern "C" JNIEXPORT void JNICALL Java_nsun5_port_engine_TouchBridge_nativeSetAssist(JNIEnv *, jclass, jint specialOne, jint specialButton, jint mashPercent)
 {
     if (hl_online::active())

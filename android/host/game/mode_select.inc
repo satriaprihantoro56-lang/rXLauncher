@@ -99,7 +99,7 @@
     {
         g_modeTextTick.store(g_tick, std::memory_order_relaxed);
         if (menuOnline() && GPR_U32(ctx, 4) == kOnlineMode)
-            if (const uint32_t at = onlineString(0, kOnlineDescription[textLanguage()]))
+            if (const uint32_t at = onlineString(0, onlineDescription()))
             {
                 SET_GPR_U32(ctx, 2, at);
                 ctx->pc = GPR_U32(ctx, 31);
@@ -110,7 +110,7 @@
     void menuText(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         if (menuOnline() && GPR_U32(ctx, 4) == kUnavailableText)
-            if (const uint32_t at = onlineString(1, kOnlineMessage[textLanguage()]))
+            if (const uint32_t at = onlineString(1, onlineMessage()))
             {
                 SET_GPR_U32(ctx, 2, at);
                 ctx->pc = GPR_U32(ctx, 31);

@@ -75,7 +75,8 @@ interface GameMenuActions {
     fun editLayout()
     fun openOnline()
     fun openMusic()
-    fun pickFile(onPick: (android.net.Uri) -> Unit)
+    fun pickFile(title: String, extensions: Set<String>, onPick: (android.net.Uri) -> Unit)
+    fun displayChanged()
     fun onlineBlocked(): String?
     fun resume()
     fun restart()

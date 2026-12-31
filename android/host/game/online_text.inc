@@ -35,6 +35,18 @@
         "<color080860>Naruto Online<BLACK><br>Partita rapida, crea o entra in una stanza.",
         "<color080860>Naruto Online<BLACK><br>Partida rapida, crear o unirse a una sala.",
     };
+    const char *onlineDescription()
+    {
+        return g_appIndo.load(std::memory_order_relaxed)
+                   ? "<color00FFFF>Naruto Online<WHITE>: lawan pemain lain lewat internet."
+                   : kOnlineDescription[0];
+    }
+    const char *onlineMessage()
+    {
+        return g_appIndo.load(std::memory_order_relaxed)
+                   ? "<color080860>Naruto Online<BLACK><br>Quick Match, Buat Room, atau Gabung Room."
+                   : kOnlineMessage[0];
+    }
     uint32_t onlineString(int slot, const char *text)
     {
         const uint32_t at = kOnlineStrings + static_cast<uint32_t>(slot) * kOnlineStringMax;

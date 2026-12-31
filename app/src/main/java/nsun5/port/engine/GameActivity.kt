@@ -198,7 +198,7 @@ class GameActivity : Activity() {
         bootLog("loading library: $libName")
         NativePlatformBridge.load(libName)
         bootLog("library loaded: $libName")
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        applyDisplayPrefs()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         contentRoot = FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -217,6 +217,7 @@ class GameActivity : Activity() {
         updateSurfaceAspect()
         val savedResPct = es.get(EngineSettings.RES_PCT, (es.get(EngineSettings.SCALE4, 4) * 25).coerceIn(25, 200)).coerceIn(25, 200)
         TouchBridge.setResPct(savedResPct)
+        TouchBridge.setAppIndo(!nsun5.port.AppLang.isEnglish(this))
         gameSurface.requestFocus()
         if (online == null && !nsun5.port.data.Online.modsOn(paths)) runCatching { TouchBridge.nativeSetMenuOnline(true) }
         preferRefresh()
@@ -511,13 +512,18 @@ class GameActivity : Activity() {
         override fun padMap(m: PadMap) = setPadMap(m)
         override fun editLayout() = startLayoutEdit()
         override fun openMusic() = this@GameActivity.openMusic()
-        override fun pickFile(onPick: (android.net.Uri) -> Unit) = this@GameActivity.pickFile(onPick)
+        override fun pickFile(title: String, extensions: Set<String>, onPick: (android.net.Uri) -> Unit) =
+            this@GameActivity.pickFile(title, extensions, onPick)
+        override fun displayChanged() {
+            applyDisplayPrefs()
+            TouchBridge.setAppIndo(!nsun5.port.AppLang.isEnglish(this@GameActivity))
+        }
         override fun openOnline() {
             closeMenu()
             openOnlineMenu()
         }
         override fun onlineBlocked(): String? = when {
-            online != null -> "Kamu sedang dalam pertandingan online."
+            online != null -> nsun5.port.Rxl.tr(this@GameActivity, "Kamu sedang dalam pertandingan online.", "You are in an online match.")
             nsun5.port.data.Online.modsOn(paths) -> "Matikan semua mod di Mods Manager dulu. Online butuh game asli."
             else -> null
         }
@@ -534,7 +540,11 @@ class GameActivity : Activity() {
 
     private var onFilePicked: ((android.net.Uri) -> Unit)? = null
 
-    private fun pickFile(onPick: (android.net.Uri) -> Unit) {
+    private fun pickFile(title: String, extensions: Set<String>, onPick: (android.net.Uri) -> Unit) {
+        nsun5.port.FileBrowser(this, title, extensions, { systemPick(onPick) }, onPick).show()
+    }
+
+    private fun systemPick(onPick: (android.net.Uri) -> Unit) {
         onFilePicked = onPick
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
@@ -779,6 +789,19 @@ class GameActivity : Activity() {
         applyFullscreen()
     }
 
+    /** Brightness and keep-awake, from the Display tab. */
+    private fun applyDisplayPrefs() {
+        val p = getSharedPreferences("nsun5_prefs", MODE_PRIVATE)
+        if (p.getBoolean("keep_on", true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val percent = p.getInt("brightness", 0)
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (percent <= 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else percent / 100f
+        }
+    }
+
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(nsun5.port.AppLang.wrap(base))
+
     private fun applyFullscreen() {
         window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -923,6 +946,7 @@ class GameActivity : Activity() {
             if (code != 0) {
                 setPadMap(st.padMap.bind(bit, code))
                 st.capture = null
+                m.refresh()
             }
             return true
         }
@@ -958,13 +982,17 @@ class GameActivity : Activity() {
         val bit = st.capture
         if (bit != null) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-                if (!down) st.capture = null
+                if (!down) {
+                    st.capture = null
+                    m.refresh()
+                }
                 return true
             }
             if (down && ev.repeatCount == 0 && PadMap.bindable(code)) {
                 setPadMap(st.padMap.bind(bit, code))
                 st.capture = null
                 captureSwallow += code
+                m.refresh()
             }
             return true
         }
@@ -1216,6 +1244,9 @@ class GameActivity : Activity() {
 
     
     private fun engineArguments(): Array<String> {
+        java.io.File(paths.sys, "gs_failed.txt").delete() // a result of the last run only
+        runCatching { nsun5.port.data.DiscSaves.activate(paths) }
+            .onFailure { android.util.Log.e("nsun5", "memory card: $it") }
         val driver = runCatching { GpuDrivers(this, contentResolver).selected() }.getOrNull()
         val isoArg = runCatching {
             val uri = android.net.Uri.parse(paths.isoUri.readText().trim())

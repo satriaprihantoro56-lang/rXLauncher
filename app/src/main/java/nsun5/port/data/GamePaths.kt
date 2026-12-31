@@ -62,6 +62,7 @@ class GamePaths(context: Context) {
     }
 
     fun ensure() {
+        activeMods.delete()
         listOf(discs, modLibrary, saves, boot, textures, texturesOff, temp).forEach { it.mkdirs() }
     }
 }

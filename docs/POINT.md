@@ -1,3 +1,8 @@
+# v3.04 (2026-12-31)
+[VERIFIED HP, log user] v3.03: disc Jepang modifikasi jalan (249 fungsi diinterpretasi, 60 fps). Crash SIGSEGV di vkGetRefreshCycleDurationGOOGLE saat surface lepas (import ISO di Disc Manager): followDisplay dipanggil tanpa swapchain. Sudah dijaga; belum dites di HP.
+
+---
+
 # v3.03 (2026-12-31)
 kotlin-check v3.02 gagal hanya di LogExport.kt (gabung dua Array<out File>); diperbaiki, belum di-build ulang. Lanjutannya sama dengan v3.02 di bawah.
 

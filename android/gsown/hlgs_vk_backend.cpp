@@ -2340,7 +2340,8 @@ namespace hlgs
                 hintedFps = fps;
                 refreshAt = {};
             }
-            if (!pacedByDisplay || now - refreshAt < std::chrono::seconds(1))
+            // no swapchain while the surface is away (file picker, another app): the driver call would crash
+            if (!pacedByDisplay || !swapchain || now - refreshAt < std::chrono::seconds(1))
                 return;
             refreshAt = now;
             VkRefreshCycleDurationGOOGLE cycle{};

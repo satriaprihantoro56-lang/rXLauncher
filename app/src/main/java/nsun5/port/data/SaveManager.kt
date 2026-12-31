@@ -11,12 +11,19 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-class SaveManager(private val context: Context, private val paths: GamePaths) {
+class SaveManager(
+    private val context: Context,
+    private val paths: GamePaths,
+    /** The memory card to work on; see DiscSaves. */
+    private val card: File = paths.saves,
+    /** When set, only save folders of that region are accepted. */
+    private val regionPrefix: String? = null,
+) {
     private val backups = File(paths.sys, "saves_backups")
 
     
     fun saves(): List<Pair<String, Long>> =
-        paths.saves.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.map { d ->
+        card.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.map { d ->
             d.name to d.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1024
         }.orEmpty()
 
@@ -25,14 +32,14 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
 
     
     fun backup(): File? {
-        val files = paths.saves.walkTopDown().filter { it.isFile }.toList()
+        val files = card.walkTopDown().filter { it.isFile }.toList()
         if (files.isEmpty()) return null
         backups.mkdirs()
         val name = "saves-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".zip"
         val out = File(backups, name)
         ZipOutputStream(out.outputStream().buffered()).use { z ->
             for (f in files) {
-                z.putNextEntry(ZipEntry(f.relativeTo(paths.saves).path))
+                z.putNextEntry(ZipEntry(f.relativeTo(card).path))
                 f.inputStream().use { it.copyTo(z) }
                 z.closeEntry()
             }
@@ -44,7 +51,7 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
     
     fun install100PercentSave(): Int {
         backup()
-        val folder = File(paths.saves, BASE_SAVE_FOLDER).apply { mkdirs() }
+        val folder = File(card, BASE_SAVE_FOLDER).apply { mkdirs() }
         val data1File = File(folder, "data01")
         val data = if (data1File.exists() && data1File.length() == SLOT_SIZE.toLong()) {
             val existing = data1File.readBytes()
@@ -198,8 +205,8 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
     }
 
     private fun currentEntries(): List<Ps2Card.Entry> =
-        paths.saves.walkTopDown().filter { it != paths.saves }.map { f ->
-            Ps2Card.Entry(f.relativeTo(paths.saves).path, if (f.isDirectory) null else f.readBytes())
+        card.walkTopDown().filter { it != card }.map { f ->
+            Ps2Card.Entry(f.relativeTo(card).path, if (f.isDirectory) null else f.readBytes())
         }.toList()
 
     private fun cleanPath(raw: String): String? {
@@ -208,13 +215,19 @@ class SaveManager(private val context: Context, private val paths: GamePaths) {
     }
 
     private fun install(entries: List<Ps2Card.Entry>): Int {
-        val clean = entries.mapNotNull { e -> cleanPath(e.path)?.let { Ps2Card.Entry(it, e.data) } }
+        var clean = entries.mapNotNull { e -> cleanPath(e.path)?.let { Ps2Card.Entry(it, e.data) } }
+            .filter { it.data == null || it.path.contains('/') }
+        if (regionPrefix != null) {
+            clean = clean.filter { it.path.startsWith(regionPrefix) }
+            require(clean.isNotEmpty()) { "no save for this disc's region ($regionPrefix...)" }
+        }
         val tops = clean.map { it.path.substringBefore('/') }.toSet()
         require(tops.isNotEmpty()) { "there are no saves in it" }
         backup()
-        for (t in tops) File(paths.saves, t).deleteRecursively()
+        card.mkdirs()
+        for (t in tops) File(card, t).deleteRecursively()
         for (e in clean) {
-            val f = File(paths.saves, e.path)
+            val f = File(card, e.path)
             if (e.data == null) {
                 f.mkdirs()
             } else {

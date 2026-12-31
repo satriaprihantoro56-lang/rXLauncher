@@ -81,6 +81,8 @@ class DiscLibrary(private val paths: GamePaths) {
 
         /** Removes the file the disc was imported from. False when its provider does not allow it. */
         fun deleteSource(resolver: ContentResolver, uri: Uri): Boolean =
-            runCatching { DocumentsContract.deleteDocument(resolver, uri) }.getOrDefault(false)
+            runCatching {
+                if (uri.scheme == "file") File(uri.path!!).delete() else DocumentsContract.deleteDocument(resolver, uri)
+            }.getOrDefault(false)
     }
 }
