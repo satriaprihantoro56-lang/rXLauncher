@@ -342,7 +342,6 @@ jobs:
           name: NSUN5-v${{ steps.ver.outputs.name }}
           path: |
             NSUN5-v*.apk
-            app/src/main/jniLibs/arm64-v8a/libnsun5port.so
           if-no-files-found: error
 
       - name: Release
