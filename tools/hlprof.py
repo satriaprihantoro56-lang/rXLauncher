@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hlprof.py: the samples of HL_PROF=1 (recomp/runtime/hl_prof.cpp, hl_prof.txt) as functions.
+"""hlprof.py: the samples of HL_PROF=1 (games/nsun5/runtime/hl_prof.cpp, hl_prof.txt) as functions.
 
   hlprof.py hl_prof.txt [--top N] [--tid TID] [--addr2line PATH] [--lib DIR] [--callers TEXT]
 

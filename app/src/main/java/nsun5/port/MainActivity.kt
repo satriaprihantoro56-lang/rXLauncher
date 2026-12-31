@@ -35,11 +35,24 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        nsun5.port.data.DiscLibrary.jpEngine =
+            nsun5.port.engine.EngineBridge.has(this, nsun5.port.engine.EngineBridge.JP_LIBRARY)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val paths = GamePaths(this).also { it.ensure() }
         ActivityLog.init(paths)
         installer = GameDataInstaller(this, paths, contentResolver)
-        if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
+        // While the Japanese game is experimental, always offer the way back: a black screen must not trap anyone.
+        val library = nsun5.port.data.DiscLibrary(paths)
+        val europe = library.list().firstOrNull { it.serial == nsun5.port.data.KnownVersions.BASE_SERIAL }
+        val japan = nsun5.port.data.GameDataInstaller.installedSerial(paths) == nsun5.port.data.KnownVersions.JP_SERIAL
+        if (japan && europe != null && hasEngine() && isIsoInstalled()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Versi Jepang (percobaan)")
+                .setCancelable(false)
+                .setPositiveButton("Main Jepang") { _, _ -> launchGame() }
+                .setNegativeButton("Balik ke Eropa") { _, _ -> library.makeTop(europe); launchGame() }
+                .show()
+        } else if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
     }
 
     private fun showSetup() {
@@ -119,12 +132,30 @@ class MainActivity : Activity() {
         status?.text = "Memasang ISO..."
         scope.launch {
             try {
-                installer.install(uri) { work -> runOnUiThread { status?.text = "${work.step}: ${work.detail}" } }
-                if (hasEngine()) launchGame() else status?.text = "libnsun5port.so tidak ditemukan"
+                val disc = installer.install(uri) { work -> runOnUiThread { status?.text = "${work.step}: ${work.detail}" } }
+                askSource(uri) {
+                    if (!disc.playable) {
+                        status?.text = "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa."
+                        button?.isEnabled = true
+                    } else if (hasEngine()) launchGame() else status?.text = "libnsun5port.so tidak ditemukan"
+                }
             } catch (e: Throwable) {
                 status?.text = "Gagal: ${e.message ?: "tidak diketahui"}"
                 button?.isEnabled = true
             }
+        }
+    }
+
+    private fun askSource(uri: android.net.Uri, then: () -> Unit) {
+        Rxl.sheet(
+            this, "Import selesai",
+            "Disc sudah disalin ke dalam aplikasi, file di lokasi asal tidak dipakai lagi. Hapus untuk menghemat memori, atau simpan?",
+            null, "Hapus", Rxl.RED, "Simpan", { then() }, false,
+        ) {
+            if (!nsun5.port.data.DiscLibrary.deleteSource(contentResolver, uri)) {
+                android.widget.Toast.makeText(this, "Tidak bisa dihapus dari sini, hapus manual lewat File Manager", android.widget.Toast.LENGTH_LONG).show()
+            }
+            then()
         }
     }
 

@@ -203,7 +203,18 @@ internal object Rxl {
         }
     }
 
-    fun confirm(a: Activity, title: String, message: String, ok: String, onOk: () -> Unit) {
+    fun confirm(
+        a: Activity, title: String, message: String, ok: String, cancel: String? = null,
+        onCancel: () -> Unit = {}, onOk: () -> Unit,
+    ) {
+        sheet(a, title, message, null, ok, RED, cancel ?: tr(a, "Batal", "Cancel"), onCancel, true, onOk)
+    }
+
+    /** Every pop-up of the app goes through this one liquid sheet. */
+    fun sheet(
+        a: Activity, title: String, message: String, body: View?, ok: String?, okColor: Int,
+        cancel: String?, onCancel: () -> Unit, cancelable: Boolean, onOk: () -> Unit,
+    ): Dialog {
         val d = Dialog(a, android.R.style.Theme_Translucent_NoTitleBar)
         val all = FrameLayout(a)
         all.setBackgroundColor(Lq.DIM)
@@ -212,21 +223,24 @@ internal object Rxl {
         card.setPadding(dp(a, 22), dp(a, 20), dp(a, 22), dp(a, 18))
         card.isClickable = true
         card.addView(text(a, title, 18f, TEXT, 700))
-        card.addView(text(a, message, 13f, DIM).apply { setPadding(0, dp(a, 6), 0, dp(a, 16)) })
+        if (message.isNotEmpty()) card.addView(text(a, message, 13f, DIM).apply { setPadding(0, dp(a, 6), 0, dp(a, 16)) })
+        if (body != null) card.addView(body)
         val buttons = line(a)
         buttons.gravity = Gravity.END
-        buttons.addView(pill(a, tr(a, "Batal", "Cancel")) { d.dismiss() })
-        buttons.addView(pill(a, ok, color = RED) {
+        if (cancel != null) buttons.addView(pill(a, cancel) { d.dismiss(); onCancel() })
+        if (ok != null) buttons.addView(pill(a, ok, color = okColor) {
             d.dismiss()
             onOk()
         }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(a, 10) })
         card.addView(buttons)
-        all.addView(card, FrameLayout.LayoutParams(dp(a, 340), -2, Gravity.CENTER))
-        all.setOnClickListener { d.dismiss() }
+        all.addView(card, FrameLayout.LayoutParams(dp(a, 380), -2, Gravity.CENTER))
+        d.setCancelable(cancelable)
+        if (cancelable) all.setOnClickListener { d.dismiss() }
         d.setContentView(all)
         d.window?.setLayout(-1, -1)
         d.show()
         immerse(d.window)
+        return d
     }
 }
 

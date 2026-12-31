@@ -2370,9 +2370,11 @@ private fun Activity.t(id: String, en: String): String = id
 private fun Activity.toast(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
 private fun Activity.immerse(w: Window?) = Rxl.immerse(w)
 private fun Activity.ios(title: String, sub: String?, labels: Array<String>, onPick: (Int) -> Unit) {
-    android.app.AlertDialog.Builder(this)
-        .setTitle(if (sub.isNullOrBlank()) title else "$title\n$sub")
-        .setItems(labels) { _, which -> onPick(which) }
-        .setNegativeButton("Batal", null)
-        .show()
+    val list = Rxl.column(this)
+    var dialog: android.app.Dialog? = null
+    labels.forEachIndexed { which, label ->
+        list.addView(Rxl.pill(this, label) { dialog?.dismiss(); onPick(which) })
+    }
+    val scroll = android.widget.ScrollView(this).apply { addView(list) }
+    dialog = Rxl.sheet(this, title, sub.orEmpty(), scroll, null, Rxl.RED, "Batal", {}, true) {}
 }

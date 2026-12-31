@@ -15,7 +15,7 @@ permissions:
 jobs:
   build-all:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -112,7 +112,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/PS2Recomp
-          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'recomp/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+          key: gamecode-${{ hashFiles('ps2xAnalyzer/**', 'ps2xIOP/**', 'ps2xRecomp/**', 'ps2xRuntime/**', 'CMakeLists.txt', 'games/nsun5/*.py', 'games/nsun5/vu1_native/**', 'games/nsun5/runtime/**', 'games/nsun5/overlays.py', 'games/nsun5/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Generate C++ game code with PS2Recomp
         if: steps.gamecode.outputs.cache-hit != 'true'
@@ -121,25 +121,13 @@ jobs:
           B="$here/build"; B_DISC="$B/disc"; B_GEN="$B/gen"
           mkdir -p "$B_GEN"
           python3 "$here/tools/nsun5.py" prepelf "$B_DISC/SLES_556.05" "$B_GEN/nsun5_split.elf"
-          git clone https://github.com/ran-j/PS2Recomp "$B/PS2Recomp"
-          git -C "$B/PS2Recomp" checkout -q -f e563698
-          for p in "$here"/recomp/patches/*.patch; do
-            name=$(basename "$p")
-            case "$name" in
-              0111-*.patch|0112-*.patch|0116-*.patch) continue ;;
-            esac
-            echo "patch: $name"
-            git -C "$B/PS2Recomp" apply "$p"
-          done
-          git -C "$B/PS2Recomp" checkout -q -- ps2xRuntime/src/lib/Kernel/EeScheduler.cpp ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp ps2xRuntime/src/lib/Kernel/Stubs/MemoryCard.cpp
-          # VU1 native blocks, generated from the game's own microcode (tools/vu_native), newer than patch 0114's
-          cp "$here"/recomp/vu1_native/* "$B/PS2Recomp/ps2xRuntime/src/lib/vu/"
-          echo "patch: 0111 (Pad.cpp)"
-          git -C "$B/PS2Recomp" apply --include="ps2xRuntime/src/lib/Kernel/Stubs/Pad.cpp" "$here"/recomp/patches/0111-*.patch
-          echo "patch: 0112 (EeScheduler.cpp + MemoryCard.cpp)"
-          git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0112-*.patch
-          echo "patch: 0116 (EeScheduler.cpp, after 0112)"
-          git -C "$B/PS2Recomp" apply "$here"/recomp/patches/0116-*.patch
+          # NTSC mode goes in after prepelf, which recognises the disc ELF by its hash
+          [ ! -f "$here/games/nsun5/ntsc.py" ] || python3 "$here/games/nsun5/ntsc.py" "$B_GEN/nsun5_split.elf" "$B_GEN/nsun5_split.elf"
+          # PS2Recomp is part of this repository (ps2x*, commit e563698 with NSUN5's changes); build from a copy
+          rm -rf "$B/PS2Recomp"; mkdir -p "$B/PS2Recomp"
+          cp -a "$here"/ps2xAnalyzer "$here"/ps2xIOP "$here"/ps2xRecomp "$here"/ps2xRuntime "$here"/ps2xTest "$here"/CMakeLists.txt "$B/PS2Recomp/"
+          # VU1 native blocks, generated from the game's own microcode (tools/vu_native)
+          cp "$here"/games/nsun5/vu1_native/* "$B/PS2Recomp/ps2xRuntime/src/lib/vu/"
           cmake -S "$B/PS2Recomp" -B "$B/PS2Recomp/build-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DPS2X_BUILD_RUNTIME=OFF -DPS2X_BUILD_TEST=OFF -DPS2X_BUILD_STUDIO=OFF
           cmake --build "$B/PS2Recomp/build-tools" -j"$(nproc)"
@@ -170,6 +158,8 @@ jobs:
             others=(); for e in "$B_GEN"/ovl/*/*.elf; do [ "$e" = "$B_GEN/ovl/$n/$n.elf" ] || others+=("$e"); done
             python3 "$here/tools/nsun5.py" ovlelf "$bin" "$B_GEN/ovl/$n/$n.elf" --from "$B_GEN/nsun5_split.elf" "${others[@]}" >/dev/null
           done
+          # after every ovlelf: PLUS time constants inside the battle overlay (the signature still uses the disc BIN)
+          python3 "$here/games/nsun5/ntsc.py" "$B_GEN/ovl/btl/btl.elf" "$B_GEN/ovl/btl/btl.elf" BTL
           for bin in "$B_DISC"/PRG/*.BIN; do
             n=$(basename "$bin" .BIN | tr 'A-Z' 'a-z')
             head -c 4 "$bin" | grep -q MWo3 || continue
@@ -185,21 +175,21 @@ jobs:
               rm -rf output
               "$B/PS2Recomp/build-tools/ps2xRecomp/ps2_recomp" cfg.toml > recomp.log 2>&1
             )
-            [ ! -f "$here/recomp/un5fps/apply.py" ] || python3 "$here/recomp/un5fps/apply.py" "$d/output" "$n"
-            python3 "$here/recomp/overlays.py" "$n" "$bin" "$d/output" "$B_GEN/ovl/modules" >/dev/null
+            [ ! -f "$here/games/nsun5/un5fps/apply.py" ] || python3 "$here/games/nsun5/un5fps/apply.py" "$d/output" "$n"
+            python3 "$here/games/nsun5/overlays.py" "$n" "$bin" "$d/output" "$B_GEN/ovl/modules" >/dev/null
             names+=("$n")
           done
-          python3 "$here/recomp/overlays.py" --list "$B_GEN/ovl/modules" "${names[@]}"
+          python3 "$here/games/nsun5/overlays.py" --list "$B_GEN/ovl/modules" "${names[@]}"
           rt="$B/PS2Recomp/ps2xRuntime"
           find "$rt/src/runner" \( -name '*.cpp' -o -name '*.h' -o -name '*.inc' \) ! -name 'main.cpp' -delete
           cp "$B_GEN"/output/*.cpp "$rt/src/runner/"
           cp "$B_GEN"/output/*.h "$rt/include/"
           cp "$B_GEN"/ovl/modules/* "$rt/src/runner/"
-          cp "$here"/recomp/runtime/*.cpp "$rt/src/runner/"
-          if [ -f "$here/recomp/un5fps/apply.py" ]; then
-            python3 "$here/recomp/un5fps/apply.py" "$rt/src/runner" elf
-            cp "$here/recomp/un5fps/un5k.h" "$rt/include/"
-            cp "$here/recomp/un5fps/un5k.cpp" "$rt/src/runner/"
+          cp "$here"/games/nsun5/runtime/*.cpp "$rt/src/runner/"
+          if [ -f "$here/games/nsun5/un5fps/apply.py" ]; then
+            python3 "$here/games/nsun5/un5fps/apply.py" "$rt/src/runner" elf
+            cp "$here/games/nsun5/un5fps/un5k.h" "$rt/include/"
+            cp "$here/games/nsun5/un5fps/un5k.cpp" "$rt/src/runner/"
           fi
 
       - name: Trim generator tools before caching
@@ -210,7 +200,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/PS2Recomp
-          key: gamecode-${{ hashFiles('recomp/patches/**', 'recomp/vu1_native/**', 'recomp/runtime/**', 'recomp/overlays.py', 'recomp/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
+          key: gamecode-${{ hashFiles('ps2xAnalyzer/**', 'ps2xIOP/**', 'ps2xRecomp/**', 'ps2xRuntime/**', 'CMakeLists.txt', 'games/nsun5/*.py', 'games/nsun5/vu1_native/**', 'games/nsun5/runtime/**', 'games/nsun5/overlays.py', 'games/nsun5/un5fps/**', 'tools/nsun5.py', 'build/disc/**', '.github/workflows/build.yml') }}
 
       - name: Stub optional private Nominum-Render
         run: |
@@ -221,7 +211,7 @@ jobs:
                 "$RUNNER_TEMP/nominum_stub/core/vu1/vu1_lower.cpp" \
                 "$RUNNER_TEMP/nominum_stub/core/vu1/vu_fast.cpp" \
                 "$RUNNER_TEMP/nominum_stub/core/vu1/rec_none.cpp"
-          cat > recomp/android/host/hl_nominum_vu1.cpp << 'STUBEOF'
+          cat > android/host/hl_nominum_vu1.cpp << 'STUBEOF'
           #include <cstdio>
           namespace hl_nominum_vu1 { void setup() { std::fprintf(stderr, "[nvu1] stubbed (PS2Recomp VU1/VIF1)\n"); } }
           STUBEOF
@@ -255,8 +245,69 @@ jobs:
             git clone --depth 1 --recurse-submodules https://github.com/bylaws/libadrenotools.git "$RUNNER_TEMP/libadrenotools"
           fi
           export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
-          bash recomp/android/build_nsun5port.sh
+          bash android/build_nsun5port.sh
           rm -rf build/android-nsun5port # already copied to jniLibs; frees disk
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - name: Restore generated Japanese game code
+        id: jpcode
+        uses: actions/cache/restore@v4
+        with:
+          path: build/jp/PS2Recomp
+          key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
+
+      - name: Generate Japanese game code
+        id: jpgen
+        if: steps.jpcode.outputs.cache-hit != 'true'
+        continue-on-error: true # a Japanese failure still leaves the European APK
+        run: bash tools/jp/gen.sh
+
+      - name: Save generated Japanese game code
+        if: steps.jpgen.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: build/jp/PS2Recomp
+          key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
+
+      - name: Extra swap
+        continue-on-error: true
+        run: |
+          sudo fallocate -l 12G /swapjp
+          sudo chmod 600 /swapjp
+          sudo mkswap /swapjp
+          sudo swapon /swapjp
+
+      - name: Build libnsac2port.so
+        if: steps.jpcode.outputs.cache-hit == 'true' || steps.jpgen.outcome == 'success'
+        continue-on-error: true
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_MAXSIZE: 3G
+          CCACHE_COMPILERCHECK: content
+          HL_LTO_CACHE: ${{ github.workspace }}/.thinlto
+        run: |
+          rm -rf build/PS2Recomp   # the European tree is built already; frees disk
+          export HL_JP=ON
+          export PS2R="$PWD/build/jp/PS2Recomp"
+          export FFMPEG="$RUNNER_TEMP/ffmpeg-arm64"
+          export ARMSX2="$RUNNER_TEMP/ARMSX2"
+          export HL_NOMINUM_DIR="$RUNNER_TEMP/nominum_stub"
+          export ADRENOTOOLS="$RUNNER_TEMP/libadrenotools"
+          bash android/build_nsun5port.sh
+          rm -rf build/android-nsun5port-jp
+
+      - name: Upload Japanese logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsun5-jp-logs
+          path: build/jp/gen/**/*.log
+          if-no-files-found: ignore
+
+      - name: List libraries
+        run: |
           ls -lh app/src/main/jniLibs/arm64-v8a/
 
       - name: Save compile cache

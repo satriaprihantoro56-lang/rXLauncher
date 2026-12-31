@@ -25,12 +25,12 @@ object SettingDefs {
 
     val GRAPHICS = listOf(
         Choice("Resolusi Render", EngineSettings.RES_PCT, 100, listOf(50, 75, 100, 125, 150), listOf("50%", "75%", "100%", "125%", "150%")),
-        Choice("FPS", EngineSettings.FPS_MODE, 30, listOf(30, 60), listOf("30", "60 (uji)")),
+        Choice("FPS", EngineSettings.FPS_MODE, 30, listOf(30, 60), listOf("30", "60")),
         Choice("Frame Generation", EngineSettings.FRAMEGEN, 1, listOf(1, 2, 3, 4), listOf("Mati", "2x", "3x", "4x")),
         Choice("Filter Tekstur", EngineSettings.FILTER, 0, listOf(0, 1), listOf("Asli", "Tajam")),
     )
 
-    val SKIP_INTRO = Choice("Lewati Intro", EngineSettings.SKIP_INTRO, 1, listOf(0, 1), listOf("Mati", "Nyala"))
+    val SKIP_INTRO = Choice("Lewati Intro", EngineSettings.SKIP_INTRO, 0, listOf(0, 1), listOf("Mati", "Nyala"))
 
     // Reset values used by "Kembalikan ke bawaan".
     val DEFAULTS: Map<String, Int> = mapOf(
@@ -46,6 +46,6 @@ object SettingDefs {
         EngineSettings.ACCURATE to 0,
         EngineSettings.VU_NATIVE to 1,
         EngineSettings.TEXT_ID to 1,
-        EngineSettings.SKIP_INTRO to 1,
+        EngineSettings.SKIP_INTRO to 0,
     )
 }

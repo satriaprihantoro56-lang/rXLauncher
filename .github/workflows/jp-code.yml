@@ -1,0 +1,25 @@
+name: Generate NSUN5 Japan code (experimental)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  jp-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends cmake ninja-build python3 unzip g++
+      - name: Generate
+        run: bash tools/jp/gen.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nsun5-jp-code
+          path: |
+            build/jp/gen/**/*.log
+            build/jp/gen/**/*.toml
+            build/jp/gen/**/*.csv
+            build/jp/gen/output
+            build/jp/gen/ovl/modules

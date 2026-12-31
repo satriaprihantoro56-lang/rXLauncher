@@ -46,14 +46,8 @@ class GameDataInstaller(
     
     fun openBase(): ParcelFileDescriptor? = baseUri()?.let { runCatching { resolver.openFileDescriptor(it, "r") }.getOrNull() }
 
-    suspend fun install(uri: Uri, report: (InstallState.Working) -> Unit): InstallState.Installed = withContext(Dispatchers.IO) {
-        if (uri.scheme == "content") {
-            try {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: SecurityException) {
-                throw Stop(context.getString(R.string.err_permission))
-            }
-        }
+    /** Checks the image, copies all of it into the app and lists it in the disc library. */
+    suspend fun install(uri: Uri, report: (InstallState.Working) -> Unit): DiscLibrary.Disc = withContext(Dispatchers.IO) {
         val pfd = resolver.openFileDescriptor(uri, "r") ?: throw Stop(context.getString(R.string.err_open_file))
         pfd.use {
             val iso = try {
@@ -63,12 +57,42 @@ class GameDataInstaller(
             }
             iso.use {
                 report(InstallState.Working(context.getString(R.string.step_checking), 0f, context.getString(R.string.detail_finding)))
-                verify(iso, report)
-                copyBoot(iso, report).also {
-                    val old = baseUri()
-                    if (old != null && old != uri) runCatching { resolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    paths.isoUri.writeText(uri.toString())
+                // The Japanese disc: its own engine library, the game as it is
+                val japan = isJapan(iso)
+                if (japan) verifyJapan(iso) else verify(iso, report)
+                val library = DiscLibrary(paths)
+                val serial = if (japan) KnownVersions.JP_SERIAL else KnownVersions.BASE_SERIAL
+                val out = library.freeName(serial)
+                val part = File(out.path + ".part")
+                val total = iso.length
+                val free = StatFs(paths.root.path).availableBytes
+                if (free < total + 128L * 1024 * 1024) throw Stop(context.getString(R.string.err_space, formatBytes(total), formatBytes(free)))
+                try {
+                    var done = 0L
+                    var shown = -1
+                    copyOut(iso, 0L, total, part, ByteBuffer.allocateDirect(4 shl 20)) { n ->
+                        done += n
+                        val percent = (done * 100 / total).toInt()
+                        if (percent != shown) {
+                            shown = percent
+                            report(InstallState.Working("Menyalin disc", percent / 100f, "$percent%"))
+                        }
+                    }
+                    if (part.length() != total || !part.renameTo(out)) throw Stop(context.getString(R.string.err_copy_short, out.name))
+                } finally {
+                    part.delete()
                 }
+                val disc = DiscLibrary.Disc(out, serial)
+                try {
+                    if (disc.playable && !paths.installedMarker.exists()) copyBoot(iso, serial, report)
+                } catch (e: Throwable) {
+                    out.delete()
+                    throw e
+                }
+                library.add(disc)
+                // The disc just imported is the one to play (no effect if it cannot be played). The others stay listed.
+                library.makeTop(disc)
+                disc
             }
         }
     }
@@ -81,7 +105,9 @@ class GameDataInstaller(
         return line.substringAfter('=').trim().substringAfterLast('\\').substringBefore(';').trim().ifEmpty { null }
     }
 
-    private suspend fun verify(iso: IsoImage, report: (InstallState.Working) -> Unit) {
+    /** True for a European disc that is not the clean dump. It is accepted: its data is used, but the program that
+     *  runs is still the recompiled original one, so changes to the game's code have no effect (or may crash). */
+    private suspend fun verify(iso: IsoImage, report: (InstallState.Working) -> Unit): Boolean {
         val boot = bootName(iso) ?: throw Stop(context.getString(R.string.err_not_ps2))
         val elf = iso.find(boot) ?: throw Stop(context.getString(R.string.err_not_ps2))
         report(InstallState.Working(context.getString(R.string.step_checking), 0.05f, context.getString(R.string.detail_checksums)))
@@ -91,22 +117,23 @@ class GameDataInstaller(
         if (!boot.equals(KnownVersions.BASE_ELF, ignoreCase = true)) {
             throw Stop(context.getString(R.string.err_not_nsun5, boot.replace('_', '-').replace(".", "")))
         }
-        if (elfSha != KnownVersions.BASE_ELF_SHA256) throw Stop(context.getString(R.string.err_base_modified))
+        var modified = elfSha != KnownVersions.BASE_ELF_SHA256
         var i = 0
         for ((path, want) in KnownVersions.BASE_OVERLAYS) {
             coroutineContext.ensureActive()
             val e = iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
-            if (sha256(iso, e) != want) throw Stop(context.getString(R.string.err_base_modified))
+            if (sha256(iso, e) != want) modified = true
             i++
             report(InstallState.Working(context.getString(R.string.step_checking), 0.05f + 0.1f * i / KnownVersions.BASE_OVERLAYS.size, path))
         }
+        if (modified) return true
         val sha = imageSha256(iso) { percent ->
             report(InstallState.Working(context.getString(R.string.step_checking), 0.15f + 0.85f * percent / 100, context.getString(R.string.detail_image_checksum, percent)))
         }
-        if (sha != KnownVersions.BASE_ISO_SHA256) throw Stop(context.getString(R.string.err_base_not_redump, sha, KnownVersions.BASE_ISO_SHA256))
+        return sha != KnownVersions.BASE_ISO_SHA256
     }
 
-    private suspend fun copyBoot(iso: IsoImage, report: (InstallState.Working) -> Unit): InstallState.Installed {
+    private suspend fun copyBoot(iso: IsoImage, serial: String, report: (InstallState.Working) -> Unit): InstallState.Installed {
         val take = iso.files.filter { isBootFile(it) }
         val total = take.sumOf { it.size }
         val free = StatFs(paths.root.path).availableBytes
@@ -119,7 +146,10 @@ class GameDataInstaller(
         var files = 0
         for (f in take) {
             coroutineContext.ensureActive()
-            val out = File(paths.boot, f.path.uppercase())
+            // The Japanese engine always opens SLPS_258.37, whatever the mod named its program.
+            val name = f.path.uppercase()
+            val renamed = serial == KnownVersions.JP_SERIAL && name == KnownVersions.BASE_ELF
+            val out = File(paths.boot, if (renamed) KnownVersions.JP_ELF else name)
             out.parentFile?.mkdirs()
             copyOut(iso, f.offset, f.size, out, buf)
             if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
@@ -128,8 +158,44 @@ class GameDataInstaller(
             val percent = if (total > 0) (done * 100 / total).toInt() else 100
             report(InstallState.Working(context.getString(R.string.step_extracting), done.toFloat() / total.coerceAtLeast(1), context.getString(R.string.detail_extract, percent, files)))
         }
-        paths.installedMarker.writeText("version=${KnownVersions.BASE_SERIAL}\nfiles=$files\nbytes=$total\nlayout=recomp\n")
+        paths.installedMarker.writeText("version=$serial\nfiles=$files\nbytes=$total\nlayout=recomp\n")
         return InstallState.Installed(files, total)
+    }
+
+    /** By content, not only by name: Japanese mods often rename the program to SLES_556.05.
+     *  Those discs have no PRG/TEXT*.BIN, and their program keeps the Japanese size. */
+    private fun isJapan(iso: IsoImage): Boolean {
+        val boot = bootName(iso) ?: return false
+        if (boot.equals(KnownVersions.JP_ELF, ignoreCase = true)) return true
+        val elf = iso.find(boot) ?: return false
+        return elf.size == KnownVersions.JP_ELF_SIZE && iso.find("PRG/TEXTENG.BIN") == null
+    }
+
+    /** Data mods are accepted. A program with another size carries added code, which the recompiled
+     *  engine cannot run (black screen): refused with the reason. */
+    private fun verifyJapan(iso: IsoImage) {
+        val boot = bootName(iso) ?: throw Stop(context.getString(R.string.err_not_ps2))
+        val elf = iso.find(boot) ?: throw Stop(context.getString(R.string.err_not_ps2))
+        for (path in KnownVersions.JP_FILES.keys) {
+            if (path == KnownVersions.JP_ELF) continue
+            iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
+        }
+        if (elf.size != KnownVersions.JP_ELF_SIZE) throw Stop(
+            "Mod ini menambah kode game sendiri, jadi belum bisa dijalankan (butuh code pack khusus)."
+        )
+    }
+
+    /** The boot files must be those of the disc that is played: copied again after a change of region. */
+    suspend fun ensureBoot() = withContext(Dispatchers.IO) {
+        val top = DiscLibrary(paths).list().firstOrNull()?.takeIf { it.playable } ?: return@withContext
+        // Two European discs share a serial (clean and modified): remember which file the boot files came from.
+        val tag = File(paths.boot, ".disc")
+        val id = "${top.file.name}:${top.file.length()}:${top.file.lastModified()}"
+        if (paths.installedMarker.exists() && installedSerial(paths) == top.serial && runCatching { tag.readText() }.getOrNull() == id) return@withContext
+        FileInputStream(top.file).use { input ->
+            IsoImage(input.channel).use { copyBoot(it, top.serial) {} }
+        }
+        tag.writeText(id)
     }
 
     fun uninstall() {
@@ -140,6 +206,9 @@ class GameDataInstaller(
     }
 
     companion object {
+        fun installedSerial(paths: GamePaths): String = runCatching {
+            paths.installedMarker.readLines().first { it.startsWith("version=") }.substringAfter('=')
+        }.getOrDefault(KnownVersions.BASE_SERIAL)
         
         fun isBootFile(e: IsoImage.Entry): Boolean {
             val u = e.path.uppercase()

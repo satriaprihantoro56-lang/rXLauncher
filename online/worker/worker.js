@@ -3,7 +3,7 @@
 // (port/tagnet-worker there). It never carries the game itself: it gives a room a six-digit code, tells the two players
 // each other's addresses (what each phone found out about itself: its own network and STUN), and passes the match's
 // packets on through the room's own relay (a Durable Object, below) when the two phones cannot reach each other directly.
-// The match goes between the phones over UDP (recomp/android/host/online/link.cpp), through the relay only when it must.
+// The match goes between the phones over UDP (android/host/online/link.cpp), through the relay only when it must.
 //
 // Requests: POST /v1/<what> with a JSON body; answers are JSON (errors: {error: "..."} with a 4xx status).
 //   /v1/hello  {v, game, fp?}                           -> {ok, v, game, colo, country, time, waiting?}   (the app's connection
@@ -26,7 +26,7 @@
 //       behind (it searched, then searched again) is not the one it is given.
 //   GET /v1/ws?code=&key=   (a WebSocket)              the room's relay: the room's own Durable Object (Nsun5Relay)
 //                      passes binary messages between the host and the guest, as they are.
-// `v` is the network version (HL_NET_VERSION in recomp/android/host/online/net_version.h and Online.NET_VERSION in the app):
+// `v` is the network version (HL_NET_VERSION in android/host/online/net_version.h and Online.NET_VERSION in the app):
 // rooms only take games of their own version and of the same game. `fp` is what must be the same on both phones for the
 // two games to stay the same (the app's build and the mods switched on): a room only takes a guest with the host's.
 // `addrs` is a list of up to eight "ip:port"; `seen` is the address this Worker saw a player under. `opts` are the host's

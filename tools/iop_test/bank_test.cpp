@@ -1,5 +1,5 @@
 #include <cstdio>
-#include "../../recomp/android/host/game/iop_native/sndbank.h"
+#include "../../android/host/game/iop_native/sndbank.h"
 // pakai: bank_test SNDDATA.BIN
 int main(int argc, char **argv)
 {

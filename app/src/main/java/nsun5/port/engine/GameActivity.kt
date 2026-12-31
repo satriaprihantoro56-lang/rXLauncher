@@ -134,6 +134,13 @@ class GameActivity : Activity() {
             es.set(EngineSettings.FRAMEGEN, 1)
             es.set("mig_245", 1)
         }
+        // v2.73: once, the v1.96 recipe (the game at its own rate + Frame Generation 2x). mig_245 had turned
+        // frame generation off, and 60 FPS mode drops to 30 in fights on this class of phone.
+        if (es.get("mig_273", 0) == 0) {
+            es.set(EngineSettings.FPS_MODE, 30)
+            es.set(EngineSettings.FRAMEGEN, 2)
+            es.set("mig_273", 1)
+        }
         runCatching {
             val am = getSystemService(android.app.ActivityManager::class.java)
             val memInfo = android.app.ActivityManager.MemoryInfo()
@@ -181,6 +188,12 @@ class GameActivity : Activity() {
         online = runCatching { OnlineGame.from(this, paths) }.getOrNull()
         super.onCreate(savedInstanceState)
         NativePlatformBridge.attach(this)
+        nsun5.port.data.DiscLibrary.jpEngine = EngineBridge.has(this, EngineBridge.JP_LIBRARY)
+        runCatching {
+            kotlinx.coroutines.runBlocking {
+                nsun5.port.data.GameDataInstaller(this@GameActivity, paths, contentResolver).ensureBoot()
+            }
+        }.onFailure { bootLog("boot files of the disc: ${it.message}") }
         val libName = engineLibrary()
         bootLog("loading library: $libName")
         NativePlatformBridge.load(libName)
@@ -1192,8 +1205,11 @@ class GameActivity : Activity() {
         mark.writeText(want + "\n")
     }
 
-    private fun engineLibrary(): String =
-        EngineBridge.libraryFor(this, nsun5.port.data.GamePaths(this).activeMods)
+    private fun engineLibrary(): String {
+        val game = nsun5.port.data.GamePaths(this)
+        val japan = nsun5.port.data.GameDataInstaller.installedSerial(game) == nsun5.port.data.KnownVersions.JP_SERIAL
+        return if (japan) EngineBridge.JP_LIBRARY else EngineBridge.libraryFor(this, game.activeMods)
+    }
 
     
     private var iso: android.os.ParcelFileDescriptor? = null
