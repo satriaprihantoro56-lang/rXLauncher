@@ -38,7 +38,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
     private val stateFile get() = File(paths.modLibrary, "mods.txt")
 
     fun listMods(): List<FileMod> {
-        val dirs = paths.modLibrary.listFiles { f -> f.isDirectory }.orEmpty().associateBy { it.name }
+        val dirs = paths.modLibrary.listFiles { f -> f.isDirectory && !f.name.startsWith("_") }.orEmpty().associateBy { it.name }
         val state = readState()
         val ordered = state.map { it.first }.filter { it in dirs } + dirs.keys.filter { k -> state.none { it.first == k } }.sorted()
         return ordered.map { id ->
@@ -80,7 +80,7 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
 
     
     private fun apply(mods: List<FileMod>) {
-        paths.activeMods.writeText(mods.filter { it.enabled }.joinToString("\n", postfix = "\n") { "modlib/${it.id}/disc" })
+        paths.activeMods.writeText(mods.filter { it.enabled }.joinToString("\n", postfix = "\n") { "mod/${it.id}/disc" })
     }
 
     
@@ -126,6 +126,21 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         val elf = iso.find(boot) ?: throw Stop(context.getString(R.string.err_not_ps2))
         onProgress(context.getString(R.string.detail_checksums))
         val elfSha = GameDataInstaller.sha256(iso, elf)
+        // The base decides the region. Japanese mods often name their program SLES_556.05.
+        val japan = bootName(base).equals(KnownVersions.JP_ELF, ignoreCase = true)
+        val modJapan = boot.equals(KnownVersions.JP_ELF, ignoreCase = true) ||
+            (elf.size == KnownVersions.JP_ELF_SIZE && iso.find("PRG/TEXTENG.BIN") == null)
+        if (modJapan && !japan) throw Stop("Ini mod disc Jepang. Pilih dulu disc Jepang asli sebagai disc teratas.")
+        if (japan && !modJapan) throw Stop("Ini bukan mod disc Jepang. Pilih dulu disc Eropa asli sebagai disc teratas.")
+        if (japan) {
+            for ((path, want) in KnownVersions.JP_FILES) {
+                val e = base.find(path)
+                if (e == null || GameDataInstaller.sha256(base, e) != want)
+                    throw Stop("Disc dasar Jepang bukan yang asli ($path beda). Import disc Jepang asli dulu.")
+            }
+        }
+        val baseElf = if (japan) KnownVersions.JP_ELF else KnownVersions.BASE_ELF
+        val baseElfSha = if (japan) KnownVersions.JP_FILES.getValue(KnownVersions.JP_ELF) else KnownVersions.BASE_ELF_SHA256
         val known = KnownVersions.modByElf(elfSha)
         val isoSha = GameDataInstaller.imageSha256(iso) { percent ->
             onProgress(context.getString(R.string.detail_image_checksum, percent))
@@ -141,19 +156,21 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         var seen = 0L
         var files = 0
         var bytes = 0L
-        var code = elfSha != KnownVersions.BASE_ELF_SHA256 || !boot.equals(KnownVersions.BASE_ELF, ignoreCase = true)
+        var code = elfSha != baseElfSha || (!japan && !boot.equals(baseElf, ignoreCase = true))
         val buf = ByteBuffer.allocateDirect(1 shl 20)
         try {
             for (f in iso.files) {
                 coroutineContext.ensureActive()
-                val b = base.find(f.path)
+                // the Japanese engine opens SLPS_258.37, whatever the mod named its program
+                val path = if (japan && f.path.equals(boot, ignoreCase = true)) KnownVersions.JP_ELF else f.path.uppercase()
+                val b = base.find(path)
                 val same = b != null && b.size == f.size && sameBytes(iso, f, base, b) { n ->
                     seen += n
                     onProgress(context.getString(R.string.detail_compare, (seen * 100 / total).toInt(), f.path))
                 }
                 if (b == null || b.size != f.size) seen += f.size
                 if (same) continue
-                val out = File(disc, f.path.uppercase())
+                val out = File(disc, path)
                 out.parentFile?.mkdirs()
                 GameDataInstaller.copyOut(iso, f.offset, f.size, out, buf)
                 if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
@@ -172,7 +189,8 @@ class Mods(private val context: Context, private val paths: GamePaths, private v
         }
         val p = Properties()
         p["name"] = known?.name ?: context.getString(R.string.mod_unknown_name, boot)
-        p["boot"] = boot
+        p["boot"] = if (japan) KnownVersions.JP_ELF else boot
+        if (japan) p["region"] = "jp"
         p["elf_sha256"] = elfSha
         p["iso_sha256"] = isoSha
         p["files"] = files.toString()

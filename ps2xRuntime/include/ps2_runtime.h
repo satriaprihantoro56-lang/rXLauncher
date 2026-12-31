@@ -582,5 +582,8 @@ extern PS2OverlayResolver g_ps2OverlayResolver;
 extern void (*g_hlVsyncHook)(PS2Runtime *runtime, uint64_t tick);
 // NSUN5: called at the end of loadELF (the EE interpreter, recomp/runtime/hl_interp.cpp)
 extern void (*g_hlAfterElfLoad)(PS2Runtime *runtime, const std::string &elfPath);
+// NSUN5: a mod with its own code is running: changed functions are interpreted, and recompiled tail jumps must go
+// through the table instead of calling each other directly (set before the game's first instruction, then constant)
+extern bool g_hlCodePatched;
 
 #endif // PS2_RUNTIME_H

@@ -34,7 +34,7 @@ object EngineBridge {
     
     fun libraryFor(context: Context, activeMods: java.io.File): String {
         val ids = runCatching { activeMods.readLines() }.getOrDefault(emptyList())
-            .map { it.trim() }.filter { it.startsWith("modlib/") }.map { it.removePrefix("modlib/").substringBefore('/') }
+            .map { it.trim() }.filter { it.startsWith("mod/") }.map { it.removePrefix("mod/").substringBefore('/') }
         return ids.map { forCpu(packOf(it)) }.firstOrNull { has(context, it) } ?: forCpu(LIBRARY)
     }
 }

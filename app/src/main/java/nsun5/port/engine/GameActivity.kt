@@ -58,8 +58,8 @@ class GameActivity : Activity() {
     private fun readActiveRendererLabel(): String {
         val raw = runCatching {
             listOf(
-                File(paths.root, "active_renderer.txt"),
-                File(paths.root, "gsx/active_renderer.txt"),
+                File(paths.sys, "active_renderer.txt"),
+                File(paths.sys, "gsx/active_renderer.txt"),
             ).firstOrNull { it.isFile }?.readText()?.trim()
         }.getOrNull()
         return if (!raw.isNullOrEmpty()) raw else "Vulkan"
@@ -102,7 +102,7 @@ class GameActivity : Activity() {
 
     private fun bootLog(msg: String) {
         runCatching {
-            val f = File(paths.root, "nsun5_boot.txt")
+            val f = File(paths.sys, "nsun5_boot.txt")
             f.appendText("[kt] ${java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date())} $msg\n")
         }
     }
@@ -118,7 +118,7 @@ class GameActivity : Activity() {
         }
         processStarted = true
         paths = GamePaths(this).also { it.ensure() }
-        runCatching { File(paths.root, "nsun5_boot.txt").writeText("=== NSUN5 boot ===\n") }
+        runCatching { File(paths.sys, "nsun5_boot.txt").writeText("=== NSUN5 boot ===\n") }
         bootLog("onCreate start")
         es = EngineSettings(paths.settings)
         es.set(EngineSettings.FPS60, 0) // v2.14: one FPS setting only; the old pacer stays off
@@ -146,7 +146,7 @@ class GameActivity : Activity() {
             val memInfo = android.app.ActivityManager.MemoryInfo()
             am?.getMemoryInfo(memInfo)
             val totalRamGb = memInfo.totalMem / (1024L * 1024L * 1024L)
-            val isMali = runCatching { File(paths.root, "gpu_name.txt").takeIf { it.isFile }?.readText()?.contains("mali", ignoreCase = true) == true }.getOrDefault(false)
+            val isMali = runCatching { File(paths.sys, "gpu_name.txt").takeIf { it.isFile }?.readText()?.contains("mali", ignoreCase = true) == true }.getOrDefault(false)
             val ui = getSharedPreferences("nsun5_migrate", MODE_PRIVATE)
             if (!ui.getBoolean("full_v1", false)) {
                 ui.edit().putBoolean("full_v1", true).apply()
@@ -171,7 +171,7 @@ class GameActivity : Activity() {
                 android.util.Log.i("nsun5", "Low-end device detected (${totalRamGb}GB RAM): applied playable defaults")
             }
         }
-        padStore = PadMapStore(paths.root)
+        padStore = PadMapStore(paths.sys)
         padMap = padStore.load()
         translator.map = padMap
         runCatching {
@@ -181,7 +181,7 @@ class GameActivity : Activity() {
             if (es.get(EngineSettings.LANG, -1) != lang) es.set(EngineSettings.LANG, lang)
         }
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        store = TouchStore(paths.root)
+        store = TouchStore(paths.sys)
         installDataList()
         runCatching { copyGsxResources() }
         runCatching { nsun5.port.data.ModSaves.prepare(paths) }
@@ -1095,7 +1095,7 @@ class GameActivity : Activity() {
     
     private fun installDataList() {
         for (name in listOf("libbt3.so.dat", "libbt3.so.rel", "libbt3.so.mem")) {
-            val out = File(paths.root, name)
+            val out = File(paths.sys, name)
             runCatching {
                 assets.open(name).use { input ->
                     val bytes = input.readBytes()
@@ -1105,11 +1105,11 @@ class GameActivity : Activity() {
                 }
             }
         }
-        val stamp = File(paths.root, ".engine-files")
+        val stamp = File(paths.sys, ".engine-files")
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString() }.getOrDefault("0")
         if (!stamp.exists() || stamp.readText() != version) {
             runCatching {
-                copyAssetTree("engine", paths.root)
+                copyAssetTree("engine", paths.sys)
                 stamp.writeText(version)
             }.onFailure { android.util.Log.w("nsun5", "engine files: $it") }
         }
@@ -1175,7 +1175,7 @@ class GameActivity : Activity() {
         val names = assets.list("gsx") ?: return
         if ("version.txt" !in names) return
         val want = assets.open("gsx/version.txt").use { it.readBytes().decodeToString().trim() }
-        val dst = File(paths.root, "gsx")
+        val dst = File(paths.sys, "gsx")
         val cache = File(dst, "ARMSX2/cache")
         val files = assets.list("gsx/cache").orEmpty()
         files.filter { it.endsWith(".bin") && it.removeSuffix(".bin") + ".idx" in files }.forEach { bin ->
@@ -1223,7 +1223,7 @@ class GameActivity : Activity() {
             "/proc/self/fd/${iso!!.fd}"
         }.getOrDefault("")
         runCatching {
-            assets.open("TEXTIND.BIN").use { src -> java.io.File(paths.root, "TEXTIND.BIN").outputStream().use { src.copyTo(it) } }
+            assets.open("TEXTIND.BIN").use { src -> java.io.File(paths.sys, "TEXTIND.BIN").outputStream().use { src.copyTo(it) } }
         }.onFailure { android.util.Log.e("nsun5", "TEXTIND.BIN: $it") }
         return arrayOf(paths.root.path, applicationInfo.nativeLibraryDir, driver?.dir?.path ?: "", driver?.library ?: "", isoArg)
     }

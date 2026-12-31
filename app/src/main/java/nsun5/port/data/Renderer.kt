@@ -13,7 +13,7 @@ object Renderer {
 
     
     fun gpuName(paths: GamePaths): String {
-        val cache = File(paths.root, "gpu_name.txt")
+        val cache = File(paths.sys, "gpu_name.txt")
         runCatching { cache.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
         val name = queryGlRenderer() ?: return ""
         runCatching { cache.writeText(name + "\n") }

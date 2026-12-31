@@ -39,7 +39,7 @@ object TrainingQueue {
     fun arm(paths: GamePaths, req: Request) {
         pending = req
         runCatching {
-            val dir = File(paths.root, "online").apply { mkdirs() }
+            val dir = File(paths.sys, "online").apply { mkdirs() }
             File(dir, "training.txt").writeText("1\n")
             val json = org.json.JSONObject()
                 .put("server", req.server)
@@ -56,7 +56,7 @@ object TrainingQueue {
     
     fun consume(paths: GamePaths): Request? {
         pending?.let { pending = null; return it }
-        val f = File(paths.root, "online/training_ui.json")
+        val f = File(paths.sys, "online/training_ui.json")
         if (!f.exists()) return null
         val text = runCatching { f.readText() }.getOrNull()
         runCatching { f.delete() }

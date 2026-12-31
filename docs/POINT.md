@@ -1,3 +1,131 @@
+# SERAH TERIMA SESI (2026-12-31, source v3.02) - BACA INI DULU
+
+## v3.02 - belum di-build / dites HP
+PERMINTAAN USER: ISO modifikasi di-import sebagai DISC (bukan lewat menu Mod), tanpa perlu disc asli.
+- tools/basesig.py + runtime/hl_base_sig.h: sidik jari kode asli (16 bit per 8 byte). games/nsun5/runtime/hl_base_sig.cpp = Eropa (dibuat alat itu); gen.sh menimpanya dengan Jepang.
+- hl_interp/nsun5_overlays memakai sidik jari; HL_MOD_CODE tidak dipakai lagi. Game asli: tidak ada yang diubah.
+- GameDataInstaller: ISO modifikasi Eropa/Jepang diterima; nama program boot disesuaikan.
+[VERIFIED] PC: asli 0 blok beda; 5 Plus, 2.28, Evolution terdeteksi; 3D kode sama. Cek sintaks hl_interp, overlays, main (PAL+JP). Kotlin dan jalannya di HP BELUM.
+[NEXT TARGET] CI (libnsac2port.so harus jadi). HP: import ISO 2.28 sebagai disc, kirim nsun5.log ([interp]).
+
+---
+
+# Serah terima v3.01 (lama)
+
+## v3.01 - belum di-build / dites HP
+Mod disc Jepang disambungkan (tahap C8 di peta):
+- nsun5_main.cpp: engine JP membaca mod_aktif.txt; mod dipilah lewat `region=jp` di mod.properties; kode mod selalu dibandingkan per fungsi.
+- Mods.kt: dasar = disc Jepang asli (dicek hash); program mod disimpan sebagai SLPS_258.37.
+- GameDataInstaller.kt: disc Jepang yang filenya beda dari asli ditolak -> dipasang lewat menu Mod.
+[VERIFIED] PC: nsun5_main.cpp cek sintaks PAL dan HL_JP (header tiruan, tanpa fault handler). Kotlin BELUM di-compile.
+[BELUM] libnsac2port.so belum pernah dipastikan jadi di CI (step continue-on-error). Disc Jepang asli belum dites di HP. Evolution: segmen 0x8f2000 belum diperiksa bentrok memorinya.
+[NEXT TARGET] CI: step "Generate Japanese game code" + "Build libnsac2port.so". HP: disc Jepang asli, lalu 2.28 lewat menu Mod, kirim nsun5.log.
+
+---
+
+# Serah terima v3.00 (lama)
+
+## v3.00 - belum di-build Android / dites HP
+Mod berkode (disc Eropa) sekarang disambungkan ke interpreter:
+- `nsun5_main.cpp`: program mod dengan kode beda DIPAKAI (dulu ditolak); `HL_MOD_CODE`=folder boot asli. Matikan: `HL_MODINTERP=0` di hl_env.txt.
+- `hl_interp.cpp` patchModCode: fungsi tabel utama yang word-nya beda dari ELF asli -> `hlInterpRun`.
+- `nsun5_overlays.cpp`: fungsi overlay dibandingkan dengan PRG asli saat resident; overlay dikenali dari header MWo3 kalau signature diubah mod; alamat tanpa fungsi (kode tambahan mod) -> interpreter.
+- `control_flow_emitter.cpp`: `J` ke fungsi lain lewat tabel saat `g_hlCodePatched`.
+[VERIFIED] PC: simulasi fungsi diubah -> J ke kode baru -> kembali; overlay diubah/tidak; titik resume tanpa slot. Cek sintaks hl_interp, overlays, emitter (clang x86). nsun5_main.cpp dan ps2_runtime.cpp TIDAK bisa dicek sintaks di sini.
+[BELUM] Jepang (2.28, Evolution): engine JP belum membaca mod. Hook game (FPS 60, teks Indonesia, un5k) hilang di fungsi yang diinterpretasi dan bisa bentrok dengan mod. Kecepatan belum diukur.
+[NEXT TARGET] CI build; HP: 5 Plus aktif (bahasa bukan Indonesia, FPS 60 mati dulu), kirim nsun5.log (cari "[interp]" dan "[nsun5] overlay"). Lalu matikan mod, pastikan game asli normal.
+
+## PETA SAMPAI SEMUA JALAN (berlaku mulai v3.00; menggantikan "Peta kerja" lama di bawah)
+Urut. Satu tahap selesai = sudah dites di HP, bukan cuma ditulis.
+
+A. Build dan game asli aman
+1. [ ] Push v3.00, CI hijau (v2.96-v3.00 belum pernah di-build). Gagal: kirim log CI.
+2. [ ] HP tanpa mod: migrasi folder aman (ISO, save, mod, tekstur, setting, tombol sentuh), game asli normal. Backup save dulu.
+
+B. Mod berkode Eropa
+3. [ ] 5 Plus (bahasa bukan Indonesia, FPS 60 mati): menu, fight, Master Mode. Kirim nsun5.log ([interp], [nsun5] overlay).
+4. [ ] Perbaiki crash/hitam dari log itu. Ulang sampai satu match tamat.
+5. [ ] Mod 3D dan mod data (tekstur, model, suara): tetap jalan.
+6. [ ] 5 Plus + FPS 60 + teks Indonesia: tentukan bentrok atau tidak (hook hilang di fungsi yang diinterpretasi, TEXT*.BIN mod).
+
+C. Mod Jepang (Accel 2.28, Evolution)
+7. [ ] CI: libnsac2port.so jadi; HP: disc Jepang asli jalan.
+8. [ ] Engine Jepang membaca folder mod (sekarang `mod_aktif.txt` hanya untuk HL_ELF Eropa) dan memakai HL_MOD_CODE.
+9. [ ] 2.28 dites (termasuk folder 228/, 228.BIN dimuat saat jalan).
+10. [ ] Evolution dites (segmen tambahan 0x8f2000, PKG.BIN, RET.BIN).
+
+D. Kecepatan
+11. [ ] Ukur di HP fungsi mod mana yang paling sering diinterpretasi.
+12. [ ] Kalau lambat: percepat interpreter (decode disimpan), baru sesudah itu convert MIPS->ARM64 + cache saat import.
+13. [ ] Target 40-60 fps di HP low-end (EE+VU1 < 16,7 ms), frame gen sesuai setting.
+
+E. Sisa game (laporan lama, cek ulang setelah build)
+14. [ ] Tekstur pengganti (mod/_textures) terbaca renderer native; tekstur/Rasengan hilang; bayangan hitam; teks tembus.
+15. [ ] Suara: film bising, sesudah film terpotong, Kyubi brebet.
+16. [ ] Layout title/fight/VS/winner/loading (celah 4:3).
+17. [ ] Indonesia penuh termasuk cerita, menu online, setting tanpa istilah teknis/dobel.
+18. [ ] Addon Jepang (libnsac2port.so keluar dari APK, import zip).
+
+F. Sebelum publik
+19. [ ] keystore/, tools/disc/*.zip keluar dari repo publik; repo privat.
+
+Batasan: "semua mod apa pun" tidak bisa dijamin. Mod aneh (ubah kode yang di-hook engine, ubah VU1/modul IOP, kode yang menimpa diri sendiri) diperbaiki per kasus dari log.
+
+---
+
+# Serah terima v2.99 (lama)
+
+## v2.99 - belum di-build Android / dites HP
+[VERIFIED] PC: interpreter EE engine (`games/nsun5/runtime/hl_interp.cpp`) sekarang punya semua MMI + COP2/VU0 macro. Kasus itu ada di `hl_interp_vu.cpp`, DIBUAT OTOMATIS dari penerjemah recompiler (`tools/interp_gen/run.sh`, jangan edit manual). `run.sh test`: 36166 kata acak, 144664 run, 0 beda dibanding kode recompiled (vf0/vi0 dinormalkan). g++ dan clang lolos cek sintaks (x86, bukan NDK/sse2neon).
+- `android/host/interp/` (inti interpreter kedua, sesi lalu) DIHAPUS: dobel dengan yang sudah ada di engine.
+- Interpreter tetap mati (hanya lewat env `HL_INTERP`), gameplay tidak berubah.
+[TEMUAN] JAL/JALR lewat tabel (dispatchGuestBranch), bisa dialihkan ke interpreter. `J` ke fungsi lain = panggilan C++ langsung (`emitDirectFunctionJumpIfAvailable` di control_flow_emitter.cpp): fungsi mod yang dicapai lewat J akan terlewat.
+[NEXT TARGET] Sambungkan ke mod: saat import/boot, bandingkan kode dengan asli; fungsi yang berubah diarahkan ke `hlInterpRun` (sekarang hanya lewat HL_INTERP + map + keep); urus kasus `J` langsung. Lalu tes 5 Plus di HP.
+Langkah 5 di peta kerja di bawah: SELESAI.
+
+---
+
+# Serah terima v2.98 (lama)
+
+## Status
+- Belum ada yang di-build atau dites HP sejak v2.96: perubahan v2.96-v2.98 dan interpreter.
+- Dites di PC saja: tools/modscan.py, android/host/interp (test_interp.cpp lolos).
+
+## Permintaan user (jangan ditanya ulang)
+- APK hanya Eropa; Jepang jadi addon yang diunduh lalu di-import.
+- Kode mod yang berubah/baru diolah otomatis saat import (target ARM64), tanpa addon per mod; mod apa pun, bukan daftar tertentu.
+- files/ (Android/data): disc/ mod/ save/ cache/ sistem/ nsun5.cfg nsun5.log. Internal: addon/, cache/ kode.
+- Full native, ringan di HP low-end, size APK jangan bengkak. Jawaban singkat, bahasa sederhana.
+
+## Peta kerja (urut)
+1. [ ] Push v2.98, build CI. Cek kompilasi Kotlin + native.
+2. [ ] HP: migrasi folder (ISO, save, mod, tekstur, setting, tombol sentuh tidak hilang). Backup saves dulu.
+3. [ ] HP: disc Jepang asli (SLPS-25837) jalan? Accel 2.28 bisa di-import? Kirim nsun5.log. Laporan "mod jalan tapi hitam" belum tahu mod mana.
+4. [ ] Cek tekstur: renderer native belum ketemu membaca textures/ (sekarang mod/_textures); pastikan tekstur pengganti berfungsi.
+5. [x] Interpreter: tambah COP2/VU0 (+lqc2/sqc2), FPU akumulator, MMI, COP0. Pakai ulang semantik ps2xRecomp/runtime, tes per instruksi.
+6. [x] Sambungkan interpreter ke engine: replaceFunction/overlay resolver untuk fungsi yang berubah. Cek dulu apakah kode generated memanggil fungsi C++ langsung (lewati tabel).
+7. [ ] Deteksi kode mod saat import (dari tools/modscan.py, batas fungsi masih tebakan dari jr $ra; perlu pakai peta fungsi recompiler).
+8. [ ] Tes 5 Plus, lalu 2.28 (228.BIN dimuat saat jalan), lalu Evolution (tambahan 4,4 MB + PKG.BIN; belum diukur). 3D belum terukur.
+9. [ ] Addon Jepang: libnsac2port.so keluar dari APK, import zip ke internal, cek versi.
+10. [ ] Sesudah interpreter stabil: JIT/convert MIPS->ARM64 + cache (belum ada sama sekali).
+11. [ ] FPS 60 kecepatan normal, 40-60 di HP low-end (EE+VU1 harus < 16,7 ms), frame gen sesuai setting.
+12. [ ] Suara: bising film, sesudah film dipotong, Kyubi brebet.
+13. [ ] Layout layar title/fight/VS/winner (laporan 2026-12-28).
+14. [ ] Cek: Vulkan native non-hybrid, Indonesia penuh termasuk cerita, Master Mode, menu online, setting tanpa istilah teknis/dobel.
+15. [ ] Sebelum publik: keystore/, tools/disc/*.zip, repo privat.
+
+## Alat / data
+- Repo github.com/satriaprihantoro56-lang/rXLauncher branch full-native, folder Termux ~/n5.
+- Data mod: cekmod.zip (buat ulang dengan cekmod.py milik user; unggah lagi di sesi baru).
+
+## v2.98 - belum di-build / dites HP
+[IN PROGRESS] files/ = disc, mod, save, cache, sistem, nsun5.cfg, nsun5.log. Migrasi otomatis di GamePaths (rename). Tekstur di mod/_textures.
+[NEXT TARGET] HP: setting, ISO, mod, tekstur, save, kontrol sentuh tetap ada setelah update. Lalu addon Jepang (internal).
+
+## v2.97 - belum di-build / dites HP
+[IN PROGRESS] Susunan baru tahap 1: files/disc, files/mod, files/save (folder lama di-rename otomatis).
+[NEXT TARGET] addon/ dan cache/ di internal (boot pindah ke cache, native harus menerima filesDir); tekstur ke mod/; addon Jepang; deteksi kode mod; translator MIPS->ARM64 (belum ada sama sekali).
+
 ## v2.96 - belum di-build / dites HP
 [VERIFIED] cekmod: Accel 2.28 = mod JP yang program-nya dinamai SLES_556.05 (tanpa TEXT*.BIN) -> dulu dianggap PAL. Accel 2 Evolution = ELF 9878784 byte (ada kode tambahan 4,6 MB) -> layar hitam di engine JP.
 [IN PROGRESS] GameDataInstaller: deteksi JP dari isi disc; SLES_556.05 disalin sebagai SLPS_258.37; mod berkode tambahan ditolak dengan pesan.

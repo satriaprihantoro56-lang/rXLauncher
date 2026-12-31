@@ -220,6 +220,8 @@ namespace ps2recomp
             return false;
         }
 
+        // NSUN5: with a code mod the target may be interpreted: take it from the table, not by name
+        m_ss << fmt::format("{}if (g_hlCodePatched) {{ ctx->pc = 0x{:X}u; runtime->lookupFunction(0x{:X}u)(rdram, ctx, runtime); return; }}\n", indent, target, target);
         m_ss << indent << functionName << "(rdram, ctx, runtime); return;\n";
         return true;
     }

@@ -13,7 +13,7 @@ class DiscLibrary(private val paths: GamePaths) {
         val region: String get() = if (serial == KnownVersions.BASE_SERIAL) "Eropa (PAL)" else "Jepang (NTSC-J)"
     }
 
-    val dir = File(paths.root, "discs")
+    val dir = paths.discs
     private val index = File(dir, "list.txt")
 
     fun list(): List<Disc> = runCatching {

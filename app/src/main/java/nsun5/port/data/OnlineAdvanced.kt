@@ -335,7 +335,7 @@ object OnlineAdvanced {
     )
 
     fun customAvatarFile(context: Context): java.io.File =
-        java.io.File(java.io.File(GamePaths(context).root, "portraits"), "custom_avatar.png")
+        java.io.File(java.io.File(GamePaths(context).sys, "portraits"), "custom_avatar.png")
 
     fun hasCustomAvatar(context: Context): Boolean =
         customAvatarFile(context).let { it.exists() && it.length() > 512L }
@@ -365,7 +365,7 @@ object OnlineAdvanced {
     suspend fun fetchCharacterArt(context: Context, charId: String): java.io.File? = withContext(Dispatchers.IO) {
         val key = charId.lowercase()
         val url = CHARACTER_ART_URLS[key] ?: return@withContext null
-        val out = java.io.File(java.io.File(GamePaths(context).root, "portraits"), "bank_$key.png")
+        val out = java.io.File(java.io.File(GamePaths(context).sys, "portraits"), "bank_$key.png")
         if (out.exists() && out.length() > 1024L) return@withContext out
         runCatching {
             val c = URL(url).openConnection() as HttpURLConnection

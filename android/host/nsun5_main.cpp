@@ -117,6 +117,31 @@ namespace
         return std::fclose(f) == 0 && ok;
     }
 
+    // hl_env.txt: HL_MODINTERP=0 goes back to running the original program for a mod with its own code
+    bool modInterp()
+    {
+        const char *v = std::getenv("HL_MODINTERP");
+        return v == nullptr || v[0] != '0';
+    }
+
+    // mod/<id>/disc: the launcher writes region=jp in mod/<id>/mod.properties for a mod of the Japanese disc
+    bool modForThisDisc(const std::string &disc)
+    {
+        bool japan = false;
+        if (FILE *p = std::fopen((disc + "/../mod.properties").c_str(), "r"))
+        {
+            char line[256];
+            while (std::fgets(line, sizeof(line), p))
+                japan = japan || std::strncmp(line, "region=jp", 9) == 0;
+            std::fclose(p);
+        }
+#if defined(HL_JP)
+        return japan;
+#else
+        return !japan;
+#endif
+    }
+
     bool sameCodeAsBase(const std::string &base, const std::string &mod)
     {
         auto readAll = [](const std::string &path, std::string &out) {
@@ -203,7 +228,7 @@ namespace
 
     void redirectOutput(const std::string &dir)
     {
-        const std::string path = dir + "/nsun5_log.txt", old = dir + "/nsun5_log.1.txt", older = dir + "/nsun5_log.2.txt";
+        const std::string path = dir + "/nsun5.log", old = dir + "/sistem/nsun5_log.1.txt", older = dir + "/sistem/nsun5_log.2.txt";
         std::rename(old.c_str(), older.c_str());
         std::rename(path.c_str(), old.c_str());
         g_log = std::fopen(path.c_str(), "w");
@@ -750,18 +775,20 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     const std::string driverDir = argc > 3 ? argv[3] : "";
     const std::string driverLib = argc > 4 ? argv[4] : "";
     const std::string iso = argc > 5 ? argv[5] : "";
-    const std::string data = root + "/runtime/data";
+    const std::string sys = root + "/sistem";
+    const std::string data = root + "/cache/boot";
+    mkdir(sys.c_str(), 0775);
     redirectOutput(root);
-    startProfileRecording(root);
+    startProfileRecording(sys);
     std::fprintf(stderr, "nsun5: NSUN5, Ultimate Ninja 5 engine\n");
-    loadEnvFile(root + "/hl_env.txt");
+    loadEnvFile(sys + "/hl_env.txt");
     // v2.92: the thread dump (HL_EE_DUMP), sound onset (HL_SND_ONSET) and RPC log (HL_RPC_LOG) are off in
     // normal play. The first two can be switched on again with a line in hl_env.txt.
     std::fprintf(stderr, "nsun5: renderer GS = v1.20, ultrawide seperti v2.51 (v2.58)\n");
     {
         // Diagnostik sekali jalan: data fighter ditulis ke log. Mati sendiri
         // setelah satu fight terekam, atau setelah 3 kali buka.
-        const std::string done = root + "/diag_v181.done", tries = root + "/diag_v181.try";
+        const std::string done = sys + "/diag_v181.done", tries = sys + "/diag_v181.try";
         int n = 0;
         if (FILE *t = std::fopen(tries.c_str(), "r")) { if (std::fscanf(t, "%d", &n) != 1) n = 0; std::fclose(t); }
         if (access(done.c_str(), F_OK) != 0 && n < 3)
@@ -781,14 +808,14 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
 #if defined(HL_WATCH_BUILD)
     hl_watch::setup();
 #endif
-    hl_game::g_gsDumpDir = root + "/gsdumps";
+    hl_game::g_gsDumpDir = sys + "/gsdumps";
     if (std::getenv("HL_GS_DUMP"))
         mkdir(hl_game::g_gsDumpDir.c_str(), 0775);
-    hl_game::g_vifDumpDir = root + "/vifdumps";
+    hl_game::g_vifDumpDir = sys + "/vifdumps";
     if (std::getenv("HL_VIF_DUMP"))
         mkdir(hl_game::g_vifDumpDir.c_str(), 0775);
-    loadSettings(root + "/nsun5_config.txt");
-    hl_online::setup(root);
+    loadSettings(root + "/nsun5.cfg");
+    hl_online::setup(sys);
     setenv("NOMINUM_VU1", g_lightMode ? "1" : "0", 0);
     std::fprintf(stderr, "nsun5: light mode %s\n", g_lightMode ? "on" : "off");
 #if defined(HL_USE_NATIVE_SEAMS)
@@ -810,13 +837,13 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     }
     setenv("HL_CD_IMAGE", iso.c_str(), 1);
     if (hl_game::g_textId.load(std::memory_order_relaxed) && std::strcmp(HL_ELF, "SLES_556.05") == 0) // "Bahasa Game: Indonesia", applies from the next start
-        setenv("HL_TEXTPAK", (root + "/TEXTIND.BIN").c_str(), 1);
+        setenv("HL_TEXTPAK", (sys + "/TEXTIND.BIN").c_str(), 1);
     else
         unsetenv("HL_TEXTPAK");
     static std::string modElf;
     {
         std::string dirs;
-        if (FILE *f = std::strcmp(HL_ELF, "SLES_556.05") == 0 ? std::fopen((root + "/nsun5_mods.txt").c_str(), "r") : nullptr)
+        if (FILE *f = std::fopen((sys + "/mod_aktif.txt").c_str(), "r"))
         {
             char line[512];
             while (std::fgets(line, sizeof(line), f))
@@ -826,25 +853,32 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
                     dir.pop_back();
                 if (dir.empty())
                     continue;
+                if (!modForThisDisc(root + "/" + dir))
+                {
+                    std::fprintf(stderr, "nsun5: mod %s is for the other region, skipped\n", dir.c_str());
+                    continue;
+                }
                 dirs += root + "/" + dir + "\n";
 #ifndef HL_PACK_ID
                 if (access((root + "/" + dir + "/" HL_ELF).c_str(), R_OK) == 0)
                 {
                     const std::string candidate = root + "/" + dir + "/" HL_ELF;
-                    if (sameCodeAsBase(data + "/" HL_ELF, candidate))
+                    if (modInterp())
                     {
-                        modElf = candidate;
-                        std::fprintf(stderr, "nsun5: mod program %s (the base's code, its own data)\n", candidate.c_str());
+                        modElf = candidate; // the engine finds what code it changed
+                        std::fprintf(stderr, "nsun5: mod program %s\n", candidate.c_str());
                     }
+                    else if (sameCodeAsBase(data + "/" HL_ELF, candidate))
+                        modElf = candidate;
                     else
-                        std::fprintf(stderr, "nsun5: mod program %s has other code: it needs its code pack; the base program runs\n", candidate.c_str());
+                        std::fprintf(stderr, "nsun5: mod program %s has other code and HL_MODINTERP=0; the base program runs\n", candidate.c_str());
                 }
 #endif
 #ifdef HL_PACK_ID
-                const std::string id = dir.size() > 12 && dir.compare(0, 7, "modlib/") == 0 ? dir.substr(7, dir.find('/', 7) - 7) : "";
+                const std::string id = dir.size() > 9 && dir.compare(0, 4, "mod/") == 0 ? dir.substr(4, dir.find('/', 4) - 4) : "";
                 if (id == HL_PACK_ID)
                 {
-                    if (FILE *p = std::fopen((root + "/modlib/" + id + "/mod.properties").c_str(), "r"))
+                    if (FILE *p = std::fopen((root + "/mod/" + id + "/mod.properties").c_str(), "r"))
                     {
                         char prop[256];
                         while (std::fgets(prop, sizeof(prop), p))
@@ -879,7 +913,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         setenv("HL_IOP_BATCH", "1024", 0);
 #endif
     }
-    static std::string saves = root + "/saves";
+    static std::string saves = root + "/save";
     setenv("HL_MC_ROOT", saves.c_str(), 0);
     setenv("HL_IOP_THREAD", "1", 0);
 
@@ -1005,7 +1039,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
 #ifndef HL_PACK_ID
     if (modElf.empty() && hl_game::g_textId.load(std::memory_order_relaxed) && std::strcmp(HL_ELF, "SLES_556.05") == 0)
     {
-        const std::string dir = root + "/indo";
+        const std::string dir = root + "/cache/indo";
         mkdir(dir.c_str(), 0775);
         if (writeIndoElf(data + "/" HL_ELF, dir + "/" HL_ELF))
             modElf = dir + "/" HL_ELF;
@@ -1043,7 +1077,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
     if (const char *f = std::getenv("HL_FILTER"))
         g_settings.filter = std::atoi(f);
     const float upscale = static_cast<float>(g_settings.scale4) / 4.0f;
-    static const std::string gsxRoot = root + "/gsx", ini = gsxRoot + "/nsun5.ini";
+    static const std::string gsxRoot = root + "/sistem/gsx", ini = gsxRoot + "/nsun5.ini";
     writeIni(ini, upscale);
     const char *api = std::getenv("HL_GS_API");
     static GsxArgs a;
@@ -1060,7 +1094,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char *a
         const int code = gsxRun(&a);
         std::fprintf(stderr, "nsun5: the GS ended (%d)\n", code);
         if (code != 0 && !driverLib.empty())
-            if (FILE *f = std::fopen((root + "/gs_failed.txt").c_str(), "w"))
+            if (FILE *f = std::fopen((root + "/sistem/gs_failed.txt").c_str(), "w"))
             {
                 std::fprintf(f, "%s\n", driverDir.c_str());
                 std::fclose(f);

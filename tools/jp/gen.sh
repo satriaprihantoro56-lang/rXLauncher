@@ -59,6 +59,8 @@ cp "$G"/output/*.cpp "$rt/src/runner/"
 cp "$G"/output/*.h "$rt/include/"
 cp "$G"/ovl/modules/* "$rt/src/runner/"
 cp "$here"/games/nsun5/runtime/*.cpp "$rt/src/runner/"
+# fingerprints of the Japanese code, in place of the European ones
+python3 "$here/tools/basesig.py" jp "$D" "$rt/src/runner/hl_base_sig.cpp"
 # the NTSC data table is for the European program
 rm "$rt/src/runner/nsun5_ntsc_data.cpp"
 printf '#include <cstdint>\nvoid hlNtscData(uint8_t *) {}\n' > "$rt/src/runner/nsun5_jp_stubs.cpp"

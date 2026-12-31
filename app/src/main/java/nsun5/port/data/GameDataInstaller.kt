@@ -113,11 +113,11 @@ class GameDataInstaller(
         report(InstallState.Working(context.getString(R.string.step_checking), 0.05f, context.getString(R.string.detail_checksums)))
         coroutineContext.ensureActive()
         val elfSha = sha256(iso, elf)
-        KnownVersions.modByElf(elfSha)?.let { throw Stop(context.getString(R.string.err_is_mod, it.name)) }
-        if (!boot.equals(KnownVersions.BASE_ELF, ignoreCase = true)) {
+        // A modified disc may name its program differently; the game's text files tell that it is this game.
+        if (!boot.equals(KnownVersions.BASE_ELF, ignoreCase = true) && iso.find("PRG/TEXTENG.BIN") == null) {
             throw Stop(context.getString(R.string.err_not_nsun5, boot.replace('_', '-').replace(".", "")))
         }
-        var modified = elfSha != KnownVersions.BASE_ELF_SHA256
+        var modified = elfSha != KnownVersions.BASE_ELF_SHA256 || !boot.equals(KnownVersions.BASE_ELF, ignoreCase = true)
         var i = 0
         for ((path, want) in KnownVersions.BASE_OVERLAYS) {
             coroutineContext.ensureActive()
@@ -141,15 +141,17 @@ class GameDataInstaller(
         paths.installedMarker.delete()
         paths.boot.deleteRecursively()
         paths.boot.mkdirs()
+        val boot = bootName(iso) ?: throw Stop(context.getString(R.string.err_not_ps2))
+        val engineElf = if (serial == KnownVersions.JP_SERIAL) KnownVersions.JP_ELF else KnownVersions.BASE_ELF
         val buf = ByteBuffer.allocateDirect(1 shl 20)
         var done = 0L
         var files = 0
         for (f in take) {
             coroutineContext.ensureActive()
-            // The Japanese engine always opens SLPS_258.37, whatever the mod named its program.
+            // Each engine opens its own program name, whatever the mod named the disc's boot program.
             val name = f.path.uppercase()
-            val renamed = serial == KnownVersions.JP_SERIAL && name == KnownVersions.BASE_ELF
-            val out = File(paths.boot, if (renamed) KnownVersions.JP_ELF else name)
+            if (name == engineElf && !boot.equals(engineElf, ignoreCase = true)) continue
+            val out = File(paths.boot, if (name.equals(boot, ignoreCase = true)) engineElf else name)
             out.parentFile?.mkdirs()
             copyOut(iso, f.offset, f.size, out, buf)
             if (out.length() != f.size) throw Stop(context.getString(R.string.err_copy_short, f.path))
@@ -171,18 +173,14 @@ class GameDataInstaller(
         return elf.size == KnownVersions.JP_ELF_SIZE && iso.find("PRG/TEXTENG.BIN") == null
     }
 
-    /** Data mods are accepted. A program with another size carries added code, which the recompiled
-     *  engine cannot run (black screen): refused with the reason. */
+    /** Original or modified: the engine finds the changed code by itself. */
     private fun verifyJapan(iso: IsoImage) {
         val boot = bootName(iso) ?: throw Stop(context.getString(R.string.err_not_ps2))
-        val elf = iso.find(boot) ?: throw Stop(context.getString(R.string.err_not_ps2))
+        iso.find(boot) ?: throw Stop(context.getString(R.string.err_not_ps2))
         for (path in KnownVersions.JP_FILES.keys) {
             if (path == KnownVersions.JP_ELF) continue
             iso.find(path) ?: throw Stop(context.getString(R.string.err_missing_file, path))
         }
-        if (elf.size != KnownVersions.JP_ELF_SIZE) throw Stop(
-            "Mod ini menambah kode game sendiri, jadi belum bisa dijalankan (butuh code pack khusus)."
-        )
     }
 
     /** The boot files must be those of the disc that is played: copied again after a change of region. */

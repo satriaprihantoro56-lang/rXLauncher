@@ -12,7 +12,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 class SaveManager(private val context: Context, private val paths: GamePaths) {
-    private val backups = File(paths.root, "saves_backups")
+    private val backups = File(paths.sys, "saves_backups")
 
     
     fun saves(): List<Pair<String, Long>> =

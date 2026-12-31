@@ -79,7 +79,7 @@ object Online {
     fun fingerprint(context: Context, paths: GamePaths): String {
         val lib = runCatching { EngineBridge.libraryFor(context, paths.activeMods) }.getOrDefault("nsun5").removeSuffix("_v80")
         val enabled = runCatching { paths.activeMods.readLines() }.getOrDefault(emptyList())
-            .map { it.trim().removePrefix("modlib/").substringBefore('/') }.filter { it.isNotEmpty() }
+            .map { it.trim().removePrefix("mod/").substringBefore('/') }.filter { it.isNotEmpty() }
         val mods = enabled.sorted().joinToString("+").ifEmpty { "none" }
         return "a${BuildConfig.VERSION_CODE}.$lib.$mods".replace(Regex("[^0-9A-Za-z._:+-]"), "_").take(96)
     }
@@ -288,7 +288,7 @@ object Online {
         return out.take(8)
     }
 
-    fun sessionFile(paths: GamePaths) = File(paths.root, "online/session.txt")
+    fun sessionFile(paths: GamePaths) = File(paths.sys, "online/session.txt")
 
     data class Session(
         val host: Boolean, val port: Int, val code: String, val me: String, val peer: String,

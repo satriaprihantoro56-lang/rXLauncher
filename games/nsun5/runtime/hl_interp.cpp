@@ -1,5 +1,6 @@
 #include "ps2_runtime_macros.h"
 #include "ps2_runtime.h"
+#include "runtime/hl_base_sig.h"
 
 #include <algorithm>
 #include <atomic>
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <regex>
 #include <stdexcept>
@@ -18,6 +20,9 @@
 #include <vector>
 
 void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime);
+
+// hl_interp_vu.cpp (generated): MMI and COP2
+bool hlInterpSimd(uint32_t w, bool dry, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime);
 
 // nsun5_ntsc_data.cpp: NSUN5 PLUS's NTSC timing tables
 void hlNtscData(uint8_t *rdram);
@@ -383,127 +388,6 @@ namespace hl_interp_detail
     }
 
     template <bool Dry>
-    bool execMmi(const Fields &f, uint32_t pc, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
-    {
-        (void)rdram;
-        (void)runtime;
-        (void)pc;
-        const uint32_t rs = f.rs, rt = f.rt, rd = f.rd, sa = f.sa;
-#define MACC(HI, LO, PT, GET, OPER)                                                \
-    X({                                                                            \
-        uint64_t acc = Ps2HiLoToU64(ctx->HI, ctx->LO);                             \
-        PT prod = (PT)GET(ctx, rs) * (PT)GET(ctx, rt);                             \
-        PT result = (PT)(acc OPER (uint64_t)prod);                                 \
-        ctx->LO = Ps2SignExt32ToU64((uint32_t)result);                             \
-        ctx->HI = Ps2SignExt32ToU64((uint32_t)((uint64_t)result >> 32));           \
-        if (rd != 0)                                                               \
-            SET_GPR_S32(ctx, rd, (int32_t)result);                                 \
-    })
-        switch (f.fn)
-        {
-        case 0x10: X(SET_GPR_U64(ctx, rd, ctx->hi1));
-        case 0x11: X(ctx->hi1 = GPR_U64(ctx, rs));
-        case 0x12: X(SET_GPR_U64(ctx, rd, ctx->lo1));
-        case 0x13: X(ctx->lo1 = GPR_U64(ctx, rs));
-        case 0x18:
-            X({
-                int64_t result = (int64_t)GPR_S32(ctx, rs) * (int64_t)GPR_S32(ctx, rt);
-                ctx->lo1 = (uint64_t)(int64_t)(int32_t)result;
-                ctx->hi1 = (uint64_t)(int64_t)(int32_t)(result >> 32);
-                if (rd != 0)
-                    SET_GPR_S32(ctx, rd, (int32_t)result);
-            });
-        case 0x19:
-            X({
-                uint64_t result = (uint64_t)GPR_U32(ctx, rs) * (uint64_t)GPR_U32(ctx, rt);
-                ctx->lo1 = (uint64_t)(int64_t)(int32_t)result;
-                ctx->hi1 = (uint64_t)(int64_t)(int32_t)(result >> 32);
-                if (rd != 0)
-                    SET_GPR_S32(ctx, rd, (int32_t)result);
-            });
-        case 0x1A:
-            X({
-                int32_t divisor = GPR_S32(ctx, rt);
-                int32_t dividend = GPR_S32(ctx, rs);
-                if (divisor != 0)
-                {
-                    if (divisor == -1 && dividend == INT32_MIN)
-                    {
-                        ctx->lo1 = (uint64_t)(int64_t)INT32_MIN;
-                        ctx->hi1 = 0;
-                    }
-                    else
-                    {
-                        ctx->lo1 = (uint64_t)(int64_t)(dividend / divisor);
-                        ctx->hi1 = (uint64_t)(int64_t)(dividend % divisor);
-                    }
-                }
-                else
-                {
-                    ctx->lo1 = (dividend < 0) ? 1ull : 0xFFFFFFFFFFFFFFFFull;
-                    ctx->hi1 = (uint64_t)(int64_t)dividend;
-                }
-            });
-        case 0x1B:
-            X({
-                uint32_t divisor = GPR_U32(ctx, rt);
-                if (divisor != 0)
-                {
-                    ctx->lo1 = (uint64_t)(int64_t)(int32_t)(GPR_U32(ctx, rs) / divisor);
-                    ctx->hi1 = (uint64_t)(int64_t)(int32_t)(GPR_U32(ctx, rs) % divisor);
-                }
-                else
-                {
-                    ctx->lo1 = 0xFFFFFFFFFFFFFFFFull;
-                    ctx->hi1 = (uint64_t)(int64_t)(int32_t)GPR_U32(ctx, rs);
-                }
-            });
-        case 0x00: MACC(hi, lo, int64_t, GPR_S32, +);
-        case 0x01: MACC(hi, lo, uint64_t, GPR_U32, +);
-        case 0x02: MACC(hi, lo, int64_t, GPR_S32, -);
-        case 0x03: MACC(hi, lo, uint64_t, GPR_U32, -);
-        case 0x20: MACC(hi1, lo1, int64_t, GPR_S32, +);
-        case 0x21: MACC(hi1, lo1, uint64_t, GPR_U32, +);
-        case 0x04:
-            X({
-                uint64_t v = GPR_U64(ctx, rs);
-                uint32_t lo = (uint32_t)(v & 0xFFFFFFFFu);
-                uint32_t hi = (uint32_t)(v >> 32);
-                SET_GPR_U64(ctx, rd, ((uint64_t)ps2_plzcw32(hi) << 32) | (uint64_t)ps2_plzcw32(lo));
-            });
-        case 0x34: X(SET_GPR_VEC(ctx, rd, _mm_slli_epi16(GPR_VEC(ctx, rt), sa)));
-        case 0x36: X(SET_GPR_VEC(ctx, rd, _mm_srli_epi16(GPR_VEC(ctx, rt), sa)));
-        case 0x37: X(SET_GPR_VEC(ctx, rd, _mm_srai_epi16(GPR_VEC(ctx, rt), sa)));
-        case 0x3C: X(SET_GPR_VEC(ctx, rd, _mm_slli_epi32(GPR_VEC(ctx, rt), sa)));
-        case 0x3E: X(SET_GPR_VEC(ctx, rd, _mm_srli_epi32(GPR_VEC(ctx, rt), sa)));
-        case 0x3F: X(SET_GPR_VEC(ctx, rd, _mm_srai_epi32(GPR_VEC(ctx, rt), sa)));
-        case 0x28:
-            if (sa == 0x18)
-                X(SET_GPR_VEC(ctx, rd, _mm_adds_epu8(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            return false;
-        case 0x09:
-            switch (sa)
-            {
-            case 0x0E: X(SET_GPR_VEC(ctx, rd, PS2_PCPYLD(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            case 0x12: X(SET_GPR_VEC(ctx, rd, PS2_PAND(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            case 0x13: X(SET_GPR_VEC(ctx, rd, PS2_PXOR(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            default: return false;
-            }
-        case 0x29:
-            switch (sa)
-            {
-            case 0x0E: X(SET_GPR_VEC(ctx, rd, _mm_unpackhi_epi64(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            case 0x12: X(SET_GPR_VEC(ctx, rd, PS2_POR(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            case 0x13: X(SET_GPR_VEC(ctx, rd, PS2_PNOR(GPR_VEC(ctx, rs), GPR_VEC(ctx, rt))));
-            default: return false;
-            }
-        default:
-            return false;
-        }
-#undef MACC
-    }
-
-    template <bool Dry>
     bool exec(uint32_t w, uint32_t pc, uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         const Fields f(w);
@@ -515,7 +399,7 @@ namespace hl_interp_detail
         case OP_REGIMM: return execRegimm<Dry>(f, pc, rdram, ctx, runtime);
         case OP_COP0: return execCop0<Dry>(f, pc, rdram, ctx, runtime);
         case OP_COP1: return execCop1<Dry>(f, pc, rdram, ctx, runtime);
-        case OP_MMI: return execMmi<Dry>(f, pc, rdram, ctx, runtime);
+        case OP_MMI: return hlInterpSimd(w, Dry, rdram, ctx, runtime);
         case OP_ADDI:
             if (rt == 0)
                 X((void)0);
@@ -687,8 +571,7 @@ namespace hl_interp_detail
                 ctx->llbit = 0;
                 ctx->lladdr = 0;
             });
-        case OP_COP2:
-            return false;
+        case OP_COP2: return hlInterpSimd(w, Dry, rdram, ctx, runtime);
         default:
             T("Unhandled opcode");
         }
@@ -820,11 +703,110 @@ namespace hl_interp_detail
     std::atomic<bool> g_on{false};
     uint64_t g_runs = 0;
 
-    bool handledHere(uint32_t address)
+    bool handledHere(PS2Runtime *runtime, uint32_t address)
     {
-        if ((address & 3u) != 0u || address < g_ps2RecompiledFunctionTableBase || address >= g_ps2RecompiledFunctionTableEnd)
+        if ((address & 3u) != 0u)
             return false;
-        return g_ps2RecompiledFunctionTable[(address - g_ps2RecompiledFunctionTableBase) >> 2] == &hlInterpRun;
+        if (address >= g_ps2RecompiledFunctionTableBase && address < g_ps2RecompiledFunctionTableEnd)
+        {
+            const auto fn = g_ps2RecompiledFunctionTable[(address - g_ps2RecompiledFunctionTableBase) >> 2];
+            if (fn != nullptr)
+                return fn == &hlInterpRun;
+        }
+        // a mod's code in an overlay or outside every table: the resolver says who runs it
+        return g_hlCodePatched && g_ps2OverlayResolver != nullptr && g_ps2OverlayResolver(runtime, address) == &hlInterpRun;
+    }
+
+    // True when a PRG/<NAME>.BIN under `dir` is not the original one.
+    bool overlayFileChanged(const std::string &dir, const HlBaseSig &sig)
+    {
+        std::string name = sig.name;
+        for (char &ch : name)
+            ch = static_cast<char>(ch - 'a' + 'A');
+        std::ifstream in(dir + "/PRG/" + name + ".BIN", std::ios::binary);
+        if (!in)
+            return false;
+        const std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (raw.size() != sig.fileSize || raw.size() < 0x40u + sig.bytes)
+            return true;
+        for (uint32_t at = 0; at < sig.bytes; at += 8u)
+            if (hlBlockHash(reinterpret_cast<const uint8_t *>(raw.data()) + 0x40u + at) != sig.hash[at / 8u])
+                return true;
+        return false;
+    }
+
+    // A modified disc or mod with its own code: every recompiled function of the program whose code is not the
+    // original (runtime/hl_base_sig.h) goes to the interpreter. Overlays are checked by nsun5_overlays.cpp, when
+    // resident. The original game is left alone. HL_MODINTERP=0 switches this off.
+    void patchModCode(PS2Runtime *runtime, const std::string &elfPath)
+    {
+        const char *off = std::getenv("HL_MODINTERP");
+        if (off != nullptr && off[0] == '0')
+            return;
+        std::vector<std::string> dirs{"."}; // the disc's boot files, then the mods switched on
+        if (const char *mods = std::getenv("HL_MODS"))
+        {
+            std::string list = mods;
+            for (size_t at = 0; at < list.size();)
+            {
+                size_t end = list.find('\n', at);
+                if (end == std::string::npos)
+                    end = list.size();
+                if (end > at)
+                    dirs.push_back(list.substr(at, end - at));
+                at = end + 1;
+            }
+        }
+        const uint8_t *rdram = runtime->memory().getRDRAM();
+        auto differs = [&](uint32_t address) {
+            for (size_t i = 0; i < g_hlBaseSigCount; ++i)
+            {
+                const HlBaseSig &s = g_hlBaseSig[i];
+                if (std::strcmp(s.name, "ELF") == 0 && address >= s.addr && address - s.addr < s.bytes)
+                {
+                    const uint32_t at = (address - s.addr) & ~7u;
+                    return hlBlockHash(rdram + s.addr + at) != s.hash[at / 8u];
+                }
+            }
+            return false;
+        };
+        std::ifstream program(elfPath, std::ios::binary | std::ios::ate);
+        const long long programSize = static_cast<long long>(program.tellg());
+        bool modified = false;
+        for (size_t i = 0; i < g_hlBaseSigCount; ++i)
+        {
+            const HlBaseSig &s = g_hlBaseSig[i];
+            if (std::strcmp(s.name, "ELF") == 0)
+                modified = modified || programSize != static_cast<long long>(s.fileSize);
+            else
+                for (const std::string &dir : dirs)
+                    modified = modified || overlayFileChanged(dir, s);
+        }
+        const uint32_t base = g_ps2RecompiledFunctionTableBase;
+        const uint32_t slots = (g_ps2RecompiledFunctionTableEnd - base) >> 2;
+        // a function owns the slots from its first one up to the next function's
+        std::unordered_set<PS2Runtime::RecompiledFunction> changed;
+        PS2Runtime::RecompiledFunction owner = nullptr;
+        for (uint32_t i = 0; i < slots; ++i)
+        {
+            if (g_ps2RecompiledFunctionTable[i] != nullptr)
+                owner = g_ps2RecompiledFunctionTable[i];
+            if (owner != nullptr && differs(base + i * 4u))
+                changed.insert(owner);
+        }
+        if (!modified && changed.empty())
+            return;
+        g_hlCodePatched = true;
+        size_t patched = 0;
+        for (uint32_t i = 0; i < slots; ++i)
+        {
+            if (g_ps2RecompiledFunctionTable[i] != nullptr && changed.count(g_ps2RecompiledFunctionTable[i]) != 0)
+            {
+                g_ps2RecompiledFunctionTable[i] = &hlInterpRun;
+                ++patched;
+            }
+        }
+        std::fprintf(stderr, "[interp] modified game: %zu functions (%zu slots) of the program interpreted\n", changed.size(), patched);
     }
 
     std::vector<std::pair<uint32_t, uint32_t>> parseRanges(const char *text)
@@ -865,6 +847,7 @@ namespace hl_interp_detail
 
     void afterElfLoad(PS2Runtime *runtime, const std::string &elfPath)
     {
+        patchModCode(runtime, elfPath); // before anything changes the loaded program
         hlNtscData(runtime->memory().getRDRAM());
         const char *mode = std::getenv("HL_INTERP");
         if (mode == nullptr || mode[0] == '\0' || mode[0] == '0')
@@ -1013,7 +996,7 @@ void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
             target = GPR_U32(ctx, f.rs);
             delaySlot(pc, rdram, ctx, runtime);
             ctx->pc = target;
-            if (f.rs == 31u || !handledHere(target))
+            if (f.rs == 31u || !handledHere(runtime, target))
                 return;
             pc = target;
             continue;
@@ -1021,7 +1004,7 @@ void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
         case Kind::J:
             delaySlot(pc, rdram, ctx, runtime);
             ctx->pc = target;
-            if (!handledHere(target) || (target <= pc && runtime->eeCheckpointDue()))
+            if (!handledHere(runtime, target) || (target <= pc && runtime->eeCheckpointDue()))
                 return;
             pc = target;
             continue;
@@ -1053,7 +1036,7 @@ void hlInterpRun(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
             ctx->pc = target;
             if (target <= pc && runtime->eeCheckpointDue())
                 return;
-            if (!handledHere(target))
+            if (!handledHere(runtime, target))
                 return;
             pc = target;
             continue;

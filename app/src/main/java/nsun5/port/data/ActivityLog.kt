@@ -17,7 +17,7 @@ object ActivityLog {
     private var writes = 0
 
     fun init(paths: GamePaths) {
-        file = File(paths.root, "app_activity.txt")
+        file = File(paths.sys, "app_activity.txt")
     }
 
     fun file(): File? = file

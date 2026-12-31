@@ -62,7 +62,7 @@ class TexturePacks(private val context: Context, private val paths: GamePaths, p
         onProgress: (String) -> Unit,
     ): TexturePack = withContext(Dispatchers.IO) {
         val name = safeName(rawName)
-        val stagingRoot = File(paths.root, ".import").also { it.mkdirs() }
+        val stagingRoot = File(paths.cache, "import").also { it.mkdirs() }
         val staging = uniqueChild(stagingRoot, name)
         staging.mkdirs()
         Log.i("nsun5", "texture import: \"$rawName\" into ${paths.textures}")

@@ -33,11 +33,11 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         appendLine()
         appendLine("===== the game folder =====")
         runCatching {
-            paths.root.listFiles()?.sortedBy { it.name }?.forEach { f ->
+            (paths.root.listFiles().orEmpty() + paths.sys.listFiles().orEmpty()).sortedBy { it.name }?.forEach { f ->
                 if (f.isDirectory) {
                     val all = f.walkTopDown().filter { it.isFile }.toList()
                     appendLine("${f.name}/  ${all.size} files, ${all.sumOf { it.length() } / (1024 * 1024)} MB")
-                    if (f.name == "textures" || f.name == "textures_off" || f.name == "modlib") {
+                    if (f.name == "textures" || f.name == "textures_off" || f.name == "mod" || f.name == "disc" || f.name == "sistem" || f.name == "cache") {
                         f.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.forEach { appendLine("    ${it.name}/") }
                     }
                 } else {
@@ -45,8 +45,8 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
                 }
             }
         }.onFailure { appendLine("(could not be listed: ${it.message})") }
-        for (name in listOf("nsun5_config.txt", "nsun5_mods.txt", "hl_env.txt", "gpu_name.txt")) {
-            val f = File(paths.root, name)
+        for (name in listOf("nsun5.cfg", "mod_aktif.txt", "hl_env.txt", "gpu_name.txt")) {
+            val f = File(if (name == "nsun5.cfg") paths.root else paths.sys, name)
             if (f.exists()) {
                 appendLine("--- $name")
                 runCatching { f.readLines().take(200).forEach { appendLine(it) } }
@@ -54,15 +54,15 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
         }
         appendLine()
         appendLine("===== nsun5_boot.txt (direct boot trace) =====")
-        val boot = File(paths.root, "nsun5_boot.txt")
+        val boot = File(paths.sys, "nsun5_boot.txt")
         if (boot.exists()) {
             append(headAndTail(boot, headBytes = 16_384, tailBytes = 65_536))
         } else {
             appendLine("(none: GameActivity has not run yet)")
         }
         appendLine()
-        appendLine("===== nsun5_log.txt (the game's last run) =====")
-        val log = File(paths.root, "nsun5_log.txt")
+        appendLine("===== nsun5.log (the game's last run) =====")
+        val log = paths.log
         if (log.exists()) {
             appendLine("(file size: ${log.length()} bytes)")
             append(headAndTail(log, headBytes = 24_576, tailBytes = 196_608))
@@ -70,13 +70,13 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
             appendLine("(none: the game has not been started yet)")
         }
         for ((name, label) in listOf("nsun5_log.1.txt" to "the run before", "nsun5_log.2.txt" to "two runs before")) {
-            val f = File(paths.root, name)
+            val f = File(paths.sys, name)
             if (!f.exists()) continue
             appendLine()
             appendLine("===== $name ($label, ${f.length()} bytes, ${java.text.DateFormat.getDateTimeInstance().format(Date(f.lastModified()))}) =====")
             append(headAndTail(f, headBytes = 8_192, tailBytes = 65_536))
         }
-        File(paths.root, "vucensus").listFiles()?.filter { it.name.endsWith(".bin") }?.sortedBy { it.name }?.take(128)?.forEach { f ->
+        File(paths.sys, "vucensus").listFiles()?.filter { it.name.endsWith(".bin") }?.sortedBy { it.name }?.take(128)?.forEach { f ->
             appendLine()
             appendLine("===== vucensus/${f.name} (${f.length()} bytes, base64 of gzip) =====")
             runCatching {
@@ -144,7 +144,7 @@ class LogExport(private val context: Context, private val paths: GamePaths) {
 
     /** Copies the PGO recordings (<game folder>/pgo, only a recording build writes them) to Download/nsun5log. */
     fun saveProfiles(): Int {
-        val files = File(paths.root, "pgo").listFiles()?.filter { it.name.endsWith(".profraw") && it.length() > 0 }
+        val files = File(paths.sys, "pgo").listFiles()?.filter { it.name.endsWith(".profraw") && it.length() > 0 }
             ?: return 0
         val resolver = context.contentResolver
         // The three longest runs hold the most play; more only makes the push bigger.

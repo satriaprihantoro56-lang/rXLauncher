@@ -1696,6 +1696,7 @@ bool PS2Runtime::registerFunction(uint32_t address, RecompiledFunction func)
 PS2OverlayResolver g_ps2OverlayResolver = nullptr;
 void (*g_hlVsyncHook)(PS2Runtime *, uint64_t) = nullptr;
 void (*g_hlAfterElfLoad)(PS2Runtime *, const std::string &) = nullptr;
+bool g_hlCodePatched = false;
 
 bool PS2Runtime::hasFunction(uint32_t address) const
 {

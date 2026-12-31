@@ -7,7 +7,7 @@ object ModSaves {
 
     fun prepare(paths: GamePaths) {
         val ids = runCatching { paths.activeMods.readLines() }.getOrDefault(emptyList())
-            .map { it.trim() }.filter { it.startsWith("modlib/") }.map { it.removePrefix("modlib/").substringBefore('/') }
+            .map { it.trim() }.filter { it.startsWith("mod/") }.map { it.removePrefix("mod/").substringBefore('/') }
         for (id in ids) {
             val folder = KnownVersions.MODS.firstOrNull { it.id == id }?.cardFolder.orEmpty()
             if (folder.isNotEmpty()) makeFrom(File(paths.saves, BASE_FOLDER), File(paths.saves, folder))
