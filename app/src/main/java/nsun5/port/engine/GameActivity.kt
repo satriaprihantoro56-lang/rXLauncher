@@ -789,15 +789,11 @@ class GameActivity : Activity() {
         applyFullscreen()
     }
 
-    /** Brightness and keep-awake, from the Display tab. */
+    /** Keep-awake, from the Display tab. Brightness is always the phone's own. */
     private fun applyDisplayPrefs() {
         val p = getSharedPreferences("nsun5_prefs", MODE_PRIVATE)
         if (p.getBoolean("keep_on", true)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val percent = p.getInt("brightness", 0)
-        window.attributes = window.attributes.apply {
-            screenBrightness = if (percent <= 0) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else percent / 100f
-        }
     }
 
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(nsun5.port.AppLang.wrap(base))
@@ -1017,6 +1013,11 @@ class GameActivity : Activity() {
             }
             KeyEvent.KEYCODE_BUTTON_R1 -> {
                 if (down && ev.repeatCount == 0) m.stepTab(1)
+                return true
+            }
+            KeyEvent.KEYCODE_BUTTON_X -> { // delete the focused row (GPU drivers)
+                m.ensureFocus()
+                deliver(ev)
                 return true
             }
             KeyEvent.KEYCODE_BUTTON_A -> {

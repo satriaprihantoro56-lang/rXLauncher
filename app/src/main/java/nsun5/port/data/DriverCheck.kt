@@ -23,6 +23,20 @@ object DriverCheck {
         }
     }
 
+    data class Info(val api: String?, val driverVersion: String?, val screen: String?)
+
+    /** Details from this session's engine log, null where the engine has not written them. */
+    fun info(paths: GamePaths): Info {
+        val lines = log(paths)
+        val gpu = lines.lastOrNull { it.contains("HLGS_VK: GPU: ") }
+        val swap = lines.lastOrNull { it.contains("swapchain ready: ") }
+        return Info(
+            api = gpu?.let { Regex("\\(API ([0-9.]+)").find(it)?.groupValues?.get(1) },
+            driverVersion = gpu?.let { Regex(", driver ([0-9]+)\\)").find(it)?.groupValues?.get(1) },
+            screen = swap?.let { Regex("swapchain ready: ([0-9]+x[0-9]+)").find(it)?.groupValues?.get(1) },
+        )
+    }
+
     private fun isArm64(lib: File): Boolean = runCatching {
         val h = ByteArray(20)
         lib.inputStream().use { require(it.read(h) == h.size) }

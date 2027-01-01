@@ -1,3 +1,12 @@
+# Perubahan setelah v3.04 (2027-01-01) - belum di-build Android / dites HP
+- Jepang ultrawide: kamera lebar dulu aktif begitu overlay BTL termuat (Game Modes, Ninja Select ikut). Sekarang menunggu petarung bergerak (fighter input JP 0x217320 = PAL 0x21E660). Log: "[cam] jp hooks".
+- Menu: penjelasan di baris pengaturan dihapus; Kecerahan Game dihapus (selalu ikut HP).
+- Driver GPU: tombol cek/hapus per driver dihapus; geser baris untuk hapus (gamepad: X); hasil Cek Driver lebih lengkap + Salin.
+[VERIFIED] PC: hl_game.cpp cek sintaks PAL dan HL_JP; simulasi logika kamera JP. Kotlin BELUM di-compile.
+[NEXT TARGET] CI (pastikan libnsac2port.so jadi). HP: ISO Jepang - menu, Ninja Select, fight, Jutsu, keluar fight lewat pause.
+
+---
+
 # v3.04 (2026-12-31)
 [VERIFIED HP, log user] v3.03: disc Jepang modifikasi jalan (249 fungsi diinterpretasi, 60 fps). Crash SIGSEGV di vkGetRefreshCycleDurationGOOGLE saat surface lepas (import ISO di Disc Manager): followDisplay dipanggil tanpa swapchain. Sudah dijaga; belum dites di HP.
 
