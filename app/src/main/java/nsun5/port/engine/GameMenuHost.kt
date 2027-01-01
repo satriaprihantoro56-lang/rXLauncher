@@ -39,6 +39,7 @@ import nsun5.port.Rxl
 import nsun5.port.Sfx
 import nsun5.port.data.EngineSettings
 import nsun5.port.data.DiscLibrary
+import nsun5.port.data.JapanAddon
 import nsun5.port.data.GameDataInstaller
 import nsun5.port.data.SettingDefs
 import nsun5.port.data.GamePaths
@@ -707,20 +708,51 @@ class GameMenuHost(
             }
             remove.layoutParams = LinearLayout.LayoutParams(56, 56)
             val note = when {
-                !disc.playable -> " · " + t("tidak ada di APK ini", "not in this APK")
+                !disc.playable -> " · " + t("butuh addon Jepang", "needs the Japanese addon")
                 i == 0 -> " · " + t("DIMAINKAN", "PLAYING")
                 else -> ""
             }
             addRow(group, "sliders", disc.title.removeSuffix(".iso"), "${tr(disc.region)}$note", trailing = listOf(remove)) {
-                if (disc.playable && i > 0) {
+                if (!disc.playable) askJapanAddon()
+                else if (i > 0) {
                     library.makeTop(disc)
                     flagRestart("Disc")
                     rerender()
                 }
             }
         }
+        if (JapanAddon.available(context)) {
+            if (JapanAddon.ready(context)) {
+                addRow(group, "check", t("Addon Jepang", "Japanese addon"), t("Terpasang", "Installed"), onSwipe = { removeJapanAddon() })
+            } else {
+                addRow(group, "plus", t("Addon Jepang", "Japanese addon"), t("Belum dipasang", "Not installed")) { askJapanAddon() }
+            }
+        }
         addRow(group, "plus", "Import ISO") {
             actions.pickFile("Import ISO", setOf("iso")) { uri -> importDisc(uri) }
+        }
+    }
+
+    private fun askJapanAddon() {
+        val a = context as? Activity ?: return
+        nsun5.port.JapanAddonSheet.show(a, { picked -> actions.pickFile("Addon", setOf("zip"), picked) }) {
+            toast(t("Addon Jepang terpasang", "Japanese addon installed"))
+            rerender()
+        }
+    }
+
+    private fun removeJapanAddon() {
+        val a = context as? Activity ?: return
+        // The next start would have no engine for the disc it boots.
+        if (DiscLibrary(paths).list().firstOrNull()?.serial == KnownVersions.JP_SERIAL) {
+            toast(t("Pilih disc Eropa dulu", "Choose the European disc first"))
+            return
+        }
+        Rxl.confirm(a, t("Hapus addon Jepang?", "Delete the Japanese addon?"),
+            t("Disc Jepang tetap tersimpan.", "The Japanese disc stays."), t("Hapus", "Delete")) {
+            JapanAddon.delete(context)
+            DiscLibrary.jpEngine = false
+            rerender()
         }
     }
 

@@ -188,7 +188,7 @@ class GameActivity : Activity() {
         online = runCatching { OnlineGame.from(this, paths) }.getOrNull()
         super.onCreate(savedInstanceState)
         NativePlatformBridge.attach(this)
-        nsun5.port.data.DiscLibrary.jpEngine = EngineBridge.has(this, EngineBridge.JP_LIBRARY)
+        nsun5.port.data.DiscLibrary.jpEngine = nsun5.port.data.JapanAddon.ready(this)
         runCatching {
             kotlinx.coroutines.runBlocking {
                 nsun5.port.data.GameDataInstaller(this@GameActivity, paths, contentResolver).ensureBoot()
@@ -1237,7 +1237,7 @@ class GameActivity : Activity() {
     private fun engineLibrary(): String {
         val game = nsun5.port.data.GamePaths(this)
         val japan = nsun5.port.data.GameDataInstaller.installedSerial(game) == nsun5.port.data.KnownVersions.JP_SERIAL
-        return if (japan) EngineBridge.JP_LIBRARY else EngineBridge.libraryFor(this, game.activeMods)
+        return if (japan) nsun5.port.data.JapanAddon.library(this).absolutePath else EngineBridge.libraryFor(this, game.activeMods)
     }
 
     

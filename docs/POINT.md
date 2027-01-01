@@ -1,3 +1,9 @@
+# Jepang jadi addon (2027-01-01) - belum di-build / dites HP
+APK hanya mesin Eropa. libnsac2port.so -> NSUN5-japan-addon.zip (aset rilis). APK menyimpan SHA-256 + URL di assets/jp_addon.txt (ditulis CI), jadi hanya addon dari build yang sama yang dipasang. Dipasang ke filesDir/addon/japan (JapanAddon.kt, JapanAddonSheet.kt): download atau dari file.
+[NEXT TARGET] CI hijau; HP: pasang addon (download & file), main Jepang, hapus addon, update APK.
+
+---
+
 # Kalah lalu layar melar di menu (2027-01-01) - belum di-build / dites HP
 Log HP: "P2 wins", lalu petarung diam tapi wide=1 terus. Latch kamera lebar sekarang lepas setelah KO + 3 dtk tanpa petarung (PAL camera.inc dan JP japan_camera.inc).
 

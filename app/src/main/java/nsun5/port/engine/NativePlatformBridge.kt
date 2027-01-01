@@ -29,7 +29,8 @@ object NativePlatformBridge {
     private var activity = WeakReference<Activity>(null)
 
     
-    fun load(library: String) = System.loadLibrary(library)
+    /** A name from the APK, or the full path of an addon's library. */
+    fun load(library: String) = if (library.startsWith("/")) System.load(library) else System.loadLibrary(library)
 
     fun attach(a: Activity) {
         activity = WeakReference(a)
