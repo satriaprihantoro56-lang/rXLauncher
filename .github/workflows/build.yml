@@ -228,8 +228,17 @@ jobs:
           key: ccache-nsun5-${{ github.run_id }}
           restore-keys: ccache-nsun5-
 
+      - name: Extra swap
+        continue-on-error: true
+        run: |
+          sudo fallocate -l 12G /swapjp
+          sudo chmod 600 /swapjp
+          sudo mkswap /swapjp
+          sudo swapon /swapjp
+
       - name: Build unified libnsun5port.so
         env:
+          JOBS: 3
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -268,14 +277,6 @@ jobs:
         with:
           path: build/jp/PS2Recomp
           key: jpcode-${{ hashFiles('ps2x*/**', 'CMakeLists.txt', 'games/nsun5/runtime/**', 'games/nsun5/vu1_native/**', 'games/nsun5/overlays.py', 'tools/nsun5.py', 'tools/jp/**', 'tools/disc/jp_code.zip') }}
-
-      - name: Extra swap
-        continue-on-error: true
-        run: |
-          sudo fallocate -l 12G /swapjp
-          sudo chmod 600 /swapjp
-          sudo mkswap /swapjp
-          sudo swapon /swapjp
 
       - name: Build libnsac2port.so
         if: steps.jpcode.outputs.cache-hit == 'true' || steps.jpgen.outcome == 'success'

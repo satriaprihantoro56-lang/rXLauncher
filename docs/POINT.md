@@ -1,4 +1,10 @@
 # Log texture ditolak (2027-01-01) - belum di-build
+
+## 2027-01-01: build CI #258 gagal (runner putus)
+- Gejala: "hosted runner lost communication" setelah 51 menit, di branch full-native. Dugaan RAM habis; langkah yang mati belum diketahui.
+- Perubahan: swap 12 GB dipasang sebelum build libnsun5port.so, JOBS=3, thinlto-jobs=2 untuk semua build (build.yml, android/CMakeLists.txt).
+- [BELUM] belum diuji di GitHub Actions.
+
 - Log HP 14:59: saat fight, per 300 frame sekitar 300 draw ditolak "format" dan 300 "belum di-upload" (render target); rtSamp=0. Belum tahu texture mana.
 - Ditambah baris `[texmiss]` (sekali per texture berbeda). HP cukup main biasa lalu Export Log.
 - Log yang sama: sebagian fight hanya 30 gambar/dtk; app memaksa dr_fps60=0 (GameActivity.kt).
