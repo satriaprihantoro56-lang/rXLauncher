@@ -1,3 +1,8 @@
+# Kalah lalu layar melar di menu (2027-01-01) - belum di-build / dites HP
+Log HP: "P2 wins", lalu petarung diam tapi wide=1 terus. Latch kamera lebar sekarang lepas setelah KO + 3 dtk tanpa petarung (PAL camera.inc dan JP japan_camera.inc).
+
+---
+
 # Perubahan setelah v3.04 (2027-01-01) - belum di-build Android / dites HP
 - Jepang ultrawide: kamera lebar dulu aktif begitu overlay BTL termuat (Game Modes, Ninja Select ikut). Sekarang menunggu petarung bergerak (fighter input JP 0x217320 = PAL 0x21E660). Log: "[cam] jp hooks".
 - Menu: penjelasan di baris pengaturan dihapus; Kecerahan Game dihapus (selalu ikut HP).

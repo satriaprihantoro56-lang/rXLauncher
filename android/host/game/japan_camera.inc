@@ -3,12 +3,12 @@
 // round-end panel 0x617D3C).
 namespace japan
 {
-    constexpr uint32_t kCameraFn = 0x10DAF0u, kOverlay = 0x6B3F00u, kRoundEnd = 0x60763Cu, kXScale = 0x274u, kFighterInput = 0x217320u;
+    constexpr uint32_t kCameraFn = 0x10DAF0u, kOverlay = 0x6B3F00u, kRoundEnd = 0x60763Cu, kXScale = 0x274u, kFighterInput = 0x217320u, kHealth = 0x6Cu;
 
     uint8_t *s_ram = nullptr;
     PS2Runtime::RecompiledFunction s_original = nullptr;
     PS2Runtime::RecompiledFunction s_input = nullptr;
-    uint64_t s_tick = 0u, s_fighterTick = 0u;
+    uint64_t s_tick = 0u, s_fighterTick = 0u, s_koTick = 0u;
 
     uint32_t word(uint32_t address)
     {
@@ -32,12 +32,19 @@ namespace japan
         }
         if (s_fighterTick != 0u && s_tick - s_fighterTick < 6u)
             s_inFight = true;
+        // A lost fight can go back to the menus without the round-end panel (see camera.inc).
+        else if (s_koTick != 0u && s_fighterTick - s_koTick < 6u && s_tick - s_fighterTick >= 180u)
+            s_inFight = false;
         return s_inFight;
     }
 
     void fighterInput(uint8_t *rdram, R5900Context *ctx, PS2Runtime *runtime)
     {
         s_fighterTick = s_tick;
+        float health;
+        std::memcpy(&health, rdram + ((GPR_U32(ctx, 4) + kHealth) & 0x1FFFFFFu), 4);
+        if (health <= 0.0f)
+            s_koTick = s_tick;
         s_input(rdram, ctx, runtime);
     }
 

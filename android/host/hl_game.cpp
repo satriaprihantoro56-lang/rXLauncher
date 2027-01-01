@@ -118,6 +118,7 @@ namespace
     uint64_t g_tick = 0u;
     uint64_t g_fighterTick = 0u;
     uint64_t g_ougiTick = 0u;
+    uint64_t g_koTick = 0u; // last tick a fighter was seen with no health left
 
     std::vector<uint64_t> g_fightStarts;
     uint64_t fightStart(uint32_t n)
