@@ -298,21 +298,6 @@ jobs:
           bash android/build_nsun5port.sh
           rm -rf build/android-nsun5port-jp
 
-      - name: Pack the Japanese addon
-        run: |
-          LIB=app/src/main/jniLibs/arm64-v8a/libnsac2port.so
-          rm -f app/src/main/assets/jp_addon.txt
-          if [ -f "$LIB" ]; then
-            SHA=$(sha256sum "$LIB" | cut -d' ' -f1)
-            zip -j -9 NSUN5-japan-addon.zip "$LIB"
-            printf '%s\nhttps://github.com/%s/releases/download/v%s/NSUN5-japan-addon.zip\n' \
-              "$SHA" "$GITHUB_REPOSITORY" "${{ steps.ver.outputs.name }}" > app/src/main/assets/jp_addon.txt
-            rm "$LIB"
-            ls -lh NSUN5-japan-addon.zip
-          else
-            echo "::warning::libnsac2port.so tidak ada: APK ini tanpa addon Jepang"
-          fi
-
       - name: Upload Japanese logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -357,7 +342,6 @@ jobs:
           name: NSUN5-v${{ steps.ver.outputs.name }}
           path: |
             NSUN5-v*.apk
-            NSUN5-japan-addon.zip
           if-no-files-found: error
 
       - name: Release
@@ -366,6 +350,4 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.name }}
           name: NSUN5 v${{ steps.ver.outputs.name }}
-          files: |
-            NSUN5-v*.apk
-            NSUN5-japan-addon.zip
+          files: NSUN5-v*.apk

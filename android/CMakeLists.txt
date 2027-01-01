@@ -184,6 +184,13 @@ if(HL_GSOWN)
         target_link_libraries(nsun5 PRIVATE hlgs)
         if(HL_GSOWN_RR)
             target_link_libraries(nsun5 PRIVATE hlgs_rr)
+        else()
+            # Reference renderer (HL_GS_MODE=rr-cpu): the software GS of ps2_runtime with its own VRAM.
+            # Slow; only to tell a bug of our renderer from a bug earlier in the pipeline.
+            target_sources(nsun5 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/gsown/hlgs_rr_backend.cpp")
+            set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/gsown/hlgs_rr_backend.cpp" PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
+            set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/gsown/hlgs_export.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/gsown/hlgs_rr_backend.cpp"
+                         APPEND PROPERTY COMPILE_DEFINITIONS HLGS_HAS_RR=1)
         endif()
     endif()
 endif()

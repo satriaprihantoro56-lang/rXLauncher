@@ -381,6 +381,11 @@ namespace
                 pinRender = v != 0;
             else if (!std::strcmp(line, "gfx_accurate"))
                 accurate = v != 0;
+            else if (!std::strcmp(line, "gs_ref") && v != 0)
+            {
+                setenv("HL_GS_MODE", "rr-cpu", 0); // hl_env.txt wins
+                std::fprintf(stderr, "nsun5: gs_ref=1, renderer referensi (CPU)\n");
+            }
             else if (!std::strcmp(line, "text_id"))
                 hl_game::g_textId = v != 0;
             else if (!std::strcmp(line, "dr_unlock_all"))

@@ -255,14 +255,15 @@ namespace hlgs
         PresentationFrame f = m_raster->Present(rq);
         if (m_vsyncTick <= 5 || m_vsyncTick % 60 == 0)
         {
-            RR_LOGI("rr: vsync #%llu prims=%llu pending=%d valid=%d %dx%d",
+            RR_LOGI("rr: vsync #%llu prims=%llu valid=%d %dx%d",
                     static_cast<unsigned long long>(m_vsyncTick),
                     static_cast<unsigned long long>(m_prims),
-                    f.pending ? 1 : 0,
                     static_cast<bool>(f) ? 1 : 0,
                     f.width, f.height);
         }
-        if (f.pending) return;
+#if defined(PS2X_HAS_DILIGENT_GS)
+        if (f.pending) return; // only the Rumble Racing engine has asynchronous frames
+#endif
         if (m_sink && static_cast<bool>(f)) m_sink(f);
         m_last = std::move(f);
     }

@@ -1,20 +1,9 @@
-# Jepang jadi addon (2027-01-01) - belum di-build / dites HP
-APK hanya mesin Eropa. libnsac2port.so -> NSUN5-japan-addon.zip (aset rilis). APK menyimpan SHA-256 + URL di assets/jp_addon.txt (ditulis CI), jadi hanya addon dari build yang sama yang dipasang. Dipasang ke filesDir/addon/japan (JapanAddon.kt, JapanAddonSheet.kt): download atau dari file.
-[NEXT TARGET] CI hijau; HP: pasang addon (download & file), main Jepang, hapus addon, update APK.
-
----
-
-# Kalah lalu layar melar di menu (2027-01-01) - belum di-build / dites HP
-Log HP: "P2 wins", lalu petarung diam tapi wide=1 terus. Latch kamera lebar sekarang lepas setelah KO + 3 dtk tanpa petarung (PAL camera.inc dan JP japan_camera.inc).
-
----
-
-# Perubahan setelah v3.04 (2027-01-01) - belum di-build Android / dites HP
-- Jepang ultrawide: kamera lebar dulu aktif begitu overlay BTL termuat (Game Modes, Ninja Select ikut). Sekarang menunggu petarung bergerak (fighter input JP 0x217320 = PAL 0x21E660). Log: "[cam] jp hooks".
-- Menu: penjelasan di baris pengaturan dihapus; Kecerahan Game dihapus (selalu ikut HP).
-- Driver GPU: tombol cek/hapus per driver dihapus; geser baris untuk hapus (gamepad: X); hasil Cek Driver lebih lengkap + Salin.
-[VERIFIED] PC: hl_game.cpp cek sintaks PAL dan HL_JP; simulasi logika kamera JP. Kotlin BELUM di-compile.
-[NEXT TARGET] CI (pastikan libnsac2port.so jadi). HP: ISO Jepang - menu, Ninja Select, fight, Jutsu, keluar fight lewat pause.
+## Renderer Referensi (belum di-build Android, belum dites di HP)
+- [DONE] Pengaturan > Grafis > Renderer: Vulkan / Referensi (`gs_ref` di nsun5.cfg, atau `HL_GS_MODE=rr-cpu` di hl_env.txt). Berlaku setelah aplikasi ditutup penuh dan dibuka lagi.
+- [DONE] Memakai `GSCpuBackend` milik ps2_runtime lewat `hlgs_rr_backend.cpp`. Engine Rumble Racing tidak perlu.
+- [DONE] Tes host: satu sprite tergambar benar. `hlgs_export.cpp` lolos cek sintaks dengan stub header Android.
+- [NEXT TARGET] Bandingkan adegan patokan di kedua renderer. Normal di Referensi = bug di backend Vulkan/texcache/draw state. Rusak di keduanya = cek parser GIF, VU1, atau data.
+- [TECHNICAL NOTES] Log: `backend active: rr-cpu`. Lambat, hanya untuk diagnosis.
 
 ---
 

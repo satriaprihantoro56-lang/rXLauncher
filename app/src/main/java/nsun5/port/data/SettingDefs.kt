@@ -44,6 +44,7 @@ object SettingDefs {
         EngineSettings.FILTER to 0,
         EngineSettings.FX_OFF to 0,
         EngineSettings.ACCURATE to 0,
+        EngineSettings.GS_REF to 0,
         EngineSettings.VU_NATIVE to 1,
         EngineSettings.TEXT_ID to 1,
         EngineSettings.SKIP_INTRO to 0,

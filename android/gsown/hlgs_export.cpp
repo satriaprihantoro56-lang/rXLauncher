@@ -377,7 +377,9 @@ namespace
 #endif
         if (mode == "rr-cpu")
         {
-            HLGS_LOGI("backend active: rr-cpu (GSCpuBackend)");
+            HLGS_LOGI("backend active: rr-cpu (GSCpuBackend, mode referensi)");
+            bootLog("reference renderer active (GSCpuBackend)");
+            writeActiveRenderer(root, "Referensi (CPU)");
             return makeRr(std::make_unique<GSCpuBackend>());
         }
 #endif

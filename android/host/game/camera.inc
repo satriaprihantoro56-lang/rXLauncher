@@ -17,11 +17,6 @@
         }
         if ((g_fighterTick != 0u && g_tick - g_fighterTick < 6u) || ougiOnScreen())
             s_inFight = true;
-        // A lost fight can go back to the menus without the round-end panel. After a KO, 3 s with no
-        // fighter and no Jutsu means the fight is over. A pause without a KO keeps the wide picture.
-        else if (g_koTick != 0u && g_fighterTick - g_koTick < 6u && g_tick - g_fighterTick >= 180u &&
-                 g_tick - g_ougiTick >= 180u)
-            s_inFight = false;
         return s_inFight;
     }
 

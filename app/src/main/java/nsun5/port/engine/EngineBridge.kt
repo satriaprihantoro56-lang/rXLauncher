@@ -6,6 +6,7 @@ import android.content.Context
 
 object EngineBridge {
     const val LIBRARY = "nsun5port"
+    const val JP_LIBRARY = "nsac2port"
     private const val V80 = "_v80"
 
     

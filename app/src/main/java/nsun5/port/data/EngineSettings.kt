@@ -55,6 +55,7 @@ class EngineSettings(private val file: File) {
         const val FX_OFF = "fx_off"
         const val FRAMEGEN = "framegen"
         const val ACCURATE = "gfx_accurate"
+        const val GS_REF = "gs_ref"
         const val ASPECT = "aspect_milli"
         const val GLOW = "glow"
         const val MUSIC = "music"

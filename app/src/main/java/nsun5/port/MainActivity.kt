@@ -26,7 +26,6 @@ class MainActivity : Activity() {
     companion object {
         const val EXTRA_PAGE = "page"
         private const val REQ_ISO = 1001
-        private const val REQ_ADDON = 1002
     }
 
     private lateinit var installer: GameDataInstaller
@@ -36,7 +35,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        nsun5.port.data.DiscLibrary.jpEngine = nsun5.port.data.JapanAddon.ready(this)
+        nsun5.port.data.DiscLibrary.jpEngine =
+            nsun5.port.engine.EngineBridge.has(this, nsun5.port.engine.EngineBridge.JP_LIBRARY)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val paths = GamePaths(this).also { it.ensure() }
         ActivityLog.init(paths)
@@ -45,61 +45,14 @@ class MainActivity : Activity() {
         val library = nsun5.port.data.DiscLibrary(paths)
         val europe = library.list().firstOrNull { it.serial == nsun5.port.data.KnownVersions.BASE_SERIAL }
         val japan = nsun5.port.data.GameDataInstaller.installedSerial(paths) == nsun5.port.data.KnownVersions.JP_SERIAL
-        if (japan && !nsun5.port.data.DiscLibrary.jpEngine) {
-            // The Japanese disc was played last, but its addon is not there (first update, or a new engine).
-            showSetup()
-            if (europe == null) askAddon() else android.app.AlertDialog.Builder(this)
-                .setTitle(Rxl.tr(this, "Versi Jepang butuh addon", "The Japanese version needs the addon"))
-                .setPositiveButton(Rxl.tr(this, "Pasang addon", "Get the addon")) { _, _ -> askAddon() }
-                .setNegativeButton(Rxl.tr(this, "Main Eropa", "Play Europe")) { _, _ -> playDisc(europe) }
-                .show()
-        } else if (japan && europe != null && hasEngine() && isIsoInstalled()) {
+        if (japan && europe != null && hasEngine() && isIsoInstalled()) {
             android.app.AlertDialog.Builder(this)
                 .setTitle(Rxl.tr(this, "Versi Jepang (percobaan)", "Japanese version (experimental)"))
                 .setCancelable(false)
                 .setPositiveButton(Rxl.tr(this, "Main Jepang", "Play Japanese")) { _, _ -> launchGame() }
                 .setNegativeButton(Rxl.tr(this, "Balik ke Eropa", "Back to Europe")) { _, _ -> library.makeTop(europe); launchGame() }
                 .show()
-        } else if (hasEngine() && isIsoInstalled()) launchGame() else {
-            showSetup()
-            // A Japanese disc is already imported and waits for its addon.
-            if (japanDisc() != null && !nsun5.port.data.DiscLibrary.jpEngine) askAddon()
-        }
-    }
-
-    private fun japanDisc() = nsun5.port.data.DiscLibrary(GamePaths(this)).list()
-        .firstOrNull { it.serial == nsun5.port.data.KnownVersions.JP_SERIAL }
-
-    /** Makes this disc the one to play, copies its boot files and starts. */
-    private fun playDisc(disc: nsun5.port.data.DiscLibrary.Disc) {
-        button?.isEnabled = false
-        scope.launch {
-            try {
-                nsun5.port.data.DiscLibrary(GamePaths(this@MainActivity)).makeTop(disc)
-                installer.ensureBoot()
-                launchGame()
-            } catch (e: Throwable) {
-                status?.text = "Gagal: ${e.message ?: "tidak diketahui"}"
-                button?.isEnabled = true
-            }
-        }
-    }
-
-    private fun askAddon() {
-        JapanAddonSheet.show(this, { picked ->
-            onAddonPicked = picked
-            FileBrowser(this, Rxl.tr(this, "Pilih addon", "Choose the addon"), setOf("zip"), ::systemAddonPicker, picked).show()
-        }) { japanDisc()?.let { playDisc(it) } }
-    }
-
-    private var onAddonPicked: ((android.net.Uri) -> Unit)? = null
-
-    private fun systemAddonPicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        runCatching { startActivityForResult(intent, REQ_ADDON) }
+        } else if (hasEngine() && isIsoInstalled()) launchGame() else showSetup()
     }
 
     private fun showSetup() {
@@ -179,10 +132,6 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_ADDON && resultCode == RESULT_OK) {
-            data?.data?.let { onAddonPicked?.invoke(it) }
-            return
-        }
         if (requestCode != REQ_ISO || resultCode != RESULT_OK) return
         installIso(data?.data ?: return)
     }
@@ -195,9 +144,8 @@ class MainActivity : Activity() {
                 val disc = installer.install(uri) { work -> runOnUiThread { status?.text = "${work.step}: ${work.detail}" } }
                 askSource(uri) {
                     if (!disc.playable) {
-                        status?.text = Rxl.tr(this@MainActivity, "Disc Jepang tersimpan. Pasang addon untuk memainkannya, atau pilih ISO Eropa.", "Japanese disc saved. Get the addon to play it, or choose the European ISO.")
+                        status?.text = Rxl.tr(this@MainActivity, "Disc Jepang tersimpan, tapi belum bisa dimainkan. Pilih ISO Eropa.", "Japanese disc saved but not playable yet. Choose the European ISO.")
                         button?.isEnabled = true
-                        askAddon()
                     } else if (hasEngine()) launchGame() else status?.text = Rxl.tr(this@MainActivity, "libnsun5port.so tidak ditemukan", "libnsun5port.so not found")
                 }
             } catch (e: Throwable) {
