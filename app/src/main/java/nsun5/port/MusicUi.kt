@@ -22,6 +22,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.animation.Interpolator
@@ -1242,7 +1243,7 @@ internal class MusicUi internal constructor(
         }
     }
 
-    private fun buildQueueRow(tr: OnlineMusic.Track, idx: Int, isCurrent: Boolean): LinearLayout {
+    private fun buildQueueRow(tr: OnlineMusic.Track, idx: Int, isCurrent: Boolean): View {
         val row = LinearLayout(act).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1270,25 +1271,20 @@ internal class MusicUi internal constructor(
         meta.addView(ta)
         row.addView(meta, LinearLayout.LayoutParams(0, -2, 1f))
 
-        if (!isCurrent) {
-            val rm = ImageView(act).apply {
-                setImageDrawable(Ic("trash"))
-                setColorFilter(MUTED)
-                setPadding(dp(6), dp(6), dp(6), dp(6))
-                setOnClickListener {
-                    Sfx.click()
-                    MusicService.removeFromQueue(idx)
-                }
-            }
-            row.addView(rm, LinearLayout.LayoutParams(dp(30), dp(30)))
-        }
-
         row.setOnClickListener {
             Sfx.click()
             MusicService.send(act, "play", idx)
             askIslandPermission()
         }
-        return row
+        if (isCurrent) return row
+        val remove: () -> Unit = { MusicService.removeFromQueue(idx) }
+        // A gamepad cannot swipe: X on the focused row does the same.
+        row.setOnKeyListener { _, code, ev ->
+            if (code != KeyEvent.KEYCODE_BUTTON_X) return@setOnKeyListener false
+            if (ev.action == KeyEvent.ACTION_UP) remove()
+            true
+        }
+        return swipeToDelete(row, remove, dp(22), dp(16), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun renderTrackCollection(host: LinearLayout, tracks: List<OnlineMusic.Track>, isLoading: Boolean) {

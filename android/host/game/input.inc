@@ -261,6 +261,8 @@
         if (f == g_p1Fighter && validAddress(f) && f < 0x1F00000u - 0x600u)
             diagFight(f, g_rdram + f, g_tick);
         g_fighterTick = g_tick;
+        if (readf(f + 0x6Cu) <= 0.0f)
+            g_koTick = g_tick;
         hl_fps60::onFighterTick(g_rdram, f, g_tick);
         special(f);
         cpuHealthRoute(f);

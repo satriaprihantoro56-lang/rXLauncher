@@ -14,6 +14,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "hlgs_regs.h"
 #include "hlgs_interp.h"
@@ -4190,6 +4191,19 @@ namespace hlgs
                     const uint32_t tbp = static_cast<uint32_t>(p.rawTex0 & 0x3FFFu);
                     const bool isRt = m_tex.isRenderTarget(tbp);
                     if (isRt) ++m_impl->statTexMissRt;
+                    // One line for each different rejected texture, so a normal play session names them all.
+                    {
+                        const uint32_t psm = static_cast<uint32_t>((p.rawTex0 >> 20) & 63u);
+                        const uint64_t id = (static_cast<uint64_t>(tbp) << 32) | (static_cast<uint64_t>(p.frame.fbp) << 16) |
+                                            (psm << 8) | static_cast<uint32_t>(st);
+                        static std::unordered_set<uint64_t> seen;
+                        if (seen.size() < 96u && seen.insert(id).second)
+                            std::fprintf(stderr, "[texmiss] %s: tbp=%u psm=0x%02x %ux%u fbp=%u rt=%d blend=%d(%u->%u) sc=(%d,%d)-(%d,%d)\n",
+                                         hl::gfx::texResultName(st), tbp, psm,
+                                         1u << ((p.rawTex0 >> 26) & 15u), 1u << ((p.rawTex0 >> 30) & 15u), p.frame.fbp, isRt ? 1 : 0,
+                                         p.key.blendEnable ? 1 : 0, static_cast<unsigned>(p.key.blendSrc),
+                                         static_cast<unsigned>(p.key.blendDst), p.scissor.x0, p.scissor.y0, p.scissor.x1, p.scissor.y1);
+                    }
                     switch (st)
                     {
                     case hl::gfx::TexResult::BadFormat: ++m_impl->statTexMissBadFmt; break;

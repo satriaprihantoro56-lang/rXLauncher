@@ -76,7 +76,7 @@ class DiscLibrary(private val paths: GamePaths) {
         /** The Japanese program is still experimental: MainActivity offers the way back to Europe. */
         const val JP_READY = true
 
-        /** Set from the APK: true when libnsac2port.so is in it. */
+        /** True when the Japanese addon is installed (JapanAddon.ready). */
         @Volatile var jpEngine = false
 
         /** Removes the file the disc was imported from. False when its provider does not allow it. */
